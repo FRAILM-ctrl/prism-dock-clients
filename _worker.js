@@ -1,6 +1,5 @@
 // Pages advanced mode. Only these immutable releases are public, never the bucket.
 const origin = 'https://download.shenqivip.com';
-const windowsRelease = 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.4-windows/';
 const windowsInstaller = 'Prism-Dock-0.3.4-windows-x64-unsigned.exe';
 const windowsSource = 'Prism-Dock-0.3.4-Windows-source.zip';
 const windowsPreview = true;
@@ -25,7 +24,7 @@ nav{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}.get{display:in
 <p>${notice}</p>
 <nav><a class="get" href="/windows/${windowsInstaller}">下载安装包 · 370 MiB</a>
 <a href="/windows/${windowsSource}">下载源码</a><a href="/windows/0.3.4/SHA256SUMS.txt">校验文件</a></nav>
-<p><small>安装包未签名，正在同步到 Cloudflare R2。请核对文件后手动安装，旧版本不会自动更新。</small></p>
+<p><small>安装包未签名，由本站通过 Cloudflare R2 分发，支持断点续传。请核对文件后手动安装，旧版本不会自动更新。</small></p>
 <section><strong>在输入框设置上下文</strong>
 <p>输入 <code>/</code> 选择「上下文长度」，接着输入 <code>128k</code> 并发送。也可直接输入 <code>/context 128k</code>。新对话会沿用此值。指令在本机执行，不调用模型。</p>
 <p>不设置时按当前线路可识别的上限使用。思考强度只显示该模型支持的档位。</p></section>
@@ -83,33 +82,6 @@ function readRange(value, size) {
   return { offset, length: last - offset + 1 };
 }
 
-// Temporary read-through for the three pinned public release files only.
-// Source, key, size and digest come from the deploy, never from a client.
-async function populate(bucket, key, release) {
-  const name = key.split('/').pop();
-  const response = await fetch(windowsRelease + name, {
-    headers: { 'User-Agent': 'Prism-Dock-Release/0.3.4', 'Accept-Encoding': 'identity' },
-    redirect: 'manual',
-  });
-  const url = response.headers.get('Location');
-  await response.body?.cancel();
-  if (response.status !== 302 || !url || new URL(url).origin !== 'https://release-assets.githubusercontent.com') {
-    return 'source-' + response.status;
-  }
-  const asset = await fetch(url, { headers: { 'Accept-Encoding': 'identity' }, redirect: 'manual' });
-  if (asset.status !== 200 || !asset.body || asset.headers.get('Content-Length') !== String(release.size)) {
-    await asset.body?.cancel();
-    return 'asset-' + asset.status;
-  }
-  await bucket.put(key, asset.body, {
-    onlyIf: new Headers({ 'If-None-Match': '*' }),
-    httpMetadata: { contentType: release.type, contentDisposition: 'attachment; filename="' + name + '"' },
-    customMetadata: { 'source-sha256': release.sha },
-    sha256: release.sha,
-  });
-  return 'ready';
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -152,17 +124,6 @@ export default {
     }
     const key = url.pathname.slice(1);
     try {
-      if (!release.multipart && !await env.DOWNLOADS.head(key)) {
-        let state = 'cold';
-        if (!head) {
-          try { state = await populate(env.DOWNLOADS, key, release); }
-          catch { state = 'unavailable'; }
-        }
-        // Keep the existing public prerelease link while the cache warms.
-        if (state !== 'ready') return reject(302, {
-          Location: windowsRelease + key.split('/').pop(), 'X-Release-Cache': state,
-        });
-      }
       const file = head ? await env.DOWNLOADS.head(key) : await env.DOWNLOADS.get(key, range ? { range } : {});
       if (!file) return reject(404);
       if (file.size !== release.size || !matchesDigest(file, release) ||

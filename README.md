@@ -4,6 +4,8 @@ Public release repository for the Prism Dock mobile and Windows client deliverab
 
 ## Releases
 
+[Windows x64 installer](https://download.shenqivip.com/windows/Prism-Dock-0.3.4-windows-x64-unsigned.exe) · [Source archive](https://download.shenqivip.com/windows/Prism-Dock-0.3.4-Windows-source.zip) · [SHA-256](https://download.shenqivip.com/windows/0.3.4/SHA256SUMS.txt) — the same release files, served directly by Cloudflare R2.
+
 - [Windows 0.3.4 (x64) · prerelease](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.4-windows) · [Windows source](https://github.com/FRAILM-ctrl/prism-dock-clients/tree/windows-0.3.4/windows/harness) · [Download instructions](https://download.shenqivip.com/windows)
 - [Android 0.7.9 and Windows 0.3.3 GW18 · prereleases](https://download.shenqivip.com/gw18)
 

@@ -44,6 +44,7 @@ test('browser grant binds state, S256 proof, port and chosen site, exchanges exa
       const entry = new URL(url)
       assert.equal(entry.origin, origin)
       assert.equal(entry.pathname, '/keys')
+      assert.equal(entry.searchParams.get('dock_client'), 'windows')
       ;[port, state, challenge] = entry.searchParams.get('dock').split('.')
       const base = `http://127.0.0.1:${port}/prism-dock?code=${code}&state=`
       assert.equal((await fetch(base + 'other')).status,403)

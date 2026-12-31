@@ -1625,7 +1625,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/sign-in.mjs",
-        "sha256": "0311df0aa54dd8ee67b7fd2baaa01d9ced037dab6a211615d2fae748a5a89128"
+        "sha256": "97756b075f39790677c4dfd8a28a4943188e30d90f2020d406495ab3a8e7b633"
       },
       {
         "path": "apps/myarthub-desktop/src/site-transport.mjs",
@@ -1753,7 +1753,7 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/prism-adapter.test.mjs",
-        "sha256": "029579994579b33116b51cb6359090b9c91a716d755e6c5cb5de1ceb4b51bb70"
+        "sha256": "99918022316a765c9a7968cfd390c1347b75aaee333a944c1344a7170df2ac3b"
       },
       {
         "path": "apps/myarthub-desktop/tests/prism-authorization.test.mjs",

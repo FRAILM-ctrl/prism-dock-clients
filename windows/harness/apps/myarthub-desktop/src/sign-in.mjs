@@ -48,7 +48,8 @@ export async function signIn(origin, key, { fetch, openExternal, signal, browser
       server.listen(0, '127.0.0.1', () => {
         if (lifetime.aborted) { server.close(); return }
         port = server.address().port
-        Promise.resolve().then(() => openExternal(`${origin}/keys?dock=${port}.${state}.${challenge}`)).catch(reject)
+        // The website binds this consent to a device exchange, not a legacy key.
+        Promise.resolve().then(() => openExternal(`${origin}/keys?dock=${port}.${state}.${challenge}&dock_client=windows`)).catch(reject)
       })
     })
     lifetime.throwIfAborted()

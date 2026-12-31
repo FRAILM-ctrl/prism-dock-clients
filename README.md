@@ -4,6 +4,13 @@ Public release repository for the Prism Dock mobile and Windows client deliverab
 
 ## Releases
 
+- **[Windows x64 0.3.5](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.5-windows)** · [Installer](https://download.shenqivip.com/windows/Prism-Dock-0.3.5-windows-x64-unsigned.exe) · [Source archive](https://download.shenqivip.com/windows/Prism-Dock-0.3.5-Windows-source.zip) · [SHA-256](https://download.shenqivip.com/windows/0.3.5/SHA256SUMS.txt) · [Browse source](https://github.com/FRAILM-ctrl/prism-dock-clients/tree/windows-0.3.5/windows/harness)
+- **[Android ARM64 0.7.10](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.7.10-android)** · [Installer](https://download.shenqivip.com/android/Prism-Dock-0.7.10-arm64.apk) · [Source archive](https://download.shenqivip.com/android/Prism-Dock-0.7.10-Android-source.zip) · [SHA-256](https://download.shenqivip.com/android/0.7.10/SHA256SUMS.txt) · [Browse source](https://github.com/FRAILM-ctrl/prism-dock-clients/tree/android-0.7.10/android/engine)
+
+Install once manually to enable optional update notifications. Starting with these versions, the app verifies an Ed25519-signed manifest and asks for confirmation before downloading. The installer is checked against SHA-256. No silent installation. Android keeps the previous Android Debug signing certificate for upgrade compatibility; the APK is a non-debuggable release build. The Windows executable is not Authenticode-signed.
+
+## Previous releases
+
 [Windows x64 installer](https://download.shenqivip.com/windows/Prism-Dock-0.3.4-windows-x64-unsigned.exe) · [Source archive](https://download.shenqivip.com/windows/Prism-Dock-0.3.4-Windows-source.zip) · [SHA-256](https://download.shenqivip.com/windows/0.3.4/SHA256SUMS.txt) — the same release files, served directly by Cloudflare R2.
 
 - [Windows 0.3.4 (x64) · prerelease](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.4-windows) · [Windows source](https://github.com/FRAILM-ctrl/prism-dock-clients/tree/windows-0.3.4/windows/harness) · [Download instructions](https://download.shenqivip.com/windows)
@@ -18,6 +25,10 @@ Each release includes the exact installer and source archive supplied for public
 
 | Artifact | SHA-256 |
 | --- | --- |
+| `Prism-Dock-0.3.5-Windows-source.zip` | `1956BB2CDB46BDCB1E5A8F941690D6AEA7765ADA99C64042E974E1AAE13B8B18` |
+| `Prism-Dock-0.3.5-windows-x64-unsigned.exe` | `C6836F55ACCCC187618ADCF7DD2F28DC503E8F1FADCC40CD4BA22E989A3AE781` |
+| `Prism-Dock-0.7.10-Android-source.zip` | `DD360555E34E5CA2740BE5FAD9CA6755362916AFF2BAD8FC960D5A2F3BB91408` |
+| `Prism-Dock-0.7.10-arm64.apk` | `E8ED75D8B6BA86261BE448D32253440530B8C2D3E832C18255CE31EAB51166C1` |
 | `Prism-Dock-0.3.4-windows-x64-unsigned.exe` | `75EE39D182763BBCB77A87E609039F5838E4869C99D9B847A7D47FB6BAAF8BBD` |
 | `Prism-Dock-0.3.4-Windows-source.zip` | `96AFB57CC09DD18D3CB36982F7CA7D93468FE143A1EC6B7DB4C8A0280FF11BF0` |
 | `Prism Dock-0.7.8-arm64.apk` | `7FB4BA4131525593905D059829E6CF25D382E533233A0B6CAB2DDC9899E67B61` |

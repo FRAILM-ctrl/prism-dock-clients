@@ -1,16 +1,12 @@
 // Pages advanced mode. Only these immutable releases are public, never the bucket.
 const origin = 'https://download.shenqivip.com';
-const windowsInstaller = 'Prism-Dock-0.3.4-windows-x64-unsigned.exe';
-const windowsSource = 'Prism-Dock-0.3.4-Windows-source.zip';
-const windowsPreview = true;
-
+const windowsInstaller = 'Prism-Dock-0.3.5-windows-x64-unsigned.exe';
+const windowsSource = 'Prism-Dock-0.3.5-Windows-source.zip';
 function windowsPage() {
-  const notice = windowsPreview
-    ? '预发布版。专属网关正在验收，登录和生成暂不保证可用。日常使用请先保留原来的稳定版。'
-    : '稳定版。使用系统浏览器授权，设备用量可在网站查看。也可手动填写自己的网站 API Key。';
+  const notice = '使用系统浏览器授权，设备用量可在网站查看。也可手动填写自己的网站 API Key。';
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Prism Dock · Windows 0.3.4</title>
+<title>Prism Dock · Windows 0.3.5</title>
 <style>
 *{box-sizing:border-box}body{margin:0 auto;padding:10vh 24px 32px;max-width:42rem;background:#f7f3e8;color:#181714;font:16px/1.7 system-ui,sans-serif}
 h1{font-size:clamp(28px,6vw,42px);line-height:1.2;margin:16px 0}main{padding:24px 0}section{border-top:1px solid #ccc6b6;margin-top:24px;padding-top:16px}
@@ -20,15 +16,17 @@ nav{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}.get{display:in
 </style></head>
 <body><a href="https://shenqivip.com/client">← 全部客户端</a><main>
 <small>PRISM DOCK　/　WINDOWS x64</small>
-<h1>Prism Dock 0.3.4</h1>
+<h1>Prism Dock 0.3.5</h1>
 <p>${notice}</p>
 <nav><a class="get" href="/windows/${windowsInstaller}">下载安装包 · 370 MiB</a>
-<a href="/windows/${windowsSource}">下载源码</a><a href="/windows/0.3.4/SHA256SUMS.txt">校验文件</a></nav>
-<p><small>安装包未签名，由本站通过 Cloudflare R2 分发，支持断点续传。请核对文件后手动安装，旧版本不会自动更新。</small></p>
+<a href="/windows/${windowsSource}">下载源码</a><a href="/windows/0.3.5/SHA256SUMS.txt">校验文件</a></nav>
+<p><small>安装包未签名，由本站通过 Cloudflare R2 分发，支持断点续传。请先核对文件再手动安装。旧版本需要手动升级一次。</small></p>
+<section><strong>更新由你决定</strong>
+<p>从此版开始，客户端会定期检查已签名的更新清单。发现新版时先提示，确认后才下载并校验 SHA-256，不会自动运行安装包。</p></section>
 <section><strong>在输入框设置上下文</strong>
 <p>输入 <code>/</code> 选择「上下文长度」，接着输入 <code>128k</code> 并发送。也可直接输入 <code>/context 128k</code>。新对话会沿用此值。指令在本机执行，不调用模型。</p>
 <p>不设置时按当前线路可识别的上限使用。思考强度只显示该模型支持的档位。</p></section>
-<section><small>安装包 SHA-256</small><br><code>75ee39d182763bbcb77a87e609039f5838e4869c99d9b847a7d47fb6baaf8bbd</code></section>
+<section><small>安装包 SHA-256</small><br><code>c6836f55acccc187618adcf7dd2f28dc503e8f1fadcc40cd4ba22e989a3ae781</code></section>
 </main></body></html>`;
 }
 // All objects carry the expected release SHA-256 in their metadata.
@@ -106,45 +104,27 @@ function readRange(value, size) {
   return { offset, length: last - offset + 1 };
 }
 
-// One-time copy of these six immutable objects. Never accept a source URL from a request.
-const releaseSources = new Map([
-  ['/windows/0.3.5/SHA256SUMS.txt', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.5-windows/SHA256SUMS.txt'],
-  ['/windows/Prism-Dock-0.3.5-Windows-source.zip', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.5-windows/Prism-Dock-0.3.5-Windows-source.zip'],
-  ['/windows/Prism-Dock-0.3.5-windows-x64-unsigned.exe', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.5-windows/Prism-Dock-0.3.5-windows-x64-unsigned.exe'],
-  ['/android/0.7.10/SHA256SUMS.txt', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.7.10-android/SHA256SUMS.txt'],
-  ['/android/Prism-Dock-0.7.10-Android-source.zip', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.7.10-android/Prism-Dock-0.7.10-Android-source.zip'],
-  ['/android/Prism-Dock-0.7.10-arm64.apk', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.7.10-android/Prism-Dock-0.7.10-arm64.apk'],
+// Independent, signed public release manifests. No client identifier or account is required.
+const updates = new Map([
+  ['/updates/v1/windows-x64.json', "{\"payload\":\"eyJidWlsZCI6MzA1LCJub3RlcyI6IuS_ruWkjee9kee7nOiviuaWreS4juaJgOmAieS7o-eQhuS4jeS4gOiHtOeahOmXrumimO-8jOaOpeWFpeS4k-Wxnue9keWFs-WSjOetvuWQjeabtOaWsOaPkOekuuOAguehruiupOWQjuaJjeS4i-i9ve-8jOagoemqjOWQjueUseS9oOaJi-WKqOWuieijheOAgldpbmRvd3Mg5a6J6KOF56iL5bqP5pyq562-5ZCN44CCIiwicGxhdGZvcm0iOiJ3aW5kb3dzLXg2NCIsInNjaGVtYSI6MSwic2hhMjU2IjoiYzY4MzZmNTVhY2NjYzE4NzYxOGFkY2Y3ZGQyZjI4ZGM1MDNlOGYxZmFkY2M0MGNkNGJhMjJlOTg5YTNhZTc4MSIsInNpemUiOjM4ODAwNDIxMiwidXJsIjoiaHR0cHM6Ly9kb3dubG9hZC5zaGVucWl2aXAuY29tL3dpbmRvd3MvUHJpc20tRG9jay0wLjMuNS13aW5kb3dzLXg2NC11bnNpZ25lZC5leGUiLCJ2ZXJzaW9uIjoiMC4zLjUifQ\",\"signature\":\"cFr95DsYZ54HSUH1Xu8Ah61ihmV-hzk46V2cRMMc7BisA3Ip5fbOlG6AyCCwjoqRosAka9RWcerFVyVIB1DgBg\"}\n"],
+  ['/updates/v1/android-arm64.json', "{\"payload\":\"eyJidWlsZCI6MjYsIm5vdGVzIjoi5o6l5YWl5a6i5oi356uv5LiT5bGe572R5YWz5LiO562-5ZCN5pu05paw5o-Q56S677yM56Gu6K6k5ZCO5omN5LiL6L295a6J6KOF5YyF44CC6aqM6K-B5paH5Lu244CB5bqU55So5qCH6K-G5ZKM562-5ZCN5ZCO77yM55Sx57O757uf56Gu6K6k5a6J6KOF44CC5rK_55So5pen54mI562-5ZCN77yM5Y-v6KaG55uW5Y2H57qn44CCIiwicGxhdGZvcm0iOiJhbmRyb2lkLWFybTY0Iiwic2NoZW1hIjoxLCJzaGEyNTYiOiJlOGVkNzVkOGI2YmE4NjI2MWJlNDQ4ZDMyMjUzNDQwNTMwYjhjMmQzZTgzMmMxODI1NWNlMzFlYWI1MTE2NmMxIiwic2l6ZSI6MzA0MTk3NjU4LCJ1cmwiOiJodHRwczovL2Rvd25sb2FkLnNoZW5xaXZpcC5jb20vYW5kcm9pZC9QcmlzbS1Eb2NrLTAuNy4xMC1hcm02NC5hcGsiLCJ2ZXJzaW9uIjoiMC43LjEwIn0\",\"signature\":\"dFSKqBv9m8NXkP9_cwmQSDzS-BwewOoxawppLleOBKwVZfuZNbRVNeAxxp7G6WD066Am2gJ1knEF7DD4qizYBQ\"}\n"],
 ]);
-async function populate(bucket, key, release) {
-  const name = key.split('/').pop();
-  const response = await fetch(releaseSources.get("/" + key), {
-    headers: { 'User-Agent': 'Prism-Dock-Release/23', 'Accept-Encoding': 'identity' },
-    redirect: 'manual',
-  });
-  const url = response.headers.get('Location');
-  await response.body?.cancel();
-  if (response.status !== 302 || !url || new URL(url).origin !== 'https://release-assets.githubusercontent.com') {
-    return 'source-' + response.status;
-  }
-  const asset = await fetch(url, { headers: { 'Accept-Encoding': 'identity' }, redirect: 'manual' });
-  if (asset.status !== 200 || !asset.body || asset.headers.get('Content-Length') !== String(release.size)) {
-    await asset.body?.cancel();
-    return 'asset-' + asset.status;
-  }
-  await bucket.put(key, asset.body, {
-    onlyIf: new Headers({ 'If-None-Match': '*' }),
-    httpMetadata: { contentType: release.type, contentDisposition: 'attachment; filename="' + name + '"' },
-    customMetadata: { 'source-sha256': release.sha },
-    sha256: release.sha,
-  });
-  return 'ready';
-}
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.host !== 'download.shenqivip.com') return reject(404);
     if (!['GET', 'HEAD'].includes(request.method)) return reject(405, { Allow: 'GET, HEAD' });
+    const update = updates.get(url.pathname);
+    if (update !== undefined) {
+      if (url.protocol !== 'https:') return reject(400);
+      return new Response(request.method === 'HEAD' ? null : update, { headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store, no-transform',
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
+      }});
+    }
     if (url.pathname === '/') return Response.redirect('https://shenqivip.com/client', 302);
     if (url.pathname === '/windows' || url.pathname === '/windows/') {
       if (url.protocol !== 'https:') return Response.redirect(origin + '/windows', 308);
@@ -182,11 +162,6 @@ export default {
     }
     const key = url.pathname.slice(1);
     try {
-      if (!head && wanted === 'bytes=0-127' && releaseSources.has(url.pathname) &&
-          !await env.DOWNLOADS.head(key)) {
-        const state = await populate(env.DOWNLOADS, key, release);
-        if (state !== 'ready') return reject(503, { 'X-Release-Cache': state });
-      }
       const file = head ? await env.DOWNLOADS.head(key) : await env.DOWNLOADS.get(key, range ? { range } : {});
       if (!file) return reject(404);
       if (file.size !== release.size || !matchesDigest(file, release) ||

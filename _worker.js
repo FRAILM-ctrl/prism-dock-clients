@@ -1,5 +1,37 @@
 // Pages advanced mode. Only these immutable releases are public, never the bucket.
 const origin = 'https://download.shenqivip.com';
+const windowsRelease = 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.4-windows/';
+const windowsInstaller = 'Prism-Dock-0.3.4-windows-x64-unsigned.exe';
+const windowsSource = 'Prism-Dock-0.3.4-Windows-source.zip';
+const windowsPreview = true;
+
+function windowsPage() {
+  const notice = windowsPreview
+    ? '预发布版。专属网关正在验收，登录和生成暂不保证可用。日常使用请先保留原来的稳定版。'
+    : '稳定版。使用系统浏览器授权，设备用量可在网站查看。也可手动填写自己的网站 API Key。';
+  return `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prism Dock · Windows 0.3.4</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:10vh 24px 32px;max-width:42rem;background:#f7f3e8;color:#181714;font:16px/1.7 system-ui,sans-serif}
+h1{font-size:clamp(28px,6vw,42px);line-height:1.2;margin:16px 0}main{padding:24px 0}section{border-top:1px solid #ccc6b6;margin-top:24px;padding-top:16px}
+a{color:inherit;text-underline-offset:4px}small{color:#5d5a50}code{overflow-wrap:anywhere;font-size:14px}nav,p{margin:16px 0}
+nav{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}.get{display:inline-block;background:#181714;color:#fffcf4;text-decoration:none;padding:10px 20px;border-radius:12px}a:focus-visible{outline:3px solid #956120;outline-offset:4px}
+@media(prefers-color-scheme:dark){body{background:#111110;color:#f7f3e8}small{color:#c6c1b6}section{border-color:#45443e}.get{background:#f7f3e8;color:#111110}}
+</style></head>
+<body><a href="https://shenqivip.com/client">← 全部客户端</a><main>
+<small>PRISM DOCK　/　WINDOWS x64</small>
+<h1>Prism Dock 0.3.4</h1>
+<p>${notice}</p>
+<nav><a class="get" href="/windows/${windowsInstaller}">下载安装包 · 370 MiB</a>
+<a href="/windows/${windowsSource}">下载源码</a><a href="/windows/0.3.4/SHA256SUMS.txt">校验文件</a></nav>
+<p><small>安装包未签名，由 GitHub 分发。请核对文件后手动安装，旧版本不会自动更新。</small></p>
+<section><strong>在输入框设置上下文</strong>
+<p>输入 <code>/</code> 选择「上下文长度」，接着输入 <code>128k</code> 并发送。也可直接输入 <code>/context 128k</code>。新对话会沿用此值。指令在本机执行，不调用模型。</p>
+<p>不设置时按当前线路可识别的上限使用。思考强度只显示该模型支持的档位。</p></section>
+<section><small>安装包 SHA-256</small><br><code>75ee39d182763bbcb77a87e609039f5838e4869c99d9b847a7d47fb6baaf8bbd</code></section>
+</main></body></html>`;
+}
 // Pin the R2 multipart digest (64 MiB chunks) as well as upload metadata.
 // HTTP resume validators use the whole-file SHA-256, independent of chunking.
 const releases = new Map([
@@ -36,6 +68,19 @@ export default {
     if (url.host !== 'download.shenqivip.com') return reject(404);
     if (!['GET', 'HEAD'].includes(request.method)) return reject(405, { Allow: 'GET, HEAD' });
     if (url.pathname === '/') return Response.redirect('https://shenqivip.com/client', 302);
+    if (url.pathname === '/windows' || url.pathname === '/windows/') {
+      if (url.protocol !== 'https:') return Response.redirect(origin + '/windows', 308);
+      return new Response(request.method === 'HEAD' ? null : windowsPage(), {headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
+      }});
+    }
+    if (url.pathname === '/windows/' + windowsInstaller) return Response.redirect(windowsRelease + windowsInstaller, 302);
+    if (url.pathname === '/windows/' + windowsSource) return Response.redirect(windowsRelease + windowsSource, 302);
+    if (url.pathname === '/windows/0.3.4/SHA256SUMS.txt') return Response.redirect(windowsRelease + 'SHA256SUMS.txt', 302);
     if (url.pathname === '/android/PrismDock-Android-0.7.9-arm64.apk') {
       return Response.redirect('https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.7.9-gw18/PrismDock-Android-0.7.9-arm64.apk', 302);
     }

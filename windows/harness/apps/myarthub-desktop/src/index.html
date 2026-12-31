@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'"><title>Prism Dock</title>
+<style>
+:root{color-scheme:light;--paper:#fff;--ink:#202124;--line:#d8dce2;--accent:#191915}
+*{box-sizing:border-box;letter-spacing:0}body{margin:0;background:var(--paper);color:var(--ink);font:14px system-ui,'Microsoft YaHei',sans-serif}
+main{width:min(380px,90vw);margin:65px auto;padding:24px}h1{display:flex;align-items:center;gap:12px;font-size:28px;margin:0 0 28px}
+label{display:block;margin:18px 0 8px}input,select,button{font:inherit;width:100%;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
+button{cursor:pointer;margin-top:16px}button[type=submit]{background:var(--accent);color:var(--action-text);border-color:transparent}button:disabled{opacity:.55;cursor:default}
+nav{display:flex;justify-content:space-between;gap:12px;margin-top:18px}a,#mode{padding:6px 0;color:var(--accent);text-underline-offset:3px}#mode{margin:0;width:auto;border:0;text-decoration:underline}
+#notice{margin:16px 0;line-height:1.6;overflow-wrap:anywhere}#cancel{margin-top:8px}
+
+:root { --paper:#f7f3e8; --ink:#191915; --line:#c8c1b2; --accent:#191915; --action-text:#f7f3e8; }
+body { background:var(--paper); color:var(--ink) }
+button, input, select { font: inherit; }
+button[type=submit], button.primary { background:var(--accent); color:var(--action-text) }
+@media (prefers-color-scheme:dark){
+  :root { color-scheme:dark; --paper:#111110; --ink:#f6f2e7; --line:#474641; --accent:#f6f2e7; --action-text:#111110; }
+  input,select { color:var(--ink);background:#201f1d;border-color:var(--line) }
+}
+</style></head><body>
+<main><h1><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect width="48" height="48" rx="7" fill="#f4efdf"/><path fill="#201f1b" d="M5 37 17 9h9L14 37zm12 0L29 9h10L27 37zm14 0 8-18 4 18z"/></svg>Prism Dock</h1>
+<form id="form"><label for="site">站点</label><select id="site" required></select>
+<div id="manual" hidden><label for="key">API 密钥</label><input id="key" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false"></div>
+<button type="submit" id="submit" disabled>使用浏览器登录</button><button type="button" id="cancel" hidden>取消登录</button></form>
+<nav><a id="home" target="_blank" rel="noopener noreferrer">官网首页</a><a id="keys" target="_blank" rel="noopener noreferrer">获取密钥</a><button type="button" id="mode">使用 API 密钥</button></nav>
+<button type="button" id="network">网络设置</button><div id="notice" role="status"></div></main>
+<script>
+const $=id=>document.getElementById(id), api=window.myarthub
+const report=e=>{$('notice').textContent=e.message.replace(/^Error invoking remote method .*?: Error: /,'')}
+function links(){ $('home').href=$('site').value+'/'; $('keys').href=$('site').value+'/keys' }
+$('site').onchange=links
+$('network').onclick=()=>api.openNetworkSettings().catch(report)
+$('cancel').onclick=()=>api.cancel().catch(report)
+$('mode').onclick=()=>{
+  const manual=$('manual').hidden
+  $('manual').hidden=!manual; $('key').required=manual; $('key').value=''
+  $('mode').textContent=manual?'使用浏览器登录':'使用 API 密钥'
+  $('submit').textContent=manual?'连接站点':'使用浏览器登录'
+  $('notice').textContent=''; if(manual)$('key').focus()
+}
+function busy(value){ for(const id of ['submit','mode','site','key','network'])$(id).disabled=value; $('cancel').hidden=!value }
+$('form').onsubmit=async event=>{
+  event.preventDefault(); if($('submit').disabled)return
+  busy(true); const browser=$('manual').hidden
+  $('notice').textContent=browser?'请在浏览器中确认授权…':'正在读取可用模型…'
+  try {
+    await api.login($('site').value,browser?undefined:$('key').value)
+    $('cancel').hidden=true; $('notice').textContent='正在打开工作区…'
+  }catch(error){ report(error); busy(false) }finally{ $('key').value='' }
+}
+api.onState(s=>{$('notice').textContent=s.notice||''})
+api.state().then(s=>{
+  for(const site of s.sites)$('site').add(new Option(new URL(site).hostname,site))
+  links(); $('notice').textContent=s.notice||''; $('submit').disabled=false
+}).catch(report)
+</script></body></html>

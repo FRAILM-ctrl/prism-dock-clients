@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write apps/myarthub-desktop/README.md
+/:
+  en: 25b7fd066023d4a3
+  zh: 484b6ed65f8b6282
+/prism-dock-desktop-distribution:
+  en: ad66ca25d2085cb3
+  zh: 7b266de8d38e99ab
+/prism-dock-desktop-distribution/summary:
+  en: 8d06340adff6a07e
+  zh: da349fc3ec07b8de
+/prism-dock-desktop-distribution/table-of-contents:
+  en: 20addaa3cfec6cd9
+  zh: fe8ad98d19a6bfa8
+/prism-dock-desktop-distribution/client-behavior:
+  en: 92ada248a5877268
+  zh: d0aad58ec2f23a16
+/prism-dock-desktop-distribution/build-and-verify:
+  en: 9efea8982d0592e6
+  zh: d9f56f7abb0142be
+/prism-dock-desktop-distribution/maintain-the-distribution:
+  en: dc57a24e8fc0b372
+  zh: 2831c7bbbf22d563
+/prism-dock-desktop-distribution/limitations:
+  en: 2eb6d5c6ade7c2b7
+  zh: 4ad67fd1bc6aff71
+/prism-dock-desktop-distribution/dev-note:
+  en: b75c8458928b72b9
+  zh: dce853e6fcd23d61

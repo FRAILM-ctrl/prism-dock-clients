@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/myarthub/client/README.md
+/:
+  en: 548f5af2b5e81b23
+  zh: 4aef46f89ca2602d
+/myarthub-desktop-plugin:
+  en: de8653b6463cf55e
+  zh: 19e9fd637ad769bb
+/myarthub-desktop-plugin/summary:
+  en: 04756415d693f5e3
+  zh: 52fe87718db6bc53
+/myarthub-desktop-plugin/table-of-contents:
+  en: e6747830a09a09aa
+  zh: 2afb2d382b151943
+/myarthub-desktop-plugin/use-this-package:
+  en: 03416bbddde16e58
+  zh: dc77ebbb29393994
+/myarthub-desktop-plugin/understand-the-implementation:
+  en: f819dc7ff1e651fe
+  zh: 3aff5d5f71019b70
+/myarthub-desktop-plugin/further-exploration:
+  en: cd8ad1a5bbae8a16
+  zh: 919e457b4b721897
+/myarthub-desktop-plugin/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/myarthub-desktop-plugin/model-experience/official-model-and-image-tool:
+  en: 1788825a2e645edc
+  zh: 4c13b4f391475a82
+/myarthub-desktop-plugin/model-experience/official-model-and-image-tool/what-the-model-sees:
+  en: 8b4b78549aceda7f
+  zh: f7e0fd5513452c70
+/myarthub-desktop-plugin/model-experience/official-model-and-image-tool/token-effect:
+  en: 127022dd48d21ad3
+  zh: cedb5d198543d535
+/myarthub-desktop-plugin/model-experience/official-model-and-image-tool/kv-cache-effect:
+  en: 98a5bddf705865eb
+  zh: 989b5f83c1a17597
+/myarthub-desktop-plugin/known-limitations-and-deferred-work:
+  en: a86e655232fab0e4
+  zh: 68b4656d2c417cb1
+/myarthub-desktop-plugin/known-limitations-and-deferred-work/dev-note:
+  en: 0a1253c6f7b5e8b9
+  zh: 9f56528562c7c914

@@ -1,0 +1,466 @@
+import { createStudio } from './studio.mjs'
+import { confirmStudio } from './studio-confirm.mjs'
+import { downloadAsset } from './client-gateway.mjs'
+import { createSiteTransport } from './site-transport.mjs'
+import { signIn } from './sign-in.mjs'
+import { TaskClocks } from './task-clocks.mjs'
+import { createMediaRelay } from './media-relay.mjs'
+import { astraUploads, geminiUploads, canReadVideo } from './video-input.mjs'
+/** Product-owned account, relay and image services attached to the official desktop lifecycle. */
+import { app, dialog, shell } from 'electron'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { responseFailure } from './network-errors.mjs'
+import { ModelOverrides } from './model-overrides.mjs'
+import { OfficialConfigStore } from './config.mjs'
+import { createBroker } from './broker.mjs'
+import { providerProfiles } from './plugin.mjs'
+import { ensureProductProfile } from './profile.mjs'
+import { resolveAccountContext } from './account-paths.mjs'
+import { ImageReceipts } from './image-receipts.mjs'
+import { ImageLedger } from './image-ledger.mjs'
+import { ImageBatches } from './image-batches.mjs'
+import { observeImageTask } from './image-observation.mjs'
+import { imageReadQueue, previewReads } from './image-history.mjs'
+import { runImageOperation, recoverImageRecord, recoverImageBatch, recoverImageRecords } from './image-workflow.mjs'
+import { uploadImage } from './image-upload.mjs'
+import { saveOwnedImage } from './image-save.mjs'
+import { imageConfirmationOptions } from './image-dialogs.mjs'
+import { openBrowserEntry } from './browser-entry.mjs'
+import { StartupMonitor, StartupLog } from './startup.mjs'
+import { ProductHostChannel } from './native-channel.mjs'
+import { OwnedJobs } from './owned-jobs.mjs'
+import { ConversationBilling } from './billing.mjs'
+import { isBillingSession } from './billing-session.mjs'
+import { productIdentity } from './product-identity.mjs'
+import { catalogRelease, fetchCatalog, needsCatalogUpgrade } from './prism-catalog.mjs'
+
+/** Prepare product services before the official Host can initialize its plugins. */
+export async function createMyArtHubServices({ account: initialAccount, vault, origin, root, network, catalog, studioPayload }) {
+const context = resolveAccountContext(app.getPath('userData'), initialAccount.account.id)
+const accountDirectory = context.directory
+const clocks = new TaskClocks(join(accountDirectory,'persistent-deadlines.json'),publish)
+const overrides = new ModelOverrides(join(accountDirectory,'model-overrides.json'), content =>
+  providerProfiles({ origin: 'http://127.0.0.1:1', epoch:'validation-only' },content))
+let effective,media,mediaStatus
+function applyModels(result) {
+  effective = result
+  channel.send({ type:'myarthub-config', value:result.active })
+  if(result.conflict) notice='官方配置与本地修改冲突，继续使用已保存的本地配置'
+}
+async function manageModels({operation,value,version}) {
+  const base=configs.current.content
+  const snapshot=()=>({content:effective.content,version:configs.current.version,custom:!!overrides.saved,conflict:!!effective.conflict})
+  if(operation==='read')return snapshot()
+  if(version!==configs.current.version)throw new Error('官方配置已更新，请重新打开编辑器')
+  if(!['save','validate','restore'].includes(operation))throw new Error('不支持的配置操作')
+  const previousDefault=effective.active.defaults.text
+  if(operation!=='restore'){
+    if(typeof value!=='string'||Buffer.byteLength(value)>2*1024*1024)throw new Error('配置文件不能超过 2 MiB')
+    const data=JSON.parse(value)
+    if(!data || typeof data!=='object'||Array.isArray(data))throw new Error('请输入模型配置对象')
+    const result=overrides.check({...data,schemaVersion:base.schemaVersion,minimumClientVersion:productIdentity.apiCompatibilityVersion})
+    if(operation==='validate')return {content:result.content}
+    applyModels(await overrides.save(base,result.content))
+  }else applyModels(await overrides.save(base,null))
+  if(operation==='restore'||previousDefault!==effective.active.defaults.text){
+    preferences.manualDefault=false
+    await persistPreferences()
+    channel.send({type:'myarthub-default-policy',value:{manualDefault:false}})
+  }
+  notice=operation==='restore'?'已恢复官方模型配置':'个人模型配置已生效'
+  publish()
+  return snapshot()
+}
+let window, controls, broker, configs, account = initialAccount, accepting = false
+let history
+let nativeLifetime = new AbortController()
+let notice = '', preferences = { manualDefault: false }, receipts, batches, ledger
+let nativeLocale = 'zh'
+let saveDialogs = 0
+const imageTasks = new Map(), imageReads = new Map()
+const humanMessages = new Map(), operations = new Map()
+const startupLog = new StartupLog(join(app.getPath('userData'), 'diagnostics', 'startup.jsonl'))
+const startup = new StartupMonitor(publish, value => startupLog?.record(value))
+const channel = new ProductHostChannel(nativeOperation)
+const jobs = new OwnedJobs()
+const fetch = createSiteTransport({
+  account: initialAccount, transport: network.fetch, vault,
+  lifetime: () => nativeLifetime.signal,
+  track: operation => jobs.run(operation),
+  notify(message) { notice = message; publish() },
+  getWindow: () => window,
+  async authorize(signal, browser) {
+    const options = { type: 'question', title: 'Prism Dock', message: '站点授权需要更新',
+      detail: '请在浏览器中使用原账号确认授权，当前对话会保留。已提交的请求不会自动重发。',
+      buttons: ['去浏览器授权', '稍后'], defaultId: 0, cancelId: 1, signal }
+    const result = await (window && !window.isDestroyed()
+      ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options))
+    signal.throwIfAborted()
+    if (result.response !== 0) return null
+    return signIn(origin, undefined, { fetch: network.fetch, openExternal: url => shell.openExternal(url), signal, browser })
+  },
+})
+const billing = new ConversationBilling(join(accountDirectory, 'conversation-billing-v1.json'), initialAccount.account.id, async () => {
+  throw new Error('请在 Prism Dock 网站查看账单')
+}, publish)
+
+let studioRevision = 0
+function newStudio() { return createStudio({
+  directory:accountDirectory, origin, request, signal:nativeLifetime.signal,
+  download:(url,options)=>downloadAsset(origin,network.fetch,url,options),
+  onChange:()=>{studioRevision++;publish()},
+  confirm: (draft,scheme) => confirmStudio(window,draft,nativeLifetime.signal,scheme),
+  async saveAs(defaultPath) {
+    const result = await dialog.showSaveDialog(window,{title:'另存素材',defaultPath})
+    return result.canceled ? undefined : result.filePath
+  },
+}) }
+let studio
+function state() { return { studioRevision, persistentTasks: account ? clocks.snapshot() : [], account: account?.account ?? null, configVersion: configs?.current?.version, notice, mediaStatus, mediaModels: effective?.active.models.filter(m=>m.kind==='text').map(m=>({
+    provider:'myarthub-'+m.protocol,id:m.publicId,audio:m.protocol!=='messages'&&m.capabilities?.audio===true,
+    video:canReadVideo(m)
+  })), tasks: [...imageTasks.values()],
+  startup: startup.snapshot(), balanceCny: account ? billing.balanceCny : null, billingRevision: billing.revision } }
+function publish() {
+  const target = window?.webContents
+  if (target && !target.isDestroyed()) target.send('myarthub:state', state())
+}
+async function request(path, options = {}, boundAccount = account) {
+  if (!boundAccount || boundAccount !== account) throw new Error('请先登录')
+  if (!path.startsWith('/v1/') || new URL(path, origin).origin !== origin) throw new Error('该操作需要在 Prism Dock 网站中完成')
+  const response = await fetch(new URL(path, origin), { ...options, redirect: 'error',
+    signal: AbortSignal.any([nativeLifetime.signal, options.signal ?? AbortSignal.timeout(options.method === 'POST' && path === '/api/desktop/tasks' ? 1_620_000 : 30_000)]),
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${boundAccount.credential}`, ...options.headers } })
+  if (!response.ok) {
+    const failure = await responseFailure(response)
+    if (failure.status === 429 && account === boundAccount) history?.pause(failure)
+    throw failure
+  }
+  return response
+}
+async function refreshConfig(initial) {
+  // Allow time to finish browser authorization. Each individual catalog request still times out in 30 s.
+  const content = initial ?? await fetchCatalog(account, fetch, nativeLifetime.signal, account.userId ? 240_000 : 30_000, studio.seed)
+  const candidate = catalogRelease(content, configs.current)
+  // Semantic validation uses the installed adapter before committing the official file.
+  providerProfiles({ origin: 'http://127.0.0.1:1', epoch: 'validation-only' }, candidate.content)
+  const release = await configs.apply(candidate)
+  notice = `已读取 ${content.models.length} 个站点模型`
+  applyModels(overrides.resolve(release.content)); publish()
+}
+async function stopServices() {
+  accepting = false
+  channel.close()
+  startup.reset()
+  nativeLifetime.abort()
+  await clocks.close()
+  if (saveDialogs) { notice = '工作区正在停止，请先结束图片保存对话框'; publish() }
+  await Promise.all([channel.idle(), jobs.idle()])
+  await startupLog.pending
+  if (broker) { await broker.close(); broker = undefined }
+  await billing.suspend()
+  humanMessages.clear(); operations.clear(); imageTasks.clear(); imageReads.clear()
+}
+async function initializeAccount() {
+  startup.begin('config')
+  nativeLifetime = new AbortController()
+  studio = newStudio()
+  if (studioPayload) { studio.seed(studioPayload); studioPayload = undefined }
+  await mkdir(accountDirectory, { recursive: true })
+  receipts = new ImageReceipts(join(accountDirectory, 'operations'), account.account.id)
+  await receipts.load()
+  await clocks.load()
+  await billing.load()
+  for (const { record } of receipts.records.values()) {
+    if (record.trackBilling === true && record.taskId) billing.record('image', record.taskId, record.sessionId, { completed: true })
+  }
+  batches = new ImageBatches(join(accountDirectory, 'image-batches-v1'), account.account.id)
+  await batches.load()
+  ledger = new ImageLedger(join(accountDirectory, 'image-quota-v1.json'), account.account.id, { records: () => [...receipts.records.values()].map(({ record }) => record) })
+  await ledger.load()
+  configs = new OfficialConfigStore(join(accountDirectory, 'official-models.json'), productIdentity.apiCompatibilityVersion)
+  try { await configs.load() } catch { notice = '本地模型缓存损坏，正在重新读取' }
+  try { preferences = JSON.parse(await readFile(join(accountDirectory, 'preferences.json'), 'utf8')) }
+  catch (error) { if (error.code !== 'ENOENT') throw error; preferences = { manualDefault: false } }
+  try { await overrides.load() } catch { notice='无法加载本地模型配置，原文件已保留' }
+  if (catalog || !configs.current) await refreshConfig(catalog)
+  else if (needsCatalogUpgrade(configs.current)) {
+    try { await refreshConfig() }
+    catch {
+      effective = overrides.resolve(configs.current.content)
+      notice = '已保留本地模型列表，请联网后更新模型以恢复工具与音频能力'
+    }
+  } else effective = overrides.resolve(configs.current.content)
+  catalog = undefined
+  if (receipts.warnings.length) notice += ' · 部分生图记录未恢复；原文件保留，未重新生成'
+  startup.advance('profile')
+}
+async function prepareHost() {
+  // Keep the account's already fetched catalog on first launch. Recreate only after teardown.
+  if (nativeLifetime.signal.aborted) {
+    nativeLifetime = new AbortController()
+    studio = newStudio()
+  }
+  const hosted=astraUploads(account,fetch,async (files,{signal})=>{
+    if(!window || window.isDestroyed()) throw new Error('请返回工作台确认视频发送方式')
+    const {response}=await dialog.showMessageBox(window,{
+      type:'question',title:'Prism Dock',message:'Astra 如何读取视频？',
+      detail:`本次请求含 ${files.length} 个视频（含历史附件）。本地模式仅发送模型请求的画面与音频；整片模式会经本站上传完整 MP4，设置 1 小时后到期。`,
+      buttons:['本地按需读取','上传整片','取消'],defaultId:0,cancelId:2,noLink:true,signal,
+    })
+    return ['client','server','cancel'][response]
+  })
+  const geminiFiles=geminiUploads(account,fetch,async (files,{model,inline,signal})=>{
+    if(!window || window.isDestroyed()) throw new Error('请返回工作台确认视频发送方式')
+    const buttons=inline ? ['上传并复用','仅随本次消息发送','取消'] : ['上传并复用','取消']
+    const {response}=await dialog.showMessageBox(window,{
+      type:'question',title:'Prism Dock',message:'允许向 '+model+' 发送完整视频吗？',
+      detail:'本次需通过本站发送 '+files.length+' 个视频（含历史附件）。上传后可在约 1 小时内复用，追问无需重传。'+
+        (inline ? '仅随本次消息发送不会保存引用，后续如需原片会再次询问。' : ''),
+      buttons,defaultId:0,cancelId:buttons.length-1,noLink:true,signal,
+    })
+    if (response===0) return 'server'
+    if (inline && response===1) return 'inline'
+    return 'cancel'
+  })
+  media=createMediaRelay(context.home,join(process.resourcesPath,'media','bin'),info=>{mediaStatus=info;publish()},nativeLifetime.signal,hosted,geminiFiles)
+  history = imageReadQueue(nativeLifetime.signal)
+  const reader = history, accountOwner = account
+  const readPreview = previewReads((id, signal) => reader.read(async bound => {
+    const response = await request('/api/desktop/assets/' + encodeURIComponent(id) + '/content', {
+      signal: AbortSignal.any([bound, AbortSignal.timeout(30000)]),
+    }, accountOwner)
+    const mimeType = response.headers.get('content-type')?.split(';')[0]
+    return { bytes: Buffer.from(await response.arrayBuffer()), mimeType }
+  }, signal, { priority: true }), nativeLifetime.signal)
+  broker ??= await createBroker(origin, account, fetch, {
+    readPreview,
+    clockFor: id=>clocks.use(id), media,
+  })
+  accepting = true
+  channel.open()
+  // The window can finish loading before the host finishes opening. Do not
+  // move an already-ready workspace back into the timed host stage: that
+  // re-arms the 180s startup timeout and can interrupt long-running tools.
+  if (startup.snapshot().stage !== 'ready') startup.advance('host')
+  const owner = account, lifetime = nativeLifetime
+  const imageRecords = [...receipts.records.values()].map(({ record }) => record)
+  void jobs.run(async () => {
+    await recoverImageRecords(imageRecords, imageServices(owner, lifetime, receipts, true))
+    if (lifetime.signal.aborted) return
+    for (const sessionId of new Set(imageRecords.filter(record => record.trackBilling === true).map(record => record.sessionId))) {
+      billing.finishOutsideTurn(sessionId)
+    }
+  }).catch(() => {
+    if (!lifetime.signal.aborted) { notice = '原生图记录查询未完成，未重新生成'; publish() }
+  })
+}
+function assertImageCurrent(owner, lifetime) {
+  if (account !== owner || nativeLifetime !== lifetime || lifetime.signal.aborted) throw new Error('账号或工作区已变化，本次操作已取消')
+}
+function imageServices(owner = account, lifetime = nativeLifetime, store = receipts, recovering = false) {
+  const reader = history
+  const assertCurrent = () => assertImageCurrent(owner, lifetime)
+  const services = {
+    historyPreview: recovering ? assetId => {
+      assertCurrent()
+      return { assetId, url: broker.previewUrl(assetId) }
+    } : undefined,
+    receipts: store, batches, ledger, accountId: owner.account.id, content: effective.active, preferences: { ...preferences }, signal: lifetime.signal, assertCurrent,
+    request: async (path, options = {}) => {
+      assertCurrent()
+      if (recovering && !options.method && path.startsWith('/api/desktop/tasks/')) {
+        return reader.read(async signal => {
+          const response = await request(path, { ...options, signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]) }, owner)
+          const task = await response.json()
+          assertCurrent()
+          return { json: async () => task }
+        }, options.signal)
+      }
+      const response = await request(path, { ...options, signal: AbortSignal.any([lifetime.signal, options.signal ?? AbortSignal.timeout(path === '/api/desktop/tasks' ? 1_620_000 : 30000)]) }, owner)
+      assertCurrent(); return response
+    },
+    upload: (record, data, receiptOnly, signal = lifetime.signal) => {
+      const perform = bound => uploadImage({ ...record, data }, {
+        origin, assertCurrent: () => { assertCurrent(); bound.throwIfAborted() }, signal: bound,
+        request: (path, options) => request(path, options, owner),
+        createSession: () => network.createUploadSession(origin),
+      }, receiptOnly)
+      // One receipt check needs a login ticket, browser exchange and metadata read. Never replay a ticket.
+      if (recovering && receiptOnly) return reader.read(perform, signal, { retries: 0, cost: 4 })
+      return perform(signal)
+    },
+    confirm: (value, signal = lifetime.signal) => jobs.run(() => dialog.showMessageBox(window, { ...imageConfirmationOptions(value, nativeLocale), signal })),
+    recordBillingTask: (sessionId, taskId, options) => billing.record('image', taskId, sessionId, options),
+    observe: (result, record, signal = lifetime.signal, publish = services.publish) => observeImageTask(result, record, { ...services, signal, publish,
+      assertCurrent: () => { assertCurrent(); signal.throwIfAborted() },
+      request: (path, options = {}) => services.request(path, { ...options, signal }),
+      preview: (assetId, bytes, mediaType) => broker.previewUrl(assetId, { bytes: Buffer.from(bytes), mimeType: mediaType.split(';')[0] }),
+    }),
+    publish: view => { assertCurrent(); imageTasks.set(view.operationId, view); publish() },
+  }
+  return services
+}
+async function persistPreferences() { await writeFile(join(accountDirectory, 'preferences.json'), JSON.stringify(preferences), { mode: 0o600 }) }
+async function nativeOperation(action, value) {
+  if (!accepting) throw new Error('工作区正在停止，本次操作未执行')
+  if (action === 'initialize') return { origin: broker.origin, access: broker.access, epoch: broker.epoch, content: effective.active, manualDefault: preferences.manualDefault }
+  if (action === 'media-open') return media.open(value)
+  if (action === 'media-close') {media.close(value.token);mediaStatus=undefined;publish();return {}}
+  if (action === 'personal-default') { preferences.manualDefault = true; await persistPreferences(); return {} }
+  if (action === 'persistent-interrupt') {
+    if(isBillingSession(value?.sessionId))clocks.interrupt(value.sessionId)
+    return {}
+  }
+  if (action === 'billing-links') {
+    if (!Array.isArray(value) || value.length > 200) throw new Error('会话关系无效')
+    for (const link of value) if (link) billing.link(link)
+    return {}
+  }
+  if (action === 'billing-turn-start' || action === 'billing-turn-end') {
+    if (!isBillingSession(value?.sessionId)) throw new Error('对话标识无效')
+    if (value.parent) billing.link(value)
+    if (action === 'billing-turn-start') clocks.begin(value.sessionId,value.parent)
+    else clocks.end(value.sessionId)
+    if (action === 'billing-turn-start') billing.beginTurn(value.sessionId)
+    else billing.endTurn(value.sessionId)
+    return {}
+  }
+  if (action === 'human-message') {
+    if (typeof value.sessionId !== 'string' || typeof value.messageId !== 'string' || value.messageId.length > 200 || !Number.isSafeInteger(value.seq)) throw new Error('用户输入标识无效')
+    humanMessages.set(value.sessionId, { id: value.messageId, seq: value.seq, content: value.content }); return {}
+  }
+  if (action === 'cancel-image') {
+    if (!value || typeof value.sessionId !== 'string' || !value.sessionId || typeof value.userMessageId !== 'string' || !value.userMessageId || value.userMessageId.length > 200) throw new Error('生图取消标识无效')
+    operations.get(`${value.sessionId}:${value.userMessageId}`)?.controller.abort(new Error('本次生图操作已取消'))
+    return {}
+  }
+  if (action === 'generate-image') return generateImage(value)
+  throw new Error('客户端操作不受支持')
+}
+async function generateImage(value) {
+  if (!value || typeof value.sessionId !== 'string' || !value.sessionId) throw new Error('生图参数无效')
+  const human = humanMessages.get(value.sessionId)
+  if (!human) throw new Error('未找到本轮用户指令，请在原对话确认生成图片')
+  if (value.userMessageId !== undefined && value.userMessageId !== human.id) throw new Error('原对话用户指令已变化，请重新确认')
+  const key = `${value.sessionId}:${human.id}`
+  if (operations.has(key)) return operations.get(key).job
+  const controller = new AbortController(), services = imageServices()
+  services.signal = AbortSignal.any([services.signal, controller.signal])
+  const entry = { controller, job: runImageOperation(value, { ...human, content: structuredClone(human.content) }, services) }
+  operations.set(key, entry)
+  const clear = () => {
+    if (operations.get(key) === entry) operations.delete(key)
+    if (accepting) billing.finishOutsideTurn(value.sessionId)
+  }
+  void entry.job.then(clear, clear)
+  return entry.job
+}
+async function readImage(sessionId, taskId) {
+  const record = receipts.task(sessionId, taskId)
+  return readImageOperation(sessionId, record.batchId ?? record.operationId)
+}
+async function readImageOperation(sessionId, operationId) {
+  if (typeof sessionId !== 'string' || !sessionId || typeof operationId !== 'string' || !operationId) throw new Error('生图操作标识无效')
+  const batch = batches.records.get(operationId), entry = receipts.records.get(operationId), owner = account, store = receipts, lifetime = nativeLifetime
+  const original = batch ?? entry
+  if (!original || original.record.accountId !== owner.account.id || original.record.sessionId !== sessionId) throw new Error('生图操作不属于此账号和对话')
+  const services = imageServices(owner, lifetime, store, true)
+  try {
+    if (!batch && entry.record.batchId) {
+      const root = batches.records.get(entry.record.batchId)?.record
+      if (!root || root.accountId !== owner.account.id || root.sessionId !== sessionId) throw new Error('原批次记录无效或缺失，未重新生成')
+      return await recoverImageBatch(root, services)
+    }
+    return await (batch ? recoverImageBatch(batch.record, services) : recoverImageRecord(entry.record, services))
+  } finally {
+    if (accepting) billing.finishOutsideTurn(sessionId)
+  }
+}
+async function saveImage(value) {
+  const owner = account, lifetime = nativeLifetime, store = receipts
+  return saveOwnedImage(value, {
+    receipts: store, downloads: app.getPath('downloads'), locale: nativeLocale, assertCurrent: () => assertImageCurrent(owner, lifetime),
+    read: assetId => request('/api/desktop/assets/' + encodeURIComponent(assetId) + '/content', { signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(30000)]) }, owner),
+    showSaveDialog: async options => {
+      saveDialogs++
+      try { return await dialog.showSaveDialog(window, options) }
+      finally { saveDialogs-- }
+    },
+  })
+}
+async function openBrowserPage(path, assetId) {
+  const owner = account, lifetime = nativeLifetime
+  return openBrowserEntry({ path, assetId }, {
+    origin, assertCurrent: () => assertImageCurrent(owner, lifetime),
+    openExternal: url => shell.openExternal(url),
+  })
+}
+async function logout() {
+  if (!controls) throw new Error('工作区尚未就绪')
+  await controls.restart(async () => {
+    // The official lifecycle has already confirmed and stopped the old Host before credentials change.
+    await vault.clear()
+    account = undefined
+    notice = '本机已退出，密钥可在网站撤销'
+  })
+}
+let actions = Promise.resolve()
+async function action(input) {
+  if (!input || typeof input !== 'object') throw new Error('操作参数无效')
+  if (input.action === 'state') return state()
+  if (!accepting) throw new Error('工作区正在准备或停止，本次操作未执行')
+  if (input.action === 'set-locale') {
+    if (!['zh', 'en'].includes(input.value)) throw new Error('客户端语言无效')
+    nativeLocale = input.value; return {}
+  }
+  if (input.action === 'startup-diagnostic') return jobs.run(async () => { await startupLog.pending; const result = await shell.openPath(startupLog.filename); if (result) throw new Error('启动诊断文件打开失败'); return state() })
+  if (!account) throw new Error('请先登录 Prism Dock')
+  if (input.action === 'studio') return jobs.run(() => studio.action(input.value))
+  if(input.action==='model-config'){
+    const task=actions.catch(()=>{}).then(()=>jobs.run(()=>manageModels(input.value)))
+    actions=task;return task
+  }
+  if (input.action === 'billing-total' || input.action === 'billing-details') {
+    if (!isBillingSession(input.value)) throw new Error('对话标识无效')
+    return input.action === 'billing-details' ? billing.breakdown(input.value) : billing.total(input.value)
+  }
+  if (input.action === 'image-task') return jobs.run(() => readImage(input.value?.sessionId, input.value?.taskId))
+  if (input.action === 'image-operation') return jobs.run(() => readImageOperation(input.value?.sessionId, input.value?.operationId))
+  if (input.action === 'save-image') return jobs.run(() => saveImage(input.value))
+  const operation = actions.catch(() => {}).then(async () => {
+  if (!accepting) throw new Error('工作区正在停止，本次操作未执行')
+  if (input.action === 'logout') await logout()
+  else if (input.action === 'retry-workspace') await controls.restart(async () => {})
+  else return jobs.run(async () => {
+  if (input.action === 'update-models') await refreshConfig()
+  else if (input.action === 'restore-official') { preferences.manualDefault = false; await persistPreferences(); channel.send({ type: 'myarthub-default-policy', value: { manualDefault: false } }); notice = '已恢复官方推荐，现有对话和任务保持提交时选择'; publish() }
+  else if (input.action === 'open-browser-page') await openBrowserPage(input.value?.path, input.value?.assetId)
+  else throw new Error('操作不受支持')
+  return state()
+  })
+  return state()
+  })
+  actions = operation
+  return operation
+}
+await initializeAccount()
+return {
+  context, state, action,
+  prepareProfile: async paths => {
+    const pluginDirectory = app.isPackaged ? join(process.resourcesPath, 'myarthub-plugin') : join(root, 'packages', 'myarthub', 'client')
+    const runtime = app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked', 'dsh') : process.env.DSH_DESKTOP_DSH_DIR
+    if (!runtime) throw new Error('Prism Dock 预装 Remote 需要明确的桌面运行时目录')
+    await ensureProductProfile(paths.profile, pluginDirectory, join(runtime, 'node_modules', 'ds-harness-remote'))
+  },
+  prepareHost,
+  onHostMessage: (message, send) => channel.handle(message, send),
+  onHostStopping: stopServices,
+  onWindow: (next, lifecycle) => {
+    window = next; controls = lifecycle
+    next.webContents.on('did-finish-load', () => { startup.advance('ready'); publish() })
+    next.once('closed', () => { if (window === next) window = undefined })
+  },
+}
+}

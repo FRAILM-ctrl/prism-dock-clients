@@ -1,0 +1,10 @@
+# Bilingual-pair consistency record for 2026-11-01-r2-desktop-updates-design.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/specs/2026-11-01-r2-desktop-updates-design.md
+/myarthub-r2-desktop-updates:
+  en: 49b6c4a2b9554a1d
+  zh: 0104a123c4e9e477
+/myarthub-r2-desktop-updates/approaches:
+  en: fff27edc0e03c2a8
+  zh: adaf87ff1b6f00c0

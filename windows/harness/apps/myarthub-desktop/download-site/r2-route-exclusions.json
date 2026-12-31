@@ -1,0 +1,5 @@
+[
+  { "pattern": "download.myarthub.top/releases/*", "script": null },
+  { "pattern": "download.myarthub.top/updates/*", "script": null },
+  { "pattern": "download.myarthub.top/preview/android-arm64/*", "script": null }
+]

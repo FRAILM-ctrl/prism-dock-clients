@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/myarthub/README.md
+/:
+  en: 0581e2c2c1dc64a5
+  zh: e642ed2ff545a3a3
+/myarthub-desktop-integration:
+  en: f0b90c24c4d9469e
+  zh: 522ad6e413938cc5
+/myarthub-desktop-integration/summary:
+  en: f3f5f4d5ad7602f3
+  zh: 78765cdf5af40212
+/myarthub-desktop-integration/table-of-contents:
+  en: 1eb35b015a6c423f
+  zh: 1879a567e9a26d46
+/myarthub-desktop-integration/packages:
+  en: dade5c2b4bf251a1
+  zh: 70aeea65dedbfce8
+/myarthub-desktop-integration/related-documentation:
+  en: 360816eac94e905a
+  zh: 05d31e1476044999
+/myarthub-desktop-integration/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

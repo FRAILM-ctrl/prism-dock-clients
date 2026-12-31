@@ -1,0 +1,100 @@
+---
+description: "Prism Dock for Windows: site authorization, desktop media controls, local storage and distribution checks."
+---
+
+# Prism Dock desktop distribution
+
+English | [中文](README.zh.md)
+
+## Summary
+
+Prism Dock keeps chat, local DSH tools, image and video generation, and the library in one desktop workspace. The 0.3.3 development build uses DSH 0.3.0-rc.1 and Electron 44.11.5, pinned in [source-lock.json](source-lock.json).
+
+## Table of Contents
+
+- [Client behavior](#client-behavior)
+- [Build and verify](#build-and-verify)
+- [Maintain the distribution](#maintain-the-distribution)
+- [Limitations](#limitations)
+
+<a id="client-behavior"></a>
+## Client behavior
+
+Prism Dock retains its own Windows app ID, protocol and account directories. The taskbar and tray use the product icon. Closing the workspace hides it; use the Prism Dock tray menu to reopen or quit. Switch between ivory and black in the account menu, or follow the system theme in Settings.
+
+Network settings are available before login and from account/general settings. Automatic mode prefers explicit proxy environment variables, then Windows system proxy/PAC; manual HTTP/HTTPS CONNECT and direct modes are available. Settings take effect after restart, and proxy passwords use OS-protected storage. Site requests and isolated uploads share the Chromium policy. Personal providers, tools, MCP and subprocesses retain upstream environment-proxy behavior and do not automatically inherit system PAC.
+
+Select a site, then authorize in the system browser or use your own site API key. Both modes use the dedicated /client-gateway/windows ingress, without a public fallback. Browser authorization binds a local device key protected by the OS. The website lists client usage and revocation, never an exportable client API key. After upgrading a legacy account, sign in again and revoke the old key on the website if no longer used. Quitting preserves sign-in; signing out clears this computer's credential after the Host stops. The corresponding gateway must be enabled before connecting.
+
+Select **图像** (Images) or **视频** (Video) in the sidebar and choose a generation model. Controls appear below the prompt. Changing models resets the options. The panels share the model list fetched at sign-in; changing a parameter does not call the website. Refresh the list if permissions change.
+
+- Images: choose an aspect ratio, pixel size and 1–4 outputs. Supported GPT Image 2 routes also offer custom dimensions and quality. Automatic quality omits `quality`. For example, 1920 × 1088, high quality and three outputs send `size: "1920x1088"`, `quality: "high"` and `n: 3` in a single request.
+- Video: choose an aspect ratio, resolution and duration where supported. The three-tier Seedance 2.5 route supports 480p, 720p and 1080p and 4–30 seconds. The fast and Snow routes show a fixed 720p resolution and allow 4–15 and 5–30 seconds respectively.
+
+The main process validates the selection and shows the model, prompt and parameters in a separate confirmation window. Returning to edit or pressing Escape sends nothing. After approval, the site determines charges. Results and parameters stay in the local account library. Preview and save each image separately; check pending videos by their original task ID. Partial or uncertain outcomes never trigger an automatic resubmission.
+
+Reasoning choices vary by exact model and native protocol. The menu shows only levels declared by the site for that model or confirmed for its provider; unknown models do not get guessed choices. There is no separate Default option; leave effort unselected to follow the provider default, and click the selected level again to clear it. Select **Persistent · up to 24h** in the reasoning menu for GPT-6.3 Astra or Astra Sale to request sustained reasoning. Responses models can show or hide this choice with `capabilities.persistent`. It sends a hosted `clock` tool and `reasoning.experimental.persistent.deadline` set to `24h`, without fixed effort. The deadline is an upper bound. Long sessions can cost more and still depend on the provider and connection timeouts.
+
+Text requests use the original DSH adapter and recovery events through an authenticated, single-attempt API relay. Prism Dock routes inherit the official normal retry policy: up to five automatic retries for eligible transient model errors, with the original backoff and cancellation behavior. The SDK and relay do not add another retry layer. The client does not persist text-operation receipts, cache model responses or block later requests after a connection failure. Legacy text receipts are left untouched and ignored. DSH context compaction and image-budget recovery remain available.
+
+**Legacy MyArtHub conversation image tool.** The following card, batch and approval rules describe the original conversation integration, not the Prism Dock sidebar panels or an entitlement on this site.
+
+Image cards show stage, duration and results inside their conversation. Each image can be sent to Video or Canvas or saved with the system Save As dialog, initially in Downloads. A completed reply with successful image results also has a download icon beside its other reply actions, without expanding the tool process; multiple images open a selection menu. Each reply selects only its own turn's images, including after reloading the conversation. Saving preserves the server's original PNG, JPEG or WebP bytes and matching file extension. Pending, cancelled, successful and failed saves appear beside the action used; saving does not generate an image or use a fee approval.
+
+The image tool supports text-only generation, reference-guided generation and editing. Every output uses an independent concurrent `n: 1` request, with up to ten outputs collected in one card. Larger requests produce ten with a limit notice. The default is one image, or two when multiple images are requested without a count. Use either legacy single-image parameters or ordered `items`, with per-item prompts, models, dimensions, references and masks. `requestedCount` can retain the user's original count for the limit notice. Its ordered `references` list accepts up to ten images, mixing generated assets from this conversation with real user attachments. Each reference can name its purpose. For editing, the first reference is the source image and later references can guide appearance, clothing or background. An optional independent `mask` selector enables local editing and must match the first reference's actual dimensions. Earlier attachments can be selected by `messageId` or by one-based `messageIndex` among retained real user image messages, with `imageIndex` selecting an image within that message. Legacy single-image selectors remain supported. User attachments are uploaded sequentially into the signed-in account on the current MyArtHub site. Model-provided URLs, local paths and image bytes cannot select a source. Images removed by conversation compaction must be attached again; attachment normalization may reduce the source resolution.
+
+Responses tool requests explicitly use `strict: false` so optional image selectors remain optional. Each call can select an officially configured image `model`, pixel dimensions or aspect ratio in `size`, an optional `resolution` tier of `1k`, `2k` or `4k`, and the selected model's `quality`. Omitted model, size and quality use official defaults; resolution-only requests do not force a conflicting pixel size. Server authorization, supported dimensions and pricing remain authoritative. Server-normalized quote parameters are persisted and submitted unchanged, including any resolution default added to an aspect-ratio request. Missing or malformed quoted parameters stop the batch before dispatch.
+
+The first hundred images each day need no fee confirmation on the same device and account. Usage is shared across conversations, models and application restarts, resetting at midnight Asia/Shanghai; devices remain independent. Each later native approval adds a hundred images; normal charges still apply. A batch crossing the remaining allowance requires whole-batch approval before any generation submission, and rejection submits none. Successful images and active or unknown reservations count toward usage; confirmed failures and unsubmitted requests release reservations. When migrated same-day usage already exceeds a hundred, the first approval adds a hundred above effective usage; the next day starts at a hundred. Model output cannot authorize a charge.
+
+The client records an operation identifier before submission and restores historical images through account-owned receipts. If an upload or task result is uncertain, it queries the original receipt or operation without uploading or submitting again. Unknown attempted requests retain their daily reservations. Batches bind to the original human message and fixed child operation identifiers, so retries only query original operations. A shared twenty-five-minute deadline stops unsubmitted work and retains records for dispatched operations with unknown results. Reading a damaged receipt does not submit a replacement task; the card's Check original task action only queries the existing operation.
+
+New images guided by a reference use `generate` with actual image selectors in `references`. If the user explicitly asks to draw from the sole image attached to the current message and the tool misses the selector, the desktop can use that attachment for a single output. Historical images, ambiguous attachments and batches require explicit selectors.
+
+Reference uploads use the remaining shared image-execution budget, bounded to twenty-five minutes; login exchange and original-upload receipt reads retain a thirty-second limit. Cancellation still stops the active upload.
+
+**Prism Dock desktop integration.** The sidebar panels do not require browser tickets. The trusted workspace receives named native actions and account projections, never the desktop credential.
+
+The official desktop main, preload and Host own the workspace, stable `dsh-app://app` origin, external links, native file paths and directory picker, sidebar browser guests, shortcuts, menus, microphone policy, tray, recovery and shutdown. Prism Dock supplies a separate sign-in window and account-scoped persistent browser session. Account directories and credentials keep their existing locations. Sign-out uses the official guarded restart and changes credentials only after the old Host stops cleanly; cancellation leaves them unchanged.
+
+<a id="build-and-verify"></a>
+## Build and verify
+
+Build the product entry, combined official preload and plugin from the repository root. No dependency reinstall or recursive cleanup is required:
+
+```powershell
+node apps/myarthub-desktop/scripts/build.mjs
+node --test apps/myarthub-desktop/tests/*.test.mjs
+```
+
+See [PACKAGING.md](PACKAGING.md) for explicit runtime preparation and the official builder adapter. Preparation uses a new stage, retains failed evidence and verifies the official runtime descriptor. The old cache alone is not a prepared runtime. Builder and app-builder-lib match official 26.17.0; the private extraction/template patch is retired. Packaging requires user approval after a fresh complete upstream-difference inventory. The wrapper supports input checking, directory builds and the official NSIS installer with Prism Dock artwork and roaming-data retention.
+
+`official-shell-proof.mjs <absolute-output-directory>` drives the actual official Electron carrier with Playwright against an isolated local service. First run `build.mjs --fixture`, then set `MYARTHUB_PROOF_ELECTRON`, `DSH_DESKTOP_DSH_DIR`, `DSH_DESKTOP_PRIMARY_RUNTIME_DIR` and `DSH_DESKTOP_PNPM_ENTRY` to the explicit verified inputs. The test creates a separate account profile; no real provider is used. Rebuild without `--fixture` before any distribution. Tests and screenshots are not shipped resources.
+
+The older `ui-release-proof.mjs`, `startup-fault-proof.mjs` and `installed-ui-proof.mjs` scripts describe the retired private shell and are not acceptance evidence for the official carrier. A source-level or unpackaged test is not an installed-client qualification.
+
+<a id="maintain-the-distribution"></a>
+## Maintain the distribution
+The account menu refreshes the model list from `/v1/models` for the current credential. The server determines access, availability and pricing. Unsigned Prism Dock builds have no binary update feed and do not inherit the upstream mandatory update policy.
+Administrators publish declarative model configuration through the existing desktop configuration page. Users apply a compatible publication from the account menu. The client checks schema, version and checksum and retains a usable local release when an update fails. Server authorization, supply and pricing remain authoritative.
+
+Start every upgrade from the pinned official kernel, desktop main/preload/Host, native integration and builder/installer. Keep only MyArtHub account/protected credentials, model relay/defaults, image billing/receipts and branding in the product layer, using a plugin or a narrowly typed generic distribution hook. Do not maintain another workspace shell or dependency installer template. Record every upstream patch and refresh the complete difference inventory before packaging, then wait for the user's instruction. See [AGENTS.md](AGENTS.md).
+
+Qualify plugin APIs, three text protocols, local tools, Office, lifecycle and installed UI before changing the source lock. Keep binary release changes separate from model publications. Preserve license notices and previous artifacts. Rollback requires its own login and data-preservation checks.
+
+Upstream Session migrations preserve earlier generation files and write a version-named successor when a migrated session is opened for writing. Older kernels are not guaranteed to read new sessions or their newer generations.
+
+<a id="limitations"></a>
+## Limitations
+
+The delivered build-05 installer has a confirmed post-login product defect: its external MyArtHub plugin fails to load shared dependencies, hiding product entries and preventing session creation. Do not redistribute that artifact. The candidate manifest fix passes actual packaged-Host and isolated GUI regressions, including product entries and a local-fixture text completion; this does not make the unchanged installer usable. The blocking-defect report, `07-installer-acceptance.md`, is not included in this checkout.
+
+The [historical implementation log](../../docs/dev-loop-runs/2026-10-19-official-desktop/03-implementation-log.md) covers an earlier installer. It does not qualify this development build. Verify first install, upgrades, uninstall and installed UI in an isolated environment before distribution. Do not replace an existing client during testing. Signing, publication, paid-provider tests, migration of real profiles and macOS acceptance are separate checks.
+
+For the legacy conversation tool only: Image editing requires an edit-capable official model. Each output accepts ten reference images plus one independent mask, and each batch produces at most ten outputs. An in-client mask brush is not provided. Upload a prepared mask through the conversation. Local fixtures verify the desktop workflow, not real provider editing quality.
+
+The repository-wide documentation checks are not all passing. The private JavaScript plugin has no TypeScript source entry or package-group ownership page for the upstream catalog generators. The repository-reference check rejects the exact upstream commit required by this distribution. A documentation-site test also failed with Windows symlink permission error EPERM. Assembly qualification and installed-file verification are separate evidence; publishing this source for review does not qualify every repository gate.
+
+## Dev Note
+
+None.

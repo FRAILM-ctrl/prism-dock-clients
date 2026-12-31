@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Prism Dock</title>
+<style>
+:root{color-scheme:light dark;--paper:var(--dsw-alias-bg-base,light-dark(#f7f3e8,#111110));--ink:var(--dsw-alias-label-primary,light-dark(#191915,#f6f2e7));--muted:var(--dsw-alias-label-secondary);--line:var(--dsw-alias-border-l1)}
+*{box-sizing:border-box}body{display:flex;flex-direction:column;margin:0;height:100vh;padding:20px 24px 24px;background:var(--paper);color:var(--ink);font:14px/1.6 system-ui,'Microsoft YaHei',sans-serif;border:1px solid var(--line)}
+header,footer{display:flex;gap:8px;align-items:center}header{font-weight:600;app-region:drag;font-size:13px}header svg{width:21px;height:21px;fill:currentColor}header button{app-region:no-drag;margin-left:auto;border:0;padding:0;width:30px;height:30px;font:21px/1 system-ui;color:var(--muted)}
+h1{margin:14px 0 12px;font-size:22px;letter-spacing:-.5px;font-weight:600}section{padding:14px 16px;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:13px;background:var(--dsw-alias-bg-layer-1);overflow-wrap:anywhere}
+#model{font-weight:600;user-select:text}#parameters{margin-top:4px;font-variant-numeric:tabular-nums;font-size:13px}#prompt{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);white-space:pre-wrap;color:var(--muted);font-size:13px;user-select:text}
+p{margin:12px 0 15px;color:var(--muted);font-size:13px}footer{margin-top:auto;justify-content:flex-end}button{background:none;color:inherit;font:inherit;cursor:pointer;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;padding:8px 20px}button:hover{background:var(--dsw-alias-interactive-bg-hover)}button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}#approve{background:var(--ink);color:var(--paper);border-color:transparent;font-weight:600}#approve:hover{opacity:.85}
+</style></head><body>
+<header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 37 17 9h9L14 37zm12 0L29 9h10L27 37zm14 0 8-18 4 18z"/></svg>Prism Dock<button id="close" aria-label="关闭">×</button></header>
+<h1 id="heading">确认生成</h1>
+<section tabindex="0"><div id="model"></div><div id="parameters"></div><div id="prompt"></div></section>
+<p>确认后将提交任务，费用按站点实际用量结算。</p>
+<footer><button id="cancel">返回修改</button><button id="approve" disabled>确认生成</button></footer>
+</body></html>

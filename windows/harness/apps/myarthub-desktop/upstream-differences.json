@@ -1,0 +1,1580 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "tag": "dsh-v0.3.0-rc.1",
+    "commit": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87"
+  },
+  "previousProductCommit": "2f195a49bfcd0d64d89cba828a204d9357924edc",
+  "scope": "All tracked source differences and non-ignored new files; this generated inventory itself excluded. Build artifacts, secrets, local evidence and user data excluded.",
+  "removedPatches": [
+    "rc.5 Host fork/standalone-process replacement",
+    "DSH_BUNDLED_OFFICE_SKILLS_DIR discovery workaround",
+    "packages/core/tools/src/index.ts whole-file legacy patch",
+    "static generated installer/strings.nsh",
+    "Legacy Desktop Host URL credential exchange superseded by the upstream private IPC handoff",
+    "Restart banner working-directory patch now carried by the upstream installer"
+  ],
+  "upstreamPatches": {
+    "apps/desktop/src/distribution.ts": "Typed optional identity, lifecycle, native product messages and update transport hooks, plus optional distribution icons and native message localization.",
+    "apps/desktop/src/entry.ts": "Default carrier entry invokes the reusable official main.",
+    "apps/desktop/src/main.ts": "Product identity, profile and updater lifecycle integrated with the official Host authentication handoff. Optional branding for the tray, About panel, native menus and dialogs preserves upstream defaults.",
+    "apps/desktop/src/host-process.ts": "Product IPC events share the official private Host channel and leave credential delivery to the upstream handshake.",
+    "apps/desktop/src/ipc.ts": "Optional channel selection with retained product update presentation bridge.",
+    "apps/desktop/src/preload-app.ts": "Preserve product update status and allow selected media files to use the host attachment store.",
+    "apps/desktop/src/update-coordinator.ts": "Fixed product beta channel and typed Chromium session/credentials transport; official defaults retained.",
+    "apps/desktop/src/updates/electron-updater/http-executor.ts": "Per-URL product session and proxy auth with official streaming deadlines.",
+    "apps/desktop/scripts/electron-builder-config.mjs": "Brand and installer-directory inputs around official builder/template/ASAR hooks.",
+    "apps/desktop/scripts/prepare-windows-installer.ps1": "Optional product name/bitmap and explicit self-contained Microsoft VSINSTALLDIR discovery; official native source and compiler flags retained.",
+    "apps/desktop/scripts/installer-locales.mjs": "Guarded PRODUCT_NAME substitution across generated translations, retaining the official name by default.",
+    "apps/desktop/installer/extract-report.h": "Distribution status labels with official fallback.",
+    "apps/desktop/installer/uninstall.nsh": "Product retention option preserves user data.",
+    "apps/desktop/tsdown.config.ts": "Reusable official main entry plus default entry bundle.",
+    "apps/desktop/electron-builder.config.d.mts": "Declarations for generic distribution builder inputs.",
+    "packages/llm/llm/src/content.ts": "Weak identity reference for adapter access to original file handles. Ordinary provider text is unchanged.",
+    "apps/desktop/scripts/installer.nsh": "Optional distribution hook for the initial installation path after per-user mode resolution. Preserves registered and /D destinations.",
+    "packages/client/ui-model-selection/src/client/ModelSelect.tsx": "Uses declared reasoning levels for Prism models and clears the selected level on a second click.",
+    "packages/client/ui-model-selection/src/client/locales.ts": "Localizes Prism reasoning labels and clear-selection instructions.",
+    "packages/client/ui-model-selection/tests/model-select.client.spec.tsx": "Covers per-model reasoning choices and clearing a selected level.",
+    "packages/client/ui-sidebar/src/client/SidebarRoot.module.css": "Stacks sidebar footer actions vertically in the desktop client.",
+    "packages/client/ui-primitives/README.md": "Resolves Windows absolute paths and file URIs safely in local file previews; includes fixtures and documentation.",
+    "packages/client/ui-primitives/README.zh.md": "Resolves Windows absolute paths and file URIs safely in local file previews; includes fixtures and documentation.",
+    "packages/client/ui-primitives/src/client/markdown/file-link.ts": "Resolves Windows absolute paths and file URIs safely in local file previews; includes fixtures and documentation.",
+    "packages/client/ui-primitives/tests/markdown-file-links.client.spec.tsx": "Resolves Windows absolute paths and file URIs safely in local file previews; includes fixtures and documentation.",
+    "packages/client/ui-sidebar-documentpreview/README.md": "Adds workspace-scoped local media previews without autoplay, with tests and documentation.",
+    "packages/client/ui-sidebar-documentpreview/README.zh.md": "Adds workspace-scoped local media previews without autoplay, with tests and documentation.",
+    "packages/client/ui-sidebar-documentpreview/src/client/index.ts": "Adds workspace-scoped local media previews without autoplay, with tests and documentation.",
+    "packages/client/ui-sidebar-documentpreview/src/client/media/MediaBody.module.css": "Adds workspace-scoped local media previews without autoplay, with tests and documentation.",
+    "packages/client/ui-sidebar-documentpreview/src/client/media/MediaBody.tsx": "Adds workspace-scoped local media previews without autoplay, with tests and documentation.",
+    "packages/client/ui-sidebar-documentpreview/src/client/media/index.ts": "Adds workspace-scoped local media previews without autoplay, with tests and documentation.",
+    "packages/client/ui-sidebar-documentpreview/src/client/media/locales.ts": "Adds workspace-scoped local media previews without autoplay, with tests and documentation.",
+    "packages/client/ui-sidebar-documentpreview/tests/apply.client.spec.ts": "Adds workspace-scoped local media previews without autoplay, with tests and documentation."
+  },
+  "files": [
+    {
+      "path": ".gitignore",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "DISTRIBUTION.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "README.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "README.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "README.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "apps/desktop/README.i18n.yaml",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/README.md",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/README.zh.md",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/electron-builder.config.d.mts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/installer/extract-report.h",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/installer/uninstall.nsh",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/scripts/electron-builder-config.mjs",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/scripts/installer-locales.mjs",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/scripts/installer.nsh",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/scripts/prepare-windows-installer.ps1",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/src/distribution.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/src/entry.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/src/host-process.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/src/ipc.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/src/main.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/src/preload-app.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/src/update-coordinator.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/src/updates/electron-updater/http-executor.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/desktop/tests/host-process.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "apps/desktop/tests/installer-packaging.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "apps/desktop/tests/main-startup.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "apps/desktop/tests/preload-app.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "apps/desktop/tests/update-presentation.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "apps/desktop/tests/welcome-startup.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "apps/desktop/tsdown.config.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/myarthub-desktop/.gitignore",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/AGENTS.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/PACKAGING.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/README.i18n.yaml",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/README.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/README.zh.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/RELEASE-0.2.0.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/RELEASE-0.2.1.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/RELEASE-0.2.2.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/UPDATES.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/UPGRADE-0.1.13-beta.1.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/download-site/build.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/download-site/r2-route-exclusions.json",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/download-site/worker.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/download-site/wrangler.jsonc",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/electron-builder.config.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/electron-builder.proof.json",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/media-lock.json",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/package.json",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/remote-lock.json",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/resources/icon.ico",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/resources/icon.png",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/resources/icon.svg",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/resources/installer.nsh",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/resources/official-installer.nsh",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/resources/official-models.json",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/build.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/copy-host-runtime.cjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/finish-win-resources.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/fixture.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/host-log-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/image-proof-assertions.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/image-wire-fixture.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/install-release-proof.ps1",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/installed-native-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/installed-ui-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/link-proof-runtime.cjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/long-stream-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/node-bin/node",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/node-bin/node.cmd",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/official-shell-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/package-windows.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/packaged-browser-entry-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/packaged-host-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/packaged-product-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/packaged-workspace-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/paid-image-acceptance.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/prepare-bundled-remote.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/prepare-client-update.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/prepare-gitee-update.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/prepare-media.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/prepare-official-runtime.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/prepare-runtime-closure.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/prepare-shipped-runtime.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/prepare-upgrade-payload.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/sdk-messages-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/sdk-protocols-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/startup-fault-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/ui-release-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/verify-installed-tree.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/scripts/verify-package-dependencies.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/source-lock.json",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/account-paths.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/billing-session.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/billing.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/bridge.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/broker.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/browser-entry.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/chromium-fetch.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/client-gateway.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/client-ui.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/client-update-config.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/client.css",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/client.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/config.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/default-model.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-batch-input.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-batches.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-dialogs.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-execution.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-grants.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-history.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-ledger.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-observation.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-receipts.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-save.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-source.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-upload.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/image-workflow.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/index.html",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/inference-limits.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/inference-route.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/login-preload.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/login-return.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/main.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/media-attachments.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/media-codec.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/media-relay.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/model-editor.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/model-efforts.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/model-overrides.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/native-channel.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/network-errors.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/network-policy.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/network-preload.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/network-settings.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/network.html",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/network.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/owned-jobs.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/persistent.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/plugin.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/preload-api.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/preload.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/prism-catalog.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/prism-site.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/product-identity.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/profile.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/reply-images.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/services.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/sign-in.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/site-transport.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/startup.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/studio-confirm-preload.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/studio-confirm.html",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/studio-confirm.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/studio-options.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/studio-view.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/studio.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/task-clocks.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/theme.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/transfer-worker.cjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/transfer.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/vault.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/video-input.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/start-local.cmd",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/billing.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/browser-entry.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/bundled-remote-preparation.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/bundled-remote.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/client-gateway.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/client-update.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/conversation-replay.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/default-model.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/download-homepage.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/fixtures/device-proof.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/fixtures/image-conversation.json",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/fixtures/image-stores.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/fixtures/image-upload-electron.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/fixtures/legacy-image-receipt.json",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/fixtures/login-window-lifetime.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/fixtures/native-channel-host.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/fixtures/network-electron.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/fixtures/upload-session.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/image-batch.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/image-history.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/image-ledger.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/image-multi.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/image-recovery.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/image-schema.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/image-selectors.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/image-tools.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/image-upload-electron.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/image-upload-timeout.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/inference-limits.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/installer-adaptation.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/installer-restart.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/login-controller.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/login-return.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/login-window-lifetime.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/media-stream.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/model-efforts.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/model-media.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/native-channel.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/network-electron.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/network.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/official-integration.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/packaged-runtime.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/packaging.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/persistent-clock.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/prepare-official-runtime.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/prism-adapter.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/prism-authorization.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/prism-video.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/proof-image.png",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/release.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/security.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/service-lifecycle.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/sign-in.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/startup.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/studio.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/text-adapter.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/text-retry.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/transfer.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/ui-image-card.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "docs/AGENTS.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/config-catalog.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/config-catalog.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/00-requirements.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/00-requirements.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/00-requirements.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/01-plan.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/01-plan.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/01-plan.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/02-plan-review-rounds.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/02-plan-review-rounds.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/02-plan-review-rounds.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/03-implementation-log.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/03-implementation-log.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/dev-loop-runs/2026-10-19-official-desktop/03-implementation-log.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-01-r2-desktop-updates.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-01-r2-desktop-updates.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-01-r2-desktop-updates.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-02-download-homepage.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-02-download-homepage.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-02-download-homepage.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-01-r2-desktop-updates-design.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-01-r2-desktop-updates-design.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-01-r2-desktop-updates-design.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-02-download-homepage-design.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-02-download-homepage-design.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-02-download-homepage-design.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/client/ui-model-selection/src/client/ModelSelect.tsx",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-model-selection/src/client/locales.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-model-selection/tests/model-select.client.spec.tsx",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-primitives/README.md",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-primitives/README.zh.md",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-primitives/src/client/markdown/file-link.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-primitives/tests/markdown-file-links.client.spec.tsx",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-sidebar-documentpreview/README.md",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-sidebar-documentpreview/README.zh.md",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-sidebar-documentpreview/src/client/index.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-sidebar-documentpreview/src/client/media/MediaBody.module.css",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-sidebar-documentpreview/src/client/media/MediaBody.tsx",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-sidebar-documentpreview/src/client/media/index.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-sidebar-documentpreview/src/client/media/locales.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-sidebar-documentpreview/tests/apply.client.spec.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-sidebar/src/client/SidebarRoot.module.css",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/llm/llm/src/content.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/llm/llm/tests/content.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "packages/myarthub/README.i18n.yaml",
+      "kind": "product-extension"
+    },
+    {
+      "path": "packages/myarthub/README.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "packages/myarthub/README.zh.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "packages/myarthub/client/README.i18n.yaml",
+      "kind": "product-extension"
+    },
+    {
+      "path": "packages/myarthub/client/README.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "packages/myarthub/client/README.zh.md",
+      "kind": "product-extension"
+    },
+    {
+      "path": "packages/myarthub/client/cordis.patch.yml",
+      "kind": "product-extension"
+    },
+    {
+      "path": "packages/myarthub/client/package.json",
+      "kind": "product-extension"
+    },
+    {
+      "path": "packages/myarthub/client/tsdown.config.ts",
+      "kind": "product-extension"
+    },
+    {
+      "path": "packages/preset/agent-preset/skills/dsh-doc/references/packages.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "kind": "product-workspace-lock"
+    },
+    {
+      "path": "scripts/gen-config-catalog.spec.ts",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "scripts/gen-config-catalog.ts",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "scripts/project-doc-site.spec.ts",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "scripts/verify-repository-references.spec.ts",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "scripts/verify-repository-references.ts",
+      "kind": "distribution-documentation"
+    }
+  ],
+  "prismDock": {
+    "base": "6b42460275aec178af0ba3845d5d93b11d786e8d",
+    "description": "Prism Dock 0.3.3 Windows x64 PC-GW-18 unsigned installer. Includes UI13, Windows file URI routing, local media previews, browser device authorization and server-only billing identities. All Prism traffic uses the Windows gateway; other providers remain unchanged. No feed or publishing.",
+    "files": [
+      {
+        "path": "apps/desktop/scripts/installer.nsh",
+        "sha256": "466acf4be49021f43c58f90678a86d108f3dc1cc4946d8c6cfc6be44198fa8ed"
+      },
+      {
+        "path": "apps/desktop/src/distribution.ts",
+        "sha256": "edc3fa3bb30552be1b7d06a4519d74b98989acd72d4bf94138e4b9937210580a"
+      },
+      {
+        "path": "apps/desktop/src/main.ts",
+        "sha256": "5c85749c8cc692d0e1ebc097f61f36985ac5a5e46d6040b420a8440b1b9a314e"
+      },
+      {
+        "path": "apps/myarthub-desktop/README.i18n.yaml",
+        "sha256": "11c0faa37e655cee07bd163de7712e365408bcf4a25d0152a9a19416c402334d"
+      },
+      {
+        "path": "apps/myarthub-desktop/README.md",
+        "sha256": "256b3a054bbe28c36f675fc39c2d91de37065f900ddddba3878222fcf5dbe71f"
+      },
+      {
+        "path": "apps/myarthub-desktop/README.zh.md",
+        "sha256": "7b42fe4fcaf88161193df7582af8def10f45e74f48306e1f49ff2f5f2be30d03"
+      },
+      {
+        "path": "apps/myarthub-desktop/electron-builder.config.mjs",
+        "sha256": "f2b83b903b568e3fe77c8ad3248d1770dd51dedae2242416d49e1c685d100db4"
+      },
+      {
+        "path": "apps/myarthub-desktop/resources/icon.ico",
+        "sha256": "ba49cb9395802afe6aeb2a9bea5eb1eaaeff320039cc231db614888eb0d37add"
+      },
+      {
+        "path": "apps/myarthub-desktop/resources/icon.png",
+        "sha256": "56e62d4537e2742adc59b17781e13ebb49964950cc671ce67ec84f5751ac1eaa"
+      },
+      {
+        "path": "apps/myarthub-desktop/resources/icon.svg",
+        "sha256": "3557b3f11156a8ae2b342d841121fd5bbeceb2e52bf8c03a8181cfafbe477bef"
+      },
+      {
+        "path": "apps/myarthub-desktop/resources/installer.nsh",
+        "sha256": "8cf14ebb83d43cb0aabe078e35b869982c15f837c5dc55826724b185886f6a6f"
+      },
+      {
+        "path": "apps/myarthub-desktop/resources/official-installer.nsh",
+        "sha256": "8ebd0c7543ea7548ef02ad137c4777484ec5a4e651900cea3653be001e69df13"
+      },
+      {
+        "path": "apps/myarthub-desktop/scripts/build.mjs",
+        "sha256": "818f986a94014e53b854e2401668e8777297addc2394efa6d06342a63bac2be2"
+      },
+      {
+        "path": "apps/myarthub-desktop/scripts/package-windows.mjs",
+        "sha256": "466d1da9967c67818c0ec3108b48474dc4d82e98243a8ff43a81dc3997ad494e"
+      },
+      {
+        "path": "apps/myarthub-desktop/scripts/prepare-bundled-remote.mjs",
+        "sha256": "c49ad473a7c6283ff0336b471532640dea585136d27862d7846fd7ab60fb6791"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/account-paths.mjs",
+        "sha256": "8b33382b72245c534e08fd40a38ff3ae614dbf76bafdffee6bd753156d98bf1f"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/bridge.mjs",
+        "sha256": "43845e709536e7751ea50c992836811d4fbda96846f9680668e1306159fdc652"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/broker.mjs",
+        "sha256": "8407265031aec4026e09b0aee1308281564abd2fc07eb9638ec9822c9092fa53"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/browser-entry.mjs",
+        "sha256": "a962ff0b435c60b4480d67d0d9abd02a52124661f9649c957fd421a9286e3f22"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/client-gateway.mjs",
+        "sha256": "1e696f6b4a715b9b5084ff2699f7a5fe053fadc8460efcd237e96f1d1c5b6ee6"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/client-ui.mjs",
+        "sha256": "d150927c3c6dbb723b2ed598241e31e265d2ee495f66cdd4c8c1341a3188428e"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/client-update-config.mjs",
+        "sha256": "368bf8db8fb16a875e8c72f9ea98f9b86d7468f4ef212baf75d2f284bc5f6569"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/client.css",
+        "sha256": "53d407f98b9f7a1d1dcf0610f1e5817fcaef045b38c38e3931530c528bd67028"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/config.mjs",
+        "sha256": "d12209bcc0d29ac24bb01a6eec656dc5b51de9a3f242c5bab2df2270d1528f8a"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/default-model.mjs",
+        "sha256": "dc7ec95bef92786f8848398d8d470cc1c45bf2b1a00eec932eddaea32ba43c88"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/image-dialogs.mjs",
+        "sha256": "6b9168486dbd3305ad21915c5ace90168ba47f176318e433f699e05fe7efca7f"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/index.html",
+        "sha256": "30181eb6c7237b5c5261f198f81599f69d88c07ce42793b717690d05bbaddde0"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/inference-route.mjs",
+        "sha256": "fc2433ad8a2047a840807a325afbbc11c11d0be50186f2b439e3238bc3166a78"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/login-return.mjs",
+        "sha256": "22b9bc7f412de068c1e8812446d6bb5a2ae119c816cb63ed457633ff02c0f7e4"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/main.mjs",
+        "sha256": "b9f21bb947bb78a15f7381ac1b5f988198a76328d7435510210a52edc6080de8"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/media-attachments.mjs",
+        "sha256": "a86e9e5ebf00cf54e91bacb09fe9be3364bfa0082d54809f1c662d2d2f50d2a2"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/media-relay.mjs",
+        "sha256": "06ce80f17f53acd4f918eac50a3b0b6800710209fe621774023ce4c288e3c94c"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/model-editor.mjs",
+        "sha256": "9227fa35f937bc904ac33e6fd8ceff934755a27fe40979238483c3d15a7bd641"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/model-efforts.mjs",
+        "sha256": "a116062c2b448ef2e474003cb5ed242379e6fd15e110a234781b403993c67b7e"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/network-errors.mjs",
+        "sha256": "9b6a078ff1f5f031c6ac47953e5a522400d6ba1d99af1a5e90a24a4a8a0d24d9"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/network.html",
+        "sha256": "7ed906ca8abbcd9bd4b7d68048aceb838eb7777f2ebff0ce37c7e2dd09e64c97"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/network.mjs",
+        "sha256": "8af1ca829aefa0e3758040c205501e7e51eec7fa2b76771287a42770b95bc741"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/persistent.mjs",
+        "sha256": "2996e3c3417544cbcfe3961b569a3bda7160e8d5538ad871124228e4560e09c2"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/plugin.mjs",
+        "sha256": "0fadcdfa3f7648f13719e4f809d8fb070de6b44065abb12324b7693073e905ca"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/preload-api.mjs",
+        "sha256": "857ccb5af314bcc77e0e6d3dab3e7faa96c749a098ba7b2e8e7b102cbcd2e49f"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/preload.mjs",
+        "sha256": "b9ab6ce99c73cba5b274a3a9ee107fd9dee7426fb7b99e7c7b1fdf9ee149ad7a"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/prism-catalog.mjs",
+        "sha256": "434e427b5b8074e1b4c31b797ca30cf60c0558a016dbed1c4931756679f7776f"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/prism-site.mjs",
+        "sha256": "dd12bbc948f499ee54eac27a15e0c16aa4162c70785ae9b05507d84233159245"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/product-identity.mjs",
+        "sha256": "bf1b7cf66329a111986dd336b0981b46ba2ace63630accd09b68742c1dc0c0ef"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/profile.mjs",
+        "sha256": "6a67bcb82dafec29e041bd899557422868509f9048e68a47f38ed56461d3687e"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/services.mjs",
+        "sha256": "aa107b3a19aa37a98011e3be6d606b6afa5c6b5e8c0e8f2e9fdca294223137b4"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/sign-in.mjs",
+        "sha256": "0311df0aa54dd8ee67b7fd2baaa01d9ced037dab6a211615d2fae748a5a89128"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/site-transport.mjs",
+        "sha256": "446f9cdc0548021fbc0db145ec391007cd1ba0e88020b9ca5c161155e3cb968d"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/studio-confirm-preload.mjs",
+        "sha256": "25b05e8ceddbcd5e41b1c6a82efabf6bce2f762434aaae4a14fcd1d3e84fc847"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/studio-confirm.html",
+        "sha256": "0555774ebacc39c7442c3b6a7b03eaf1174734a0d421d6a3c841cd084e1e8fbb"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/studio-confirm.mjs",
+        "sha256": "447b4bfe17c50a9638167952672e6cb7fbcecfd7c01472aca814e5610e59c375"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/studio-options.mjs",
+        "sha256": "b18a19889a6adf78e1e2848119dde884ce359ac4aebb3a92287f9682b641de3f"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/studio-view.mjs",
+        "sha256": "eedfc16878afe51cd055b8bc113794125d227d2cd2cdd0239c35f3c0ae9b54a2"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/studio.mjs",
+        "sha256": "6490530d4f2b9e6a528e704b66c8e8aa1f4e9bacbd95a8cfdc3b54e06736038e"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/theme.mjs",
+        "sha256": "23638f54b27f5eb77b62557096c83fb5c1b52e9e4b6c39289d0141c61905972d"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/vault.mjs",
+        "sha256": "dc47f7b9df05fa77844d242029337464df4a91a18f1ec264b929b97e396c742b"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/video-input.mjs",
+        "sha256": "e989955d733b91c2d40a8c19a612bd620996a4904416a96e549c1896dd40846d"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/browser-entry.test.mjs",
+        "sha256": "a0bb10e10e36a8b844304b0e345a33f18cda1503f6e7f7160dea5264eaf2459d"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/client-gateway.test.mjs",
+        "sha256": "ee92f3092df663da9df1125d4eb2c2f5a1b3fb996782dcee83847916d8876b64"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/fixtures/device-proof.mjs",
+        "sha256": "d094960c17fab3771c313d09f872c8820aa3de9a0114980deb24f0b2bca34b43"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/fixtures/network-electron.mjs",
+        "sha256": "faffbe98b1020e29a491afe7146c8a692f253544f540f46d11f93203bbf2473c"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/inference-limits.test.mjs",
+        "sha256": "afc570075de27e89842d1542fef3dd47b667f30777bb05fea71d1d05f889a9f0"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/login-controller.test.mjs",
+        "sha256": "60b6b7f16e598c62a00aa189f70b843f8277dab664c0f25d01c102776575e4b7"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/login-return.test.mjs",
+        "sha256": "259848c6ea3d135f1ddfd4d48fd7bb932acc13c377decd145a7b7f281de47e32"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/login-window-lifetime.test.mjs",
+        "sha256": "db42a18dfabc1d0c87442e401e5255b18cb8b391a489d02ddddf41021af7d6ef"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/model-efforts.test.mjs",
+        "sha256": "8295e1d0dd35fa61c7a9b6d512b196045e4b0db89efbf72354f120943fdae2da"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/model-media.test.mjs",
+        "sha256": "f7e64b4130992f0c2656eb252efdd1056b9bf37f647801d7b68e497208aad807"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/official-integration.test.mjs",
+        "sha256": "7bf959e61489d97c56eaedef151f661052017520adf5fe2d748bef4fb8d0d1bb"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/packaging.test.mjs",
+        "sha256": "12e20b338b2f1f485545af09f8ef929bdb2259b37be32ccf6cd2d6bb3cfc5918"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/persistent-clock.test.mjs",
+        "sha256": "b4f6ed2962da9c56e8eb65114594a959f0890c6bf6030a337c00140574ffdcf4"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/prepare-official-runtime.test.mjs",
+        "sha256": "7e9d562002f584beee9bc683dfe068351ebc6e6aa57b4ce169114abc077db54a"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/prism-adapter.test.mjs",
+        "sha256": "087d38d00685a4d544bf553093c49c5b0e0a8c671b53f68d81e1afe866d360b8"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/prism-authorization.test.mjs",
+        "sha256": "8599188aa4b1eb4f990e2605707384edd56269d295d7dd64cebab17c6f38d893"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/prism-video.test.mjs",
+        "sha256": "346c9623db42826b29140b3523fc96df3c37c8bc123d617ab5dfe2fa6c0531f4"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/studio.test.mjs",
+        "sha256": "c93ae12189330fb2d80f4bc569cc26f3308637217e6f94515e867759bdd54ff0"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/text-adapter.test.mjs",
+        "sha256": "c971813d1b150b7f8b71b8457108eb4f791f1cf9f588f79cf42bb06af24224d9"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/text-retry.test.mjs",
+        "sha256": "344505a7d5c2233220c609f7099a9691f33291cdc73ddb5bfdac44939120fbc4"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/ui-image-card.test.mjs",
+        "sha256": "e24ef59a71051dffb0ef06bdb1a0a28c1d10021db65f05a68c534bdbcd9279a4"
+      },
+      {
+        "path": "packages/client/ui-model-selection/src/client/ModelSelect.tsx",
+        "sha256": "780c48495ecb303d5ff89db616c509559a6d0d5367392f23bd0f6e6fd10b1251"
+      },
+      {
+        "path": "packages/client/ui-model-selection/src/client/locales.ts",
+        "sha256": "3ffcd07c8ee1148263df2de099f5b02e2e5678dcb9df428dc85feb0c3dee675f"
+      },
+      {
+        "path": "packages/client/ui-model-selection/tests/model-select.client.spec.tsx",
+        "sha256": "2f853ddc6d553b618b3567c4d1fc7900a9825426b34a1c7182bb86c522ed3447"
+      },
+      {
+        "path": "packages/client/ui-primitives/README.md",
+        "sha256": "b2f5d6d90d222d52005ae1e316d9622830d28bc8a84d806e3e0199a8f4ac3c69"
+      },
+      {
+        "path": "packages/client/ui-primitives/README.zh.md",
+        "sha256": "49f703232c65652dd65bd2abd0bce3f204c064b564d4015db407f51d3202f8fb"
+      },
+      {
+        "path": "packages/client/ui-primitives/src/client/markdown/file-link.ts",
+        "sha256": "bfba98ecd9a5375556db3a9d224ab81a220e494be7b56512d47855202affd549"
+      },
+      {
+        "path": "packages/client/ui-primitives/tests/markdown-file-links.client.spec.tsx",
+        "sha256": "4d96f9f99d7717eba26970cf124cdf5c96d53dc46869cdfdb208079ff556f53f"
+      },
+      {
+        "path": "packages/client/ui-sidebar-documentpreview/README.md",
+        "sha256": "68ed388bca63862d2ca913bde826aedb58b9c7ce6a9bf3d816fe32563d7f94d3"
+      },
+      {
+        "path": "packages/client/ui-sidebar-documentpreview/README.zh.md",
+        "sha256": "1daabf1a2b3e7cdd6ad5c134a364299a5d4a5b65f76025f2a4b95e09a2c14698"
+      },
+      {
+        "path": "packages/client/ui-sidebar-documentpreview/src/client/index.ts",
+        "sha256": "3727de54abf2e49095270b689651a0efde2b3b0856e1f398ce539d6eca07c870"
+      },
+      {
+        "path": "packages/client/ui-sidebar-documentpreview/src/client/media/MediaBody.module.css",
+        "sha256": "2a5fc276297a882deecd7634f5afc2727df952b0986c696388031e8d1bedc795"
+      },
+      {
+        "path": "packages/client/ui-sidebar-documentpreview/src/client/media/MediaBody.tsx",
+        "sha256": "e11e8b280193cfdb429682186f6c63458aa518b8d3119bd1da1cbc548f63492a"
+      },
+      {
+        "path": "packages/client/ui-sidebar-documentpreview/src/client/media/index.ts",
+        "sha256": "e2d5583ee4b1d6d53cdd1ec30e77c28f1c9a0cb021a2c287ef03d94ea28d91f8"
+      },
+      {
+        "path": "packages/client/ui-sidebar-documentpreview/src/client/media/locales.ts",
+        "sha256": "e3abc9d4b88dc370157e872090881d11a94bce0fdd895a56cc55b8eba7407d0b"
+      },
+      {
+        "path": "packages/client/ui-sidebar-documentpreview/tests/apply.client.spec.ts",
+        "sha256": "b87ca1cd986d8eedc97587d9d3c186cdc247a5e4cb6e24bfba38f2fbb2bdc946"
+      },
+      {
+        "path": "packages/client/ui-sidebar/src/client/SidebarRoot.module.css",
+        "sha256": "29353e06142107f77996ea9f1ec6ee505e629f7ded499f9f27a190428cb72245"
+      }
+    ],
+    "installerHook": {
+      "path": "apps/desktop/scripts/installer.nsh",
+      "description": "Optional distribution hook for the initial installation path after per-user mode resolution. Preserves registered and /D destinations."
+    }
+  }
+}

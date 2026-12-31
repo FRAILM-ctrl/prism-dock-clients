@@ -1,0 +1,14 @@
+{
+  "package": "ds-harness-remote",
+  "version": "0.6.10",
+  "repository": "https://github.com/liguobao/ds-harness-remote",
+  "tag": "v0.6.10",
+  "tarball": "https://registry.npmjs.org/ds-harness-remote/-/ds-harness-remote-0.6.10.tgz",
+  "integrity": "sha512-/Sc3kHr7YbWS7T6f2TI6k0lLkxpP7RF5HSxpE5sAPF8hm6YwpNp5QITuGwrl0ccLVBOLbiLEujjxxsm3C180kg==",
+  "serverUrl": "https://dsh.r2049.cn",
+  "license": "MIT",
+  "kernelVersion": "0.3.0-rc.1",
+  "mobileVersion": "0.1.0-beta.2",
+  "mobileBuildNumber": 10002,
+  "commit": "3888e53ee8ecb6a0cf2e98b874c4f1fcb6d9b21a"
+}

@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record for 2026-11-02-download-homepage-design.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/specs/2026-11-02-download-homepage-design.md
+/myarthub-download-homepage:
+  en: 5fb28ad6d43f33ce
+  zh: bb91ac6d84719f6f

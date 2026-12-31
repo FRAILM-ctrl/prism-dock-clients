@@ -1,0 +1,75 @@
+/** Site-only traffic enters through a separate ingress. There is deliberately
+ * no retry on the public platform paths, including for user-supplied keys. */
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
+import { siteOrigin } from './prism-site.mjs'
+
+const prefix = '/client-gateway/windows'
+const hash = value => createHash('sha256').update(value).digest('base64url')
+const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
+
+/** Create a device key locally. Only the encrypted account vault persists it. */
+export function createDevice() {
+  const { privateKey } = generateKeyPairSync('ed25519')
+  return privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url')
+}
+
+function device(value) {
+  if (typeof value !== 'string' || value.length > 256) throw new Error('本机授权无效，请重新登录')
+  const key = createPrivateKey({ key: Buffer.from(value, 'base64url'), format: 'der', type: 'pkcs8' })
+  if (key.asymmetricKeyType !== 'ed25519') throw new Error('本机授权类型无效')
+  const { crv, kty, x } = createPublicKey(key).export({ format: 'jwk' })
+  const jwk = { crv, kty, x }
+  return { key, jwk, id: hash(JSON.stringify(jwk)) }
+}
+
+/** Public identifier, not a model API key. */
+export function deviceId(value) { return device(value).id }
+
+function proof(secret, method, url, access) {
+  const { key, jwk, id } = device(secret)
+  if (access !== undefined && id !== access) throw new Error('设备授权已更新，请重试')
+  const header = encode({ typ: 'dpop+jwt', alg: 'EdDSA', jwk })
+  const body = encode({ jti: randomBytes(24).toString('base64url'), htm: method,
+    htu: url.origin + url.pathname, iat: Math.floor(Date.now() / 1000), ...(access && { ath: hash(access) }) })
+  const data = header + '.' + body
+  return data + '.' + sign(null, Buffer.from(data), key).toString('base64url')
+}
+
+/** Exchange a loopback code for an account and device binding, never an sk- key. */
+export function exchangeDevice(origin, secret, options, transport) {
+  const url = new URL(siteOrigin(origin) + prefix + '/api/desktop/exchange')
+  return transport(url.href, { ...options, method: 'POST', redirect: 'error',
+    headers: { 'content-type': 'application/json', dpop: proof(secret, 'POST', url) } })
+}
+
+/** Bind the original native provider path to the selected website and this device. */
+export function gatewayFetch(account, transport) {
+  return async (input, options = {}) => {
+    const url = new URL(input)
+    if (url.origin !== siteOrigin(account.origin) || url.username || url.password || url.hash ||
+        !/^\/(?:v1(?:beta)?|api)\//.test(url.pathname)) throw new Error('站点地址与登录授权不一致')
+    url.pathname = prefix + url.pathname
+    const headers = new Headers(options.headers)
+    const method = (options.method ?? 'GET').toUpperCase()
+    for (const name of ['cookie', 'dpop', 'x-prism-client-grant', 'x-api-key', 'x-goog-api-key']) headers.delete(name)
+    if (headers.get('authorization') !== 'Bearer ' + account.credential) throw new Error('站点授权已更新，请重试')
+    if (account.devicePrivate) {
+      headers.set('authorization', 'DPoP ' + account.credential)
+      headers.set('dpop', proof(account.devicePrivate, method, url, account.credential))
+    }
+    return transport(url.href, { ...options, method, redirect: 'error', headers: Object.fromEntries(headers) })
+  }
+}
+
+/** Proxy only signed Prism media paths. Never forward the account to a CDN. */
+export function downloadAsset(origin, transport, input, options) {
+  const url = new URL(input)
+  const kind = url.origin === 'https://image.shenqivip.com' ? 'image' :
+    url.origin === 'https://video.shenqivip.com' ? 'video' : undefined
+  if (!kind || url.username || url.password || url.hash || url.search ||
+      !/^\/m\/[a-f0-9]{32}\/(?:image-[0-3]|mp4)\/[1-9]\d{0,11}\/(?:[a-f0-9]{64}|v2\.[a-zA-Z0-9_-]{16,768})$/.test(url.pathname)) {
+    throw Object.assign(new Error('此下载地址不属于站点专属媒体服务'), {code: 'UNSUPPORTED_ASSET_ORIGIN'})
+  }
+  return transport(siteOrigin(origin) + prefix + '/assets/' + kind + url.pathname,
+    { method: 'GET', redirect: 'error', credentials: 'omit', signal: options.signal })
+}

@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write README.md
+/myarthub-desktop:
+  en: 115df02213e2bca5
+  zh: 32eebeaa60deacb1
+/myarthub-desktop/deepseek-harness-upstream:
+  en: 943a17fe53b96f1a
+  zh: d3a2a9e382b46631
+/myarthub-desktop/developer-preview:
+  en: 1990ad7a69963f1f
+  zh: 1bfc3149ba8e5543
+/myarthub-desktop/run:
+  en: 4e0248e4c6474fc6
+  zh: eb2fb8d78c7d6bc0
+/myarthub-desktop/run/run-from-npm:
+  en: 08c2518805d19ff3
+  zh: 0f536f4208df1d60
+/myarthub-desktop/run/run-from-source:
+  en: 819e3f7c144d0d64
+  zh: de815f040975dba7
+/myarthub-desktop/community-and-support:
+  en: 9ee5c2c938e7c1d7
+  zh: eaf96ed9282253c3
+/myarthub-desktop/contributing:
+  en: cabc2d3e9f8898bd
+  zh: 83b6d238bae29ce3
+/myarthub-desktop/development:
+  en: 803ca2b11b497bed
+  zh: 8b4071eb0e7783ef
+/myarthub-desktop/citation:
+  en: 6704e9e5a8d49a91
+  zh: 85c9cdd8d56f8e9d
+/myarthub-desktop/license:
+  en: 926995344fc1c72b
+  zh: c92fab5abf85932f

@@ -1,0 +1,27 @@
+{
+  "attachmentId": "sha256:cd18cd1e5cdf45d0082a81f5b100fdcf2b13178c0a08f77765303723d60969ed",
+  "turns": [
+    {
+      "callId": "generate-call",
+      "message": { "id": "generate-user", "role": "user", "source": { "kind": "user" }, "content": [{ "type": "text", "text": "Generate one local test image" }] },
+      "arguments": { "prompt": "A local test image" }
+    },
+    {
+      "callId": "asset-edit-call",
+      "message": { "id": "asset-edit-user", "role": "user", "source": { "kind": "user" }, "content": [{ "type": "text", "text": "Edit the previous generated image" }] },
+      "arguments": { "operation": "edit", "assetId": "$generated", "prompt": "Change the sky to green" }
+    },
+    {
+      "callId": "attachment-edit-call",
+      "attachment": true,
+      "message": { "id": "uploaded-user", "role": "user", "source": { "kind": "user" }, "content": [{ "type": "text", "text": "Edit this uploaded image" }] },
+      "arguments": { "operation": "edit", "imageIndex": 1, "prompt": "Change the sky to green" }
+    },
+    {
+      "callId": "reference-generate-call",
+      "attachment": true,
+      "message": { "id": "reference-user", "role": "user", "source": { "kind": "user" }, "content": [{ "type": "text", "text": "以这张参考图为原型绘制一张新图，不修改原图" }] },
+      "arguments": { "operation": "generate", "prompt": "A new illustration inspired by the subject of the attached image" }
+    }
+  ]
+}

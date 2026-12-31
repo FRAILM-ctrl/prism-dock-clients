@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for 00-requirements.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/dev-loop-runs/2026-10-19-official-desktop/00-requirements.md
+/official-desktop-requirements:
+  en: 960ac4cb55be2b67
+  zh: 5f17f218cbcd203e
+/official-desktop-requirements/goal:
+  en: 5e1018606bd7b0c6
+  zh: 68c59749eef9e786
+/official-desktop-requirements/non-goals:
+  en: 240c351aa397dc28
+  zh: a6753c22b06a8074
+/official-desktop-requirements/user-visible-behavior:
+  en: 2888003a7f2f5ab9
+  zh: 1992d0e362c43df8
+/official-desktop-requirements/acceptance-criteria:
+  en: a2bb73deb924a899
+  zh: 3f81ece4ed3a724f
+/official-desktop-requirements/constraints:
+  en: 4693fd5ee755c99a
+  zh: c2cfe6e4eb12164b
+/official-desktop-requirements/assumptions:
+  en: df9220b0eabd37b0
+  zh: 2451ea240eb12cea
+/official-desktop-requirements/open-questions:
+  en: 3eefc7b3b05bcf87
+  zh: 955e9e738755132c
+/official-desktop-requirements/source-request:
+  en: 82ebf7819247511d
+  zh: 34cf03f196e0f816
+/official-desktop-requirements/repo-context:
+  en: 2e43b0c9c06ef1ee
+  zh: 2230f40d6394a454

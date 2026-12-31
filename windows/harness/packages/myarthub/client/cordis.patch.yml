@@ -1,0 +1,37 @@
+- id: agent-default-model
+  disabled: true
+- insert:
+    - id: myarthub-default-model
+      name: '@myarthub/desktop-plugin/default-model'
+      config: {}
+- id: desktop-product-telemetry
+  disabled: true
+- id: product-analytics
+  disabled: true
+  config:
+    enabled: false
+- id: ui-settings-account
+  disabled: true
+- id: ui-account-notifications
+  disabled: true
+- insert:
+    - id: myarthub-client
+      name: '@myarthub/desktop-plugin'
+- id: ds-harness-remote
+  config:
+    enabled: true
+    role: host
+    serverUrl: https://dsh.r2049.cn
+    deviceName: MyArtHub 电脑
+    codex:
+      enabled: false
+    cursor:
+      enabled: false
+    acp:
+      enabled: false
+    terminal:
+      enabled: false
+    hostControl:
+      enabled: true
+    remoteTools:
+      enabled: false

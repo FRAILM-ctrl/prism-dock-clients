@@ -1,0 +1,7 @@
+{
+  "upstream": "deepseek-ai/deepseek-harness",
+  "version": "0.3.0-rc.1",
+  "commit": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
+  "electronBuilder": "26.17.0",
+  "electron": "44.11.5"
+}

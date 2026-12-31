@@ -1,0 +1,54 @@
+{
+  "appId": "top.myarthub.desktop",
+  "productName": "MyArtHub",
+  "asar": true,
+  "npmRebuild": false,
+  "afterPack": "./scripts/link-proof-runtime.cjs",
+  "asarUnpack": [
+    "**/*.node",
+    "**/prebuilds/**",
+    "**/native/**",
+    "**/@deepseek-ai/libreoffice-kit*/**"
+  ],
+  "directories": {
+    "output": "../../.data/myarthub-ui-proof-0.1.1"
+  },
+  "files": [
+    "lib/**",
+    "package.json",
+    "!node_modules/**"
+  ],
+  "extraResources": [
+    {
+      "from": "resources/icon.png",
+      "to": "icon.png"
+    },
+    {
+      "from": "resources/official-models.json",
+      "to": "official-models.json"
+    },
+    {
+      "from": "../../LICENSE",
+      "to": "licenses/DSH-LICENSE.txt"
+    }
+  ],
+  "win": {
+    "target": "nsis",
+    "signExecutable": false,
+    "icon": "resources/icon.png",
+    "artifactName": "MyArtHub-${version}-windows-${arch}-internal.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "useZip": true,
+    "include": "resources/installer.nsh"
+  },
+  "mac": {
+    "target": "zip",
+    "icon": "resources/icon.png",
+    "artifactName": "MyArtHub-${version}-macos-${arch}-internal.${ext}"
+  }
+}

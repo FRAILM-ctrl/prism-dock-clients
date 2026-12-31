@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for 03-implementation-log.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/dev-loop-runs/2026-10-19-official-desktop/03-implementation-log.md
+/implementation-log:
+  en: ebfd2b1564a5570a
+  zh: cecd6bb46b4cdfd7
+/implementation-log/baseline:
+  en: 1d0958486020142a
+  zh: 1cb20d1fad409c74
+/implementation-log/official-carrier:
+  en: d817013040e5ba31
+  zh: 1b773789f6e3e3c4
+/implementation-log/product-integration:
+  en: 7772c5ae08cd8cf9
+  zh: 89e5fb71d518c82b
+/implementation-log/packaging-adapter:
+  en: ac729982b1c83f14
+  zh: 694c2721f42971d2
+/implementation-log/final-verification:
+  en: b134ea9b1f146e5b
+  zh: 3c774417a5fd5479
+/implementation-log/gui-investigation:
+  en: e7ae723be1a48fc0
+  zh: 6696e7c5e6f9d2fe
+/implementation-log/acceptance:
+  en: c1232cafb9724a62
+  zh: 22a2f2ab6fa4f315
+/implementation-log/scope:
+  en: ddb4766872f4ea6c
+  zh: 9b852e65b76e5da8
+/implementation-log/later-installer-adaptation:
+  en: c4f35be593af274f
+  zh: 43c4689a06dd7cfb

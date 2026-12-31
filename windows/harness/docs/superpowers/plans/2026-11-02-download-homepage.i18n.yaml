@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for 2026-11-02-download-homepage.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/plans/2026-11-02-download-homepage.md
+/download-homepage-implementation-plan:
+  en: 38003eec38424054
+  zh: a11a1b0aab4e6290
+/download-homepage-implementation-plan/global-constraints:
+  en: 44efbee322dfa054
+  zh: bf7e4870f726079d
+/download-homepage-implementation-plan/review-focus:
+  en: 72678d177f555106
+  zh: 8a830b0003e89c7f
+/download-homepage-implementation-plan/task-1-homepage-and-publication:
+  en: 952aedf98b8069e9
+  zh: 9d8e5f55b62a5ee7

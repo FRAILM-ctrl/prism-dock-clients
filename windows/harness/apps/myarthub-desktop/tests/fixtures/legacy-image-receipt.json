@@ -1,0 +1,15 @@
+{
+  "operationId": "legacy-operation",
+  "accountId": "fixture-account",
+  "sessionId": "fixture-conversation",
+  "callId": "legacy-call",
+  "userMessageId": "legacy-user",
+  "userSeq": 1,
+  "createdAt": "2026-10-07T00:00:00.000Z",
+  "parameters": {
+    "prompt": "The original legacy image",
+    "size": "1024x1024",
+    "quality": "auto",
+    "n": 1
+  }
+}

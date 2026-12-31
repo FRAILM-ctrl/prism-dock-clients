@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-01-r2-desktop-updates.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/plans/2026-11-01-r2-desktop-updates.md
+/myarthub-r2-desktop-updates-implementation-plan:
+  en: d430e5b58b2a0be3
+  zh: fc6fe3951aa4190b
+/myarthub-r2-desktop-updates-implementation-plan/global-constraints:
+  en: 84ccaab102593542
+  zh: 84bea323b8db69f9
+/myarthub-r2-desktop-updates-implementation-plan/review-focus:
+  en: b0b73c394bf9f6d1
+  zh: 6df97884dc028a7a
+/myarthub-r2-desktop-updates-implementation-plan/review-focus/task-1-configure-and-describe-the-r2-release:
+  en: 66a4264287f29561
+  zh: c0ac11bf9743c8a2
+/myarthub-r2-desktop-updates-implementation-plan/review-focus/task-2-build-and-qualify-the-published-release:
+  en: 2694603653e39f3b
+  zh: 4702f13e961eb112
+/myarthub-r2-desktop-updates-implementation-plan/review-focus/task-3-publish-artifacts-and-both-stable-feeds:
+  en: e00554006907eaa5
+  zh: 5b41c1ae88084d72

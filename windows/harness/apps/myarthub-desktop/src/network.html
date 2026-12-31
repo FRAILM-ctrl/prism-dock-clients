@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'"><title>Prism Dock · 网络设置</title>
+<style>:root{font:14px system-ui,'Microsoft YaHei',sans-serif;color:#242424;background:#f8f6f0;color-scheme:light}*{box-sizing:border-box}body{margin:0}main{max-width:580px;margin:auto;padding:28px}h1{font-size:25px;margin:0 0 10px}p{line-height:1.7;color:#625d55}label{display:block;margin:16px 0 6px;font-weight:500}input,select,textarea,button{font:inherit;border-radius:7px}input,select,textarea{width:100%;padding:10px;border:1px solid #ccc6bb;background:#fff;color:#222}textarea{resize:vertical;min-height:62px}.row{display:grid;grid-template-columns:1fr 120px;gap:14px}.actions{display:flex;gap:12px;margin-top:24px}button{border:1px solid #c8beb0;background:#fff;padding:11px 17px;cursor:pointer}button.primary{background:var(--ink);border-color:var(--ink);color:white}button:disabled{opacity:.55;cursor:wait}:focus-visible{outline:2px solid var(--ink);outline-offset:3px}#source{padding:12px;border-radius:8px;background:#eee9df;overflow-wrap:anywhere}#notice,#result{white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere}#notice{color:var(--ink)}small{color:#716a5f}fieldset{border:0;padding:0;margin:0}[hidden]{display:none!important}main{padding:20px 25px}h1{margin-bottom:4px}p{margin:7px 0;line-height:1.5}#mode-note{font-size:12px}#source{padding:9px 12px}.opt{border:1px solid #ded7c8;border-radius:14px;background:#fffdf8;padding:14px;margin-top:17px}.opt label{display:flex;gap:10px;font-size:14px;cursor:pointer;align-items:flex-start;margin:10px 0;line-height:1.5}.opt input{width:auto;accent-color:var(--ink);margin-top:5px}.opt small{display:block;font-size:12px}.opt h2{font-size:16px;margin:0}.meter{border-top:1px solid #e6decf;display:flex;gap:6px;padding-top:10px}.meter span{flex:1;font-size:12px;color:#766f63}.meter b{font-size:16px;color:#32291f;display:block;margin-top:3px;letter-spacing:-.4px}.meter span:last-child b{color:#a54a13}.actions{margin-top:16px}#form+p{font-size:12px}#notice{font-weight:600}button.primary{background:#b44c12}@media(max-width:460px){main{padding:15px}.meter b{font-size:13px}}
+:root { --paper:#f7f3e8; --ink:#191915; --line:#c8c1b2; --accent:#191915; --action-text:#f7f3e8; }
+body { background:var(--paper); color:var(--ink) }
+button, input, select { font: inherit; }
+:root, main, label, fieldset {background-color:var(--paper);color:var(--ink)}
+button,input,select {color:var(--ink);background:var(--paper);border-color:var(--line)}
+button[type=submit], button.primary { background:var(--accent); color:var(--action-text) }
+@media (prefers-color-scheme:dark){
+  :root { color-scheme:dark; --paper:#111110; --ink:#f6f2e7; --line:#474641; --accent:#f6f2e7; --action-text:#111110; }
+  input,select { color:var(--ink);background:#201f1d;border-color:var(--line) }
+}
+#source,textarea {background:var(--paper);color:var(--ink);border-color:var(--line)}
+#notice,#result,p,small {color:var(--ink)}
+button.primary {color:var(--paper);background:var(--ink);border-color:var(--ink)}
+</style></head><body>
+<main><h1>网络设置</h1><p>在公司网络中，可自动跟随 Windows 系统代理与 PAC，或填写公司提供的代理。登录前也可以设置。</p><div id="source" role="status">正在读取…</div>
+<form id="form"><label for="mode">连接方式</label><select id="mode"><option value="auto">自动（默认）</option><option value="manual">手动代理</option><option value="direct">直连</option></select>
+<p id="mode-note"></p><fieldset id="manual" hidden><label for="protocol">代理协议</label><select id="protocol"><option value="http">HTTP / CONNECT</option><option value="https">HTTPS / CONNECT</option></select><div class="row"><div><label for="host">代理主机</label><input id="host" placeholder="proxy.company.com" autocomplete="off" spellcheck="false"></div><div><label for="port">端口</label><input id="port" type="number" min="1" max="65535" value="8080"></div></div><label for="username">代理用户名（可选）</label><input id="username" autocomplete="off" spellcheck="false"><label for="password">代理密码（可选）</label><input id="password" type="password" autocomplete="new-password"><small id="password-note">密码通过本机系统保护存储保存。</small><label for="bypass">绕过列表（可选）</label><textarea id="bypass" placeholder="intranet.company.com, example.com:443" spellcheck="false"></textarea><small>逗号、空格或换行分隔；本机回环始终直连。不支持 SOCKS 或 CIDR。</small></fieldset>
+<section hidden aria-hidden="true">
+
+
+<input type="hidden" name="optimization" value="off">
+<div class="meter" aria-label="本次运行的模型请求体统计"><span>本次原始流量<b id="raw">—</b></span><span>实际上传<b id="sent">—</b></span><span>节省比例<b id="saved">—</b></span></div></section>
+<div class="actions"><button class="primary" id="save" type="submit">保存设置</button><button id="detect" type="button">检测当前连接</button></div></form><p>传输优化保存后对后续请求生效。修改代理需重启客户端。个人模型、联网工具及 HTTP MCP 使用内核自身代理规则。</p><div id="notice" role="status"></div><div id="result" role="status"></div></main>
+<script>
+const $=id=>document.getElementById(id),api=window.myarthubNetwork,sources={environment:'环境变量',system:'Windows 系统代理 / PAC',manual:'手动代理',direct:'直连',invalid:'配置无效'};let loaded={},busy=false;
+function mode(){const m=$('mode').value;$('manual').hidden=m!=='manual';$('mode-note').textContent=m==='auto'?'显式代理环境变量优先；未配置时使用 Windows 系统代理 / PAC。':m==='direct'?'本客户端 Prism Dock 业务明确直连。':'请使用公司提供的 HTTP 或 HTTPS CONNECT 代理。'}
+function meter({raw=0,sent=0}={}){
+ const fmt=n=>n>=1048576?(n/1048576).toFixed(2)+' MiB':n>=1024?(n/1024).toFixed(1)+' KiB':n+' B'
+ $('raw').textContent=fmt(raw);$('sent').textContent=fmt(sent);$('saved').textContent=raw?((raw-sent)*100/raw).toFixed(1)+'%':'—'
+}
+
+function render(s){loaded=s;meter(s.traffic);$('form').elements.optimization.value='off';for(const id of ['mode','protocol','host','port','username','bypass'])if(s[id]!==undefined)$(id).value=s[id];$('password').value='';$('password').placeholder=s.hasPassword?'已保存；留空保留密码':'';$('password-note').textContent=s.hasPassword?'留空保留已保存密码；填写新密码可替换。更换主机或用户名时请重新填写。':'密码通过本机系统保护存储保存。';$('source').textContent='当前生效来源：'+sources[s.activeSource]+(s.pendingRestart?' · 设置已保存，等待重启':'');$('notice').textContent=s.configurationError||'';mode()}
+function pending(value){busy=value;$('save').disabled=value;$('detect').disabled=value}
+$('mode').addEventListener('change',mode);
+$('form').addEventListener('submit',async event=>{event.preventDefault();if(busy)return;pending(true);try{const value={optimization:$('form').elements.optimization.value,mode:$('mode').value,protocol:$('protocol').value,host:$('host').value,port:Number($('port').value),username:$('username').value,bypass:$('bypass').value};if($('password').value)value.password=$('password').value;else value.keepPassword=!!loaded.hasPassword;render(await api.save(value));$('notice').textContent='网络设置已保存。'+(loaded.pendingRestart?'代理设置将在重启后生效。':'')}catch(error){$('notice').textContent=error.message}finally{pending(false)}});
+$('detect').addEventListener('click',async()=>{if(busy)return;pending(true);$('result').textContent='正在检测 Prism Dock 站点连接…';try{const results=await api.detect();$('result').textContent=results.map(r=>(r.ok?'✓ ':'✕ ')+r.url+'\n来源：'+sources[r.source]+(r.proxy?' · '+r.proxy:'')+'\n阶段：'+r.stage+' · '+(r.status?'HTTP '+r.status+' · ':'')+r.elapsedMs+' ms'+(r.message?'\n'+r.message:'')).join('\n\n')}catch(error){$('result').textContent=error.message}finally{pending(false)}});
+api.read().then(render).catch(error=>{$('notice').textContent=error.message});
+</script></body></html>

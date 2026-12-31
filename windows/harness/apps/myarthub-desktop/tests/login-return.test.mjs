@@ -102,6 +102,27 @@ test('closing the login window cancels the pending result without reopening it',
   assert.deepEqual(events, [])
 })
 
+test('the self-contained themed receipt accepts only an allowlisted completion and a fresh nonce', () => {
+  const receipts = []
+  for (const result of ['success', 'not-a-result']) {
+    const { browser } = fakeWindow()
+    const res = fakeResponse()
+    browser.begin(res, new AbortController().signal)
+    browser.finish(result)
+    const nonce = res.headers['Content-Security-Policy'].match(/script-src 'nonce-([^']+)'/)[1]
+    receipts.push(nonce)
+    assert.match(res.start, /prefers-color-scheme:dark/)
+    assert.match(res.start, /prefers-reduced-motion/)
+    assert.match(res.start, /role="status"/)
+    assert.doesNotMatch(res.start, /https?:\/\/|<script[^>]+src=/i)
+    assert.ok(res.start.includes('<style nonce="' + nonce + '">'))
+    assert.ok(res.endHtml.includes('<script nonce="' + nonce + '">'))
+    assert.ok(res.endHtml.includes(result === 'success' ? "showResult('success')" : "showResult('unknown')"))
+    assert.ok(!res.endHtml.includes('not-a-result'))
+  }
+  assert.notEqual(receipts[0], receipts[1])
+})
+
 test('a disconnected tab and an already destroyed window do not interrupt the account save', () => {
   const { browser, events, owner } = fakeWindow()
   const response = fakeResponse()

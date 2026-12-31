@@ -148,12 +148,14 @@ export function resolveTargetPolicy(
  * @param policy - merged policy for the exact routed target.
  * @param contextWindow - positive adapter-owned capacity for that target.
  * @param reservedCompletionTokens - output tokens one routed request reserves.
+ * @param limits - optional independent ceilings enforced by this request's adapter.
  * @returns detached immutable pressure and retention budgets.
  */
 export function resolveCompactSpec(
   policy: ResolvedTargetPolicy,
   contextWindow: number,
   reservedCompletionTokens: number,
+  limits?: Readonly<{ maxInputTokens: number; maxOutputTokens: number; flexibleOutput?: boolean }>,
 ): ResolvedCompactSpec {
   const targetKey = `${policy.target.provider}/${policy.target.model}`
   if (!Number.isInteger(contextWindow) || contextWindow <= 0) {
@@ -169,7 +171,20 @@ export function resolveCompactSpec(
       + 'must be a non-negative integer',
     )
   }
-  const messageBudgetTokens = contextWindow - reservedCompletionTokens
+  if (limits !== undefined) {
+    if (!Number.isSafeInteger(limits.maxInputTokens) || limits.maxInputTokens <= 0
+      || !Number.isSafeInteger(limits.maxOutputTokens) || limits.maxOutputTokens <= 0) {
+      throw new TargetPressureConfigError(targetKey, 'Adapter token limits must be positive integers')
+    }
+    // An older request header may predate a reduction of the output ceiling.
+    reservedCompletionTokens = Math.min(reservedCompletionTokens, limits.maxOutputTokens)
+    if (limits.flexibleOutput) {
+      // This adapter separately caps output after measuring the actual input.
+      // Reserving a full-window output ceiling would leave no usable history.
+      reservedCompletionTokens = Math.min(reservedCompletionTokens, Math.max(1, contextWindow - limits.maxInputTokens))
+    }
+  }
+  const messageBudgetTokens = Math.min(contextWindow - reservedCompletionTokens, limits?.maxInputTokens ?? contextWindow)
   if (messageBudgetTokens <= 0) {
     throw new TargetPressureConfigError(
       targetKey,
@@ -178,7 +193,10 @@ export function resolveCompactSpec(
       + "the adapter model's contextWindow above the effective request maxTokens",
     )
   }
-  const pressureBudgetTokens = messageBudgetTokens - policy.headroomTokens
+  // A fixed 64K reserve would leave small, independently capped prompts no room.
+  const headroomTokens = limits === undefined ? policy.headroomTokens
+    : Math.min(policy.headroomTokens, Math.floor(messageBudgetTokens / 5))
+  const pressureBudgetTokens = messageBudgetTokens - headroomTokens
   if (pressureBudgetTokens <= 0) {
     throw new TargetPressureConfigError(
       targetKey,

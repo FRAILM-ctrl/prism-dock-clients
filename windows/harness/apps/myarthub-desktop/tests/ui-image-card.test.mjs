@@ -21,7 +21,7 @@ const compiled = await build({
     setup(builder) {
       builder.onResolve({ filter: /^@deepseek-ai\/dsh-client-ui-primitives$/ }, () => ({ path: 'components', namespace: 'public-ui' }))
       builder.onLoad({ filter: /.*/, namespace: 'public-ui' }, () => ({
-        contents: "export { Menu } from './Menu.tsx'; export { Tooltip } from './Tooltip.tsx'; export { IconDownloadOutlineRegular } from './icons/index.tsx'",
+        contents: "export { Menu } from './Menu.tsx'; export { Tooltip } from './Tooltip.tsx'; export { IconChevronRightOutlineRegular, IconDownloadOutlineRegular, IconGaugeOutlineRegular } from './icons/index.tsx'",
         resolveDir: primitives, loader: 'js',
       }))
     },

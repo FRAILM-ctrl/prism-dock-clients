@@ -1,6 +1,7 @@
-import { modelEfforts, usesAdaptiveClaudeEffort } from './model-efforts.mjs'
+import { requestControl, sdkEfforts, usesAdaptiveClaudeEffort, withThinkingSwitches } from './model-efforts.mjs'
 import { persistentChoice, persistentHeader, persistentTimeoutMs, supportsPersistent } from './persistent.mjs'
 import {withAttachments} from './media-attachments.mjs'
+import { budgetModel } from './token-preferences.mjs'
 /** Prism Dock model and image-tool extension over the pinned, unchanged DSH capability interfaces. */
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import { resolveProfiles } from '@deepseek-ai/dsh-llm-pi-ai/src/config.ts'
@@ -22,67 +23,79 @@ function modelRequest(options, textOnly) {
   return textRequest
 }
 
-class BoundAdapter extends PiAiAdapter {
-  constructor(config, getModel) {
-    super(config)
-    this.getModel = getModel
-    // Use a call-scoped profile to distinguish an omitted value from the SDK's automatic minimum.
-    const implicitProfiles = new WeakMap()
-    this.implicit = new PiAiAdapter({ ...config, profiles: () => {
-      const profiles = config.profiles()
-      if (!implicitProfiles.has(profiles)) {
-        const copy = new Map()
-        for (const [key, profile] of profiles) {
-          copy.set(key, { ...profile, headers: { ...profile.headers, 'x-prism-model-default': '1' } })
-        }
-        implicitProfiles.set(profiles, copy)
-      }
-      return implicitProfiles.get(profiles)
-    } })
-    // Keep the mode local to this call, even when different sessions use the same model.
-    const cache = new WeakMap()
-    this.persistent = new PiAiAdapter({ ...config, profiles: () => {
-      const profiles = config.profiles()
-      if (!cache.has(profiles)) {
-        const copy = new Map(profiles)
-        const profile = copy.get('myarthub-responses')
-        if (profile) copy.set('myarthub-responses', { ...profile,
+function modelChoices(info, selected) {
+  return persistentChoice(withThinkingSwitches(info, selected), selected)
+}
+
+// Each SDK variant owns one immutable directory and control mode. A call
+// prepared before a refresh keeps its own reasoning and token limits.
+const routing = new WeakMap()
+
+function streamVariants(config, profiles) {
+  const variants = new Map()
+  const lookup = routing.get(profiles)
+  return (control, options) => {
+    if (!variants.has(control)) {
+      const bound = new Map(profiles)
+      if (control === 'persistent') {
+        const profile = bound.get('myarthub-responses')
+        bound.set('myarthub-responses', { ...profile,
           timeoutMs: persistentTimeoutMs, streamIdleTimeoutMs: persistentTimeoutMs,
           headers: { ...profile.headers, [persistentHeader]: '1' },
         })
-        cache.set(profiles, copy)
       }
+      variants.set(control, new PiAiAdapter({
+        ...config, profiles: () => bound,
+        prepareHeaders(context, headers) {
+          const prepared = config.prepareHeaders(context, headers)
+          if (control && control !== 'persistent') prepared.set('x-prism-thinking', control)
+          const { maxInputTokens, maxOutputTokens, contextWindow } = lookup(context.provider, context.model).adapter
+          prepared.set('x-prism-token-limits', [maxInputTokens, maxOutputTokens, contextWindow].join(':'))
+          return prepared
+        },
+      }))
+    }
+    return variants.get(control).stream(options)
+  }
+}
+
+class BoundAdapter extends PiAiAdapter {
+  constructor(config) {
+    super(config)
+    const cache = new WeakMap()
+    this.getModel = (provider, id) => routing.get(config.profiles())(provider, id)
+    this.controls = () => {
+      const profiles = config.profiles()
+      if (!cache.has(profiles)) cache.set(profiles, streamVariants(config, profiles))
       return cache.get(profiles)
-    } })
+    }
   }
   async resolveModel(provider, model, signal) {
-    const selected = this.getModel(provider, model)
-    return persistentChoice(await super.resolveModel(provider, model, signal), selected)
+    return (await this.prepareCall(provider, model, signal)).model
   }
   async prepareCall(provider, model, signal) {
     const selected = this.getModel(provider, model)
-    const [prepared, persistent, implicit] = await Promise.all([
-      super.prepareCall(provider, model, signal),
-      supportsPersistent(selected) ? this.persistent.prepareCall(provider, model, signal) : undefined,
-      this.implicit.prepareCall(provider, model, signal),
-    ])
-    return { ...prepared, model: persistentChoice(prepared.model, selected),
-      stream: options => this.dispatch(options, selected, prepared.stream, persistent?.stream, implicit.stream) }
+    const controlled = this.controls()
+    const prepared = await super.prepareCall(provider, model, signal)
+    return { ...prepared, model: modelChoices(prepared.model, selected),
+      stream: options => this.dispatch(options, selected, controlled) }
   }
   stream(options) {
     const selected = this.getModel(options.provider, options.model)
-    return this.dispatch(options, selected, value => super.stream(value), value => this.persistent.stream(value), value => this.implicit.stream(value))
+    return this.dispatch(options, selected, this.controls())
   }
-  dispatch(options, selected, standard, persistent, implicit) {
+  dispatch(options, selected, controlled) {
     const active = options.reasoningEffort === 'persistent'
-    if (active && (!persistent || !supportsPersistent(selected) || options.provider !== 'myarthub-responses' ||
-      options.model !== selected.publicId)) throw new Error('当前模型未启用 Persistent 持续推理')
-    const request = modelRequest(options, selected?.capabilities?.tools !== true)
-    const input = active ? { ...request, reasoningEffort: undefined } : request
-    let send = standard
-    if (active) send = persistent
-    else if (options.reasoningEffort == null && selected && modelEfforts(selected)) send = implicit
-    return this.explainFailures(withAttachments(input, selected, send, nativeRequest, projectedFileOrigin))
+    if (active && !supportsPersistent(selected)) throw new Error('当前模型未启用 Persistent 持续推理')
+    if (!selected || options.provider !== 'myarthub-' + selected.protocol || options.model !== selected.publicId) {
+      throw new Error('模型线路已变更，请重新选择模型')
+    }
+    const control = active ? 'persistent' : requestControl(selected, options.reasoningEffort)
+    const request = modelRequest(options, selected.capabilities?.tools !== true)
+    const cap = selected.adapter.maxOutputTokens
+    const input = { ...request, maxTokens: Math.min(cap, request.maxTokens ?? cap) }
+    if (active || control === 'enabled' || control === 'disabled') delete input.reasoningEffort
+    return this.explainFailures(withAttachments(input, selected, value => controlled(control, value), nativeRequest, projectedFileOrigin))
   }
   async * explainFailures(chunks) {
     for await (const chunk of chunks) {
@@ -96,16 +109,19 @@ class BoundAdapter extends PiAiAdapter {
 export function providerProfiles(initial, content) {
   const protocols = { chat: 'openai-completions', responses: 'openai-responses', messages: 'anthropic-messages', gemini: 'google-generative-ai' }
   const providers = {}
+  const active = new Map()
   for (const protocol of Object.keys(protocols)) {
-    const models = content.models.filter(model => model.kind === 'text' && model.protocol === protocol)
+    const models = content.models.filter(model => model.kind === 'text' && model.protocol === protocol).map(model =>
+      model.adapter.limitSources || model.adapter.maxInputTokens == null ? budgetModel(model) : model)
     if (!models.length) continue
+    for (const model of models) active.set('myarthub-' + protocol + ':' + model.publicId, model)
     const prefix = protocol === 'messages' ? '' : protocol === 'gemini' ? '/v1beta' : '/v1'
     providers['myarthub-' + protocol] = { displayName: 'Prism Dock · ' + protocol, api: protocols[protocol], baseURL: initial.origin + prefix,
       timeoutMs: 1_620_000, streamIdleTimeoutMs: 1_620_000, transport: 'sse',
       headers: { 'x-myarthub-epoch': initial.epoch },
       models: models.map(model => ({ id: model.publicId, name: model.name, contextWindow: model.adapter.contextWindow,
         maxTokens: model.adapter.maxOutputTokens, input: model.capabilities?.vision === true ? ['text', 'image'] : ['text'],
-        reasoningEfforts: modelEfforts(model),
+        reasoningEfforts: sdkEfforts(model),
         ...(usesAdaptiveClaudeEffort(model) ? { compat: { forceAdaptiveThinking: true } } : {}),
         // Responses defaults can make every property mandatory unless strict:false is sent.
         ...(protocol === 'responses' ? { compat: { supportsStrictMode: true } } : {}),
@@ -116,14 +132,15 @@ export function providerProfiles(initial, content) {
       })),
     }
   }
-  return resolveProfiles(providers)
+  const profiles = resolveProfiles(providers)
+  routing.set(profiles, (provider, id) => active.get(provider + ':' + id))
+  return profiles
 }
 
 /** Mount model registration, human-input observation and a native-authorized image batch tool. */
 export async function apply(ctx) {
   const initial = await initialization()
-  let official = initial.content
-  let profiles = providerProfiles(initial, official)
+  let profiles = providerProfiles(initial, initial.content)
   const adapter = new BoundAdapter({ profiles: () => profiles, resolveApiKey: async () => initial.access,
     auth: { credentials: credentialStoreFrom(ctx), authContext: authContextFrom(ctx) },
     prepareHeaders: ({ sessionId }, headers) => {
@@ -132,18 +149,23 @@ export async function apply(ctx) {
     },
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, path => ctx.get('fs')?.processPathFromHostPath(path), ref),
-  }, (provider, id) => official.models.find(model => model.publicId === id && provider === 'myarthub-'+model.protocol))
+  })
   const registration = ctx.llm.registerAdapter([...profiles.keys()], adapter)
+  ctx.on('compaction-basic/route-limits', ({ provider, model }) => {
+    const route = adapter.getModel(provider, model)
+    if (!route) return
+    const { maxInputTokens, maxOutputTokens, contextWindow } = route.adapter
+    return { maxInputTokens, maxOutputTokens,
+      ...maxInputTokens + maxOutputTokens > contextWindow ? { flexibleOutput: true } : {} }
+  })
   const registerImages = content => content.defaults.image ? ctx.tools.register(imageTool(content)) : () => {}
   let imageRegistration = registerImages(initial.content)
   ctx.effect(() => onConfig(content => {
     const next = providerProfiles(initial, content)
-    const previousProfiles = profiles, previousContent = official
+    const previousProfiles = profiles
     profiles = next
-    official = content
     try { registration.replace([...next.keys()]) } catch (error) {
       profiles = previousProfiles
-      official = previousContent
       throw error
     }
     imageRegistration()

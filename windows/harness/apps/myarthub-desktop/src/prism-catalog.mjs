@@ -1,4 +1,5 @@
-import { readEffortHints } from './model-efforts.mjs'
+import { endpointProtocols, readEffortHints } from './model-efforts.mjs'
+import { catalogLimits } from './token-catalog.mjs'
 import { checksum, contentSchema } from './config.mjs'
 import { catalogModelId, geminiModelId } from './inference-route.mjs'
 import { productIdentity } from './product-identity.mjs'
@@ -12,13 +13,14 @@ export class EmptyCatalogError extends Error {
 }
 
 function protocolFor(id, types) {
-  if (types.has('gemini') && /^gemini-/i.test(id) && geminiModelId.test(id)) return 'gemini'
+  const offered = endpointProtocols(types)
+  if (offered.has('gemini') && /^gemini-/i.test(id) && geminiModelId.test(id)) return 'gemini'
   const base = id.split('@', 1)[0]
-  if (base === astra || base === astra + '-sale' || types.has('openai-response')) return 'responses'
-  if (types.has('anthropic') || types.has('claude')) return 'messages'
-  if (types.has('gemini') && geminiModelId.test(id)) return 'gemini'
+  if (base === astra || base === astra + '-sale' || offered.has('responses')) return 'responses'
+  if (offered.has('messages')) return 'messages'
+  if (offered.has('gemini') && geminiModelId.test(id)) return 'gemini'
   if (types.has('image-generation') || types.has('openai-video')) return
-  if (types.size === 0 || types.has('openai')) return 'chat'
+  if (types.size === 0 || offered.has('chat')) return 'chat'
 }
 
 // The r4 Key catalog often omits capabilities. Only use known model/transport
@@ -26,7 +28,8 @@ function protocolFor(id, types) {
 const toolDefaults = {
   responses: new Set([astra, astra + '-sale', 'gpt-4.1', 'gpt-4o', 'gpt-5']),
   chat: new Set(['gpt-4.1', 'gpt-4o', 'gpt-4o-mini', 'deepseek-chat']),
-  gemini: new Set(['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-pro-preview', 'gemini-3-flash-preview']),
+  gemini: new Set(['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-pro-preview', 'gemini-3-flash-preview',
+    'gemini-helium', 'gemini-4-helium', 'gemini-helium-black', 'gemini-helium-black-count']),
   messages: new Set(['claude-sonnet-4-5', 'claude-opus-4-5', 'claude-sonnet-4-6', 'claude-opus-4-6']),
 }
 
@@ -71,18 +74,14 @@ export function siteCatalog(payload) {
   }
   const models = []
   for (const [publicId, { types, entries }] of rows) {
-    const [row] = entries
     const protocol = protocolFor(publicId, types)
     if (!protocol) continue
-    const limit = row.context_window ?? row.context_length
-    const contextWindow = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 10000000) : 128000
-    const output = row.max_output_tokens
-    const maxOutputTokens = Math.min(contextWindow, Number.isSafeInteger(output) && output > 0 ? Math.min(output, 1000000) : 8192)
+    const adapter = catalogLimits(entries, protocol, publicId)
     const capabilities = modelFlags(entries, protocol, publicId)
     readEffortHints(entries, capabilities, protocol)
     if (canReadVideo({publicId, protocol, capabilities})) capabilities.video = true
     models.push({ kind: 'text', publicId, name: publicId.slice(0,120), protocol,
-      adapter: { contextWindow, maxOutputTokens }, capabilities })
+      adapter, capabilities })
   }
   if (!rows.size) throw new Error('站点返回了模型，但无法识别目录格式，请更新客户端或联系站点。')
   if (!models.length) throw new Error('当前目录没有支持的对话模型，请确认所选线路支持对话。')
@@ -91,11 +90,12 @@ export function siteCatalog(payload) {
   return contentSchema.parse({ schemaVersion: 1, minimumClientVersion, defaults: { text }, models })
 }
 
-const catalogNote = 'Prism Dock /v1/models v4'
+const catalogNote = 'Prism Dock /v1/models v5'
 
-// Read once on upgrade: v1 omitted capabilities, v2 omitted route suffixes, and v3 did not scope reasoning hints to the selected protocol.
+// Refresh legacy caches once. v4 discarded decorated Gemini IDs and some
+// reasoning declarations, and lacked input limits. Offline sessions keep their cache.
 export function needsCatalogUpgrade(release) {
-  return release?.note === 'Prism Dock /v1/models' || release?.note === 'Prism Dock /v1/models v2' || release?.note === 'Prism Dock /v1/models v3'
+  return /^Prism Dock \/v1\/models(?: v[234])?$/.test(release?.note ?? '')
 }
 
 export function catalogRelease(content, previous) {

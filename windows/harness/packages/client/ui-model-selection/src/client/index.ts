@@ -86,9 +86,14 @@ function selectionOf(state: ModelDirectoryState, id: string): ModelSelection | u
     for (const model of group.models) {
       if (rowId(group.id, model.id) !== id) continue
       const sameRoute = state.current?.provider === group.id && state.current.model === model.id
-      const reasoningEffort = sameRoute
-        ? state.current?.reasoningEffort ?? model.reasoning?.defaultEffort
-        : model.reasoning?.defaultEffort
+      const currentEffort = sameRoute ? state.current?.reasoningEffort : undefined
+      let reasoningEffort: string | undefined
+      if (group.id.startsWith('myarthub-')) {
+        // Prism keeps only an explicit choice still advertised when the row is picked.
+        reasoningEffort = model.reasoning?.efforts.find(level => level.id === currentEffort)?.id
+      } else {
+        reasoningEffort = currentEffort ?? model.reasoning?.defaultEffort
+      }
       return {
         provider: group.id,
         model: model.id,
@@ -153,7 +158,8 @@ export function apply(ctx: ClientContext): void {
             throw new Error('model selection is unavailable for addressed subagent sessions')
           }
           const directory = models.directoryFor(session.sessionId)
-          const selection = selectionOf(directory.store.getSnapshot(), option.id)
+          // A projection update can precede its notification while the popup is open.
+          const selection = selectionOf(await directory.load(), option.id)
           if (selection === undefined) {
             throw new Error('this provider\'s catalog failed to load — pick a model from a loaded group')
           }

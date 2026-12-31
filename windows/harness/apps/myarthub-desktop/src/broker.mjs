@@ -1,11 +1,13 @@
 /** A process-private local HTTP route carries inference; only Electron owns the real desktop bearer. */
 import { checkRequestSize, RequestSizeError } from './inference-limits.mjs'
+import { enforceTokenBudget, InputLimitError, OutputLimitError, tokenBudget } from './request-tokens.mjs'
 import { createServer } from 'node:http'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createTransfer } from './transfer.mjs'
 import { inferenceRoute } from './inference-route.mjs'
+import { normalizedModelId } from './model-efforts.mjs'
 import { networkFailure } from './network-errors.mjs'
 import { isBillingSession } from './billing-session.mjs'
 
@@ -70,6 +72,7 @@ export async function createBroker(origin, account, transport = globalThis.fetch
       }
       const body = Buffer.concat(chunks, size)
       chunks.length = 0
+      const budget = tokenBudget(request.headers['x-prism-token-limits'])
       const headers = { authorization: `Bearer ${account.credential}`, 'content-type': 'application/json' }
       for (const name of ['anthropic-version', 'anthropic-beta', 'openai-beta']) if (typeof request.headers[name] === 'string') headers[name] = request.headers[name]
       const persistent = route.path === '/v1/responses' && request.headers[persistentHeader] === '1'
@@ -86,10 +89,11 @@ export async function createBroker(origin, account, transport = globalThis.fetch
       const signal=clock ? AbortSignal.any([abort.signal,clock.signal]) : abort.signal
       let prepared = body
       if (persistent) prepared = persistentRequest(body,clock.deadline)
-      else if (request.headers['x-prism-model-default'] === '1') prepared = followProvider(body)
+      else if (request.headers['x-prism-thinking']) prepared = applyThinkingControl(body, route.path, request.headers['x-prism-thinking'])
       const invoke=async body=>{
       clock?.check()
       signal.throwIfAborted()
+      body = enforceTokenBudget(body, route.path, budget)
       checkRequestSize(body.byteLength)
       const response = await send(new URL(route.path + route.query, target), { method: 'POST', headers,
         body, redirect: 'error',
@@ -111,7 +115,7 @@ export async function createBroker(origin, account, transport = globalThis.fetch
       }
       try{response=media?await media.send(prepared,route.path,dispatch,signal,clock,invoke):await dispatch(prepared)}
       catch(e){
-        if(e instanceof RequestSizeError||!media||!body.includes('[[mah-media-')) throw e
+        if(e instanceof RequestSizeError||e instanceof InputLimitError||e instanceof OutputLimitError||!media||!body.includes('[[mah-media-')) throw e
         reply.writeHead(400,{'content-type':'application/json'})
         reply.end(JSON.stringify({error:{code:'MEDIA_INPUT_ERROR',message:/[\u4e00-\u9fff]/u.test(e.message)?e.message:'媒体请求失败，请检查连接及附件'}}))
         return
@@ -125,6 +129,16 @@ export async function createBroker(origin, account, transport = globalThis.fetch
       if (clock?.signal.aborted && !reply.headersSent) {
         reply.writeHead(400,{'content-type':'application/json'})
         reply.end(JSON.stringify({error:{message:clock.signal.reason.message}}))
+        return
+      }
+      if (error instanceof OutputLimitError && !reply.headersSent) {
+        reply.writeHead(400, { 'content-type': 'application/json' })
+        reply.end(JSON.stringify({ error: { code: 'invalid_request_error', message: error.message } }))
+        return
+      }
+      if (error instanceof InputLimitError && !reply.headersSent) {
+        reply.writeHead(400, { 'content-type': 'application/json' })
+        reply.end(JSON.stringify({ error: { code: 'context_length_exceeded', message: error.message + ' (context window exceeded)' } }))
         return
       }
       if (error instanceof RequestSizeError && !reply.headersSent) {
@@ -170,13 +184,12 @@ export async function createBroker(origin, account, transport = globalThis.fetch
   }
 }
 
-// The SDK may synthesize a minimum effort on a missing selection. Strip only
-// those controls on the implicit path; this private header is never forwarded.
-function followProvider(body) {
-  const data = JSON.parse(body)
+// Remove SDK defaults, not user content or unrelated generation settings.
+function clearThinking(data) {
   delete data.reasoning_effort
   if (data.reasoning && typeof data.reasoning === 'object') {
     delete data.reasoning.effort
+    if (data.reasoning.summary === 'auto') delete data.reasoning.summary
     if (!Object.keys(data.reasoning).length) delete data.reasoning
   }
   if (data.generationConfig) {
@@ -189,5 +202,45 @@ function followProvider(body) {
   }
   delete data.thinking
   delete data.enable_thinking
+}
+
+// This header only travels over the private loopback. Keep the public model
+// and endpoint intact: the gateway uses both to route and bill the request.
+export function applyThinkingControl(body, path, control) {
+  const data = JSON.parse(body)
+  clearThinking(data)
+  if (control === 'implicit') return Buffer.from(JSON.stringify(data))
+  const model = normalizedModelId(data.model ?? '')
+  if (control === 'enabled' || control === 'disabled') {
+    const enabled = control === 'enabled'
+    if (path === '/v1/responses') {
+      data.reasoning = { ...data.reasoning, effort: enabled ? 'high' : 'none' }
+    } else if (path.startsWith('/v1beta/')) {
+      data.generationConfig ??= {}
+      data.generationConfig.thinkingConfig = { thinkingBudget: enabled ? -1 : 0 }
+    } else if (path === '/v1/messages' || /^(?:minimax-m3$|mimo-|deepseek-|glm-)/.test(model)) {
+      data.thinking = { type: enabled && model === 'minimax-m3' ? 'adaptive' : control }
+    } else {
+      data.reasoning_effort = enabled ? 'high' : 'none'
+    }
+  } else if (path.startsWith('/v1beta/') && /^(minimal|low|medium|high|xhigh)$/.test(control)) {
+    // The pinned SDK otherwise sends the same dynamic budget for every
+    // non-versioned name (notably gemini-helium).
+    data.generationConfig ??= {}
+    data.generationConfig.thinkingConfig = { includeThoughts: true, thinkingLevel: control.toUpperCase() }
+  } else if (path === '/v1/messages' && /^(low|medium|high|xhigh|max)$/.test(control)) {
+    if (model.startsWith('claude-')) {
+      // Keep presets distinct even on smaller routes where the SDK's medium
+      // and high presets would otherwise tie.
+      const ratio = { low: 0.2, medium: 0.5, high: 0.8 }[control]
+      if (!ratio || !Number.isSafeInteger(data.max_tokens)) throw new Error('Invalid thinking budget')
+      if (data.max_tokens <= 1024) throw new OutputLimitError()
+      data.thinking = { type: 'enabled', budget_tokens: Math.max(1024, Math.floor(data.max_tokens * ratio)) }
+      if (model.startsWith('claude-opus-')) data.output_config = { ...data.output_config, effort: control }
+    } else {
+      data.output_config = { ...data.output_config, effort: control }
+      if (model.startsWith('minimax-')) data.thinking = { type: 'adaptive' }
+    }
+  } else throw new Error('Invalid thinking control')
   return Buffer.from(JSON.stringify(data))
 }

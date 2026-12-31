@@ -20,9 +20,10 @@ test('OpenAI reasoning choices follow the exact model family, not a shared defau
   const full = ['low', 'medium', 'high', 'xhigh', 'max']
   const extended = ['low', 'medium', 'high', 'xhigh']
   assert.deepEqual(choices('gpt-6.3-astra@sale', 'openai-response'), full)
-  assert.deepEqual(choices('gpt-6.2-sol', 'openai-response'), full)
-  assert.deepEqual(choices('gpt-6.1-terra', 'openai'), full)
-  assert.deepEqual(choices('gpt-6.1-sol', 'openai-response'), full)
+  assert.deepEqual(choices('gpt-6-astra', 'openai-response'), full)
+  for (const id of ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna']) {
+    assert.deepEqual(choices(id, 'openai-response'), ['disabled', ...full], id)
+  }
   assert.deepEqual(choices('gpt-6.3-astra', 'openai-response'), full)
   assert.deepEqual(choices('gpt-5.5', 'openai-response'), extended)
   assert.deepEqual(choices('gpt-5.5-2026-04-23', 'openai-response'), extended)
@@ -30,7 +31,9 @@ test('OpenAI reasoning choices follow the exact model family, not a shared defau
   assert.deepEqual(choices('gpt-5.3-codex', 'openai-response'), extended)
   assert.deepEqual(choices('gpt-5.2', 'openai-response'), extended)
   assert.deepEqual(choices('gpt-5.1', 'openai-response'), ['low', 'medium', 'high'])
-  assert.deepEqual(choices('gpt-5-mini', 'openai-response'), [])
+  assert.deepEqual(choices('gpt-5-mini', 'openai-response'), ['minimal', 'low', 'medium', 'high'])
+  assert.deepEqual(choices('gpt-5.6-sol@welfare', 'openai-response'), ['disabled', ...full])
+  assert.deepEqual(choices('gpt-5.4-pro', 'openai-response'), ['medium', 'high', 'xhigh'])
   assert.deepEqual(choices('gpt-4o', 'openai'), [])
 })
 
@@ -40,7 +43,10 @@ test('Gemini exposes native levels per exact model and hides unverified or incom
   assert.deepEqual(choices('gemini-3.6-flash-preview', 'gemini'), ['minimal', 'low', 'medium', 'high'])
   assert.deepEqual(choices('gemini-3-pro-preview', 'gemini'), ['low', 'high'])
   assert.deepEqual(choices('gemini-3.1-flash-lite-image', 'gemini'), ['minimal', 'high'])
-  assert.deepEqual(choices('gemini-2.5-pro', 'gemini'), [])
+  assert.deepEqual(choices('gemini-2.5-pro', 'gemini'), ['minimal', 'low', 'medium', 'high'])
+  assert.deepEqual(choices('gemini-2.5-flash', 'gemini'), ['disabled', 'minimal', 'low', 'medium', 'high'])
+  assert.deepEqual(choices('gemini-2.5-flash-image', 'gemini'), [])
+  assert.deepEqual(choices('gemini-3.1-flash-lite-preview', 'gemini'), ['minimal', 'low', 'medium', 'high'])
   assert.deepEqual(choices('gemini-4-carbon', 'gemini'), ['low', 'medium', 'high'])
   assert.deepEqual(choices('gemini-4-neon-aistudio', 'gemini'), ['low', 'medium', 'high', 'xhigh'])
   assert.deepEqual(choices('gemini-4-hydrogen-enterprise', 'gemini'), ['low', 'medium', 'high', 'xhigh'])
@@ -53,13 +59,14 @@ test('Gemini exposes native levels per exact model and hides unverified or incom
 
 test('Claude Messages effort choices differ by model and adaptive-thinking support', () => {
   assert.deepEqual(choices('claude-opus-4-5', 'anthropic'), ['low', 'medium', 'high'])
-  assert.deepEqual(choices('claude-sonnet-4-5', 'anthropic'), [])
+  assert.deepEqual(choices('claude-sonnet-4-5', 'anthropic'), ['disabled', 'low', 'medium', 'high'])
+  assert.deepEqual(choices('claude-haiku-4-5', 'anthropic', { max_output_tokens: 1024 }), [])
   assert.deepEqual(choices('claude-opus-4-6', 'anthropic'), ['low', 'medium', 'high', 'max'])
   assert.deepEqual(choices('claude-sonnet-4-6', 'anthropic'), ['low', 'medium', 'high', 'max'])
   assert.deepEqual(choices('claude-opus-4-7', 'anthropic'), ['low', 'medium', 'high', 'xhigh', 'max'])
   assert.deepEqual(choices('claude-mythos-preview', 'anthropic'), ['low', 'medium', 'high', 'max'])
   assert.deepEqual(choices('claude-mythos-5-2', 'anthropic'), ['low', 'medium', 'high', 'xhigh', 'max'])
-  assert.deepEqual(choices('claude-opus-4-6', 'openai-response'), [])
+  assert.deepEqual(choices('claude-opus-4-6', 'openai-response'), ['low', 'medium', 'high', 'max'])
 
   assert.equal(usesAdaptiveClaudeEffort({ publicId: 'claude-opus-4-5', protocol: 'messages' }), false)
   assert.equal(usesAdaptiveClaudeEffort({ publicId: 'claude-opus-4-6', protocol: 'messages' }), true)
@@ -71,7 +78,7 @@ test('Claude Messages effort choices differ by model and adaptive-thinking suppo
 
 test('site declarations narrow verified choices and can describe an otherwise unknown model', () => {
   assert.deepEqual(choices('some-model', 'openai-response', { reasoning_efforts: ['medium', 'high', 'default'] }), ['medium', 'high'])
-  assert.deepEqual(choices('deepseek-v4-pro', 'openai-response', { reasoning_efforts: ['medium', 'high'] }), ['medium', 'high'])
+  assert.deepEqual(choices('deepseek-v4-pro', 'openai-response', { reasoning_efforts: ['medium', 'high'] }), ['high'])
   assert.deepEqual(choices('gpt-5.4-mini', 'openai-response', { reasoning_efforts: ['minimal', 'medium', 'max'] }), ['medium'])
   assert.deepEqual(choices('gemini-3.1-pro-preview', 'gemini', { reasoning_efforts: ['minimal', 'medium', 'max'] }), ['medium'])
   assert.deepEqual(choices('some-model', 'gemini', { reasoning_efforts: ['xhigh', 'max'] }), ['xhigh'])
@@ -98,6 +105,72 @@ test('effort hints apply only to the selected protocol row for a duplicated mode
   ] }).models[0]
   assert.equal(model.protocol, 'responses')
   assert.deepEqual(Object.keys(modelEfforts(model)), ['low', 'medium', 'xhigh'])
+})
+
+test('public IDs retain their groups and expose model-specific choices across the mixed site catalog', () => {
+  const normal = ['low', 'medium', 'high']
+  const extended = [...normal, 'xhigh']
+  const full = [...extended, 'max']
+  const cases = [
+    [full, 'minimax-m3.1-flash@cn-low', 'MiniMax-M3.1-Flash@minimax-official', 'minimax-m4@cn-low', 'MiniMax-M4'],
+    [['disabled', 'enabled'], 'MiniMax-M3@minimax-official', 'mimo-v2.6-pro@cn-low'],
+    [['disabled', 'low', 'high', 'max'], 'deepseek-v4-pro@deepseek-self', 'deepseek-v4-1-flash-261017@cn-low',
+      'deepseek-v4.1-flash-1214@cn-low', 'deepseek-v4-1-flash-260910', 'deepseek-v4-1-flash-1214'],
+    [['low', 'high', 'max'], 'glm-5.3-flash', 'glm-5.4', 'glm-5.3', 'kimi-k3', 'kimi-k3.1-pro@cn-low'],
+    [normal, 'step-5-preview', 'grok-4.5', 'claude-opus-4-5-20251101@kiro-enterprise'],
+    [extended, 'grok-4.6', 'grok-4.7'],
+    [[...normal, 'max'], 'claude-opus-4-6-thinking@max', 'claude-sonnet-4.6@quick-enterprise'],
+    [full, 'claude-opus-4-8-thinking@max-0', 'claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-opus-5',
+      'claude-sonnet-5', 'claude-opus-5-5-thinking', 'claude-haiku-5-5', 'claude-opus-5-6', 'claude-sonnet-5-6'],
+    [['disabled', ...normal], 'claude-haiku-4-5-20251001', 'claude-sonnet-4-5-20250929@max'],
+    [normal, '[官逆]gemini-3.1-pro-extended-tools@gemini-count', 'gemini-3.8-flash-抗截断-s1@gemini-count',
+      '[Vertex AI Express]gemini-3.1-pro-preview@gemini-count', 'gemini-3.8-flash-black@gemini-count'],
+    [extended, '[aistudio]gemini-4-neon-抗截断@gemini-count', '[enterprise]gemini-4-hydrogen@gemini-count'],
+    [['minimal', ...extended], 'gemini-helium-black@gemini-count', 'gemini-4-helium', '[官逆]gemini-helium@gemini-count'],
+  ]
+  for (const [expected, ...ids] of cases) for (const id of ids) {
+    const supported_endpoint_types = ['openai', 'openai-response', id.includes('gemini') ? 'gemini' : 'anthropic']
+    const [model] = siteCatalog({ data: [{ id, supported_endpoint_types }] }).models
+    assert.equal(model.publicId, id)
+    assert.deepEqual(Object.keys(modelEfforts(model)), expected, id)
+  }
+})
+
+test('fixed-group Gemini black-count aliases preserve their family levels', () => {
+  for (const id of ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash']) {
+    assert.deepEqual(choices(id + '-black-count', 'gemini'), choices(id, 'gemini'))
+  }
+})
+
+test('new models use route declarations, including structured and mixed-case SDK hints', () => {
+  const id = 'new-model@max'
+  assert.deepEqual(choices(id, 'openai-responses', { supported_reasoning_efforts: [
+    { reasoning: 'default' }, { effort: 'LOW' }, { level: 'Medium' }, { id: 'high' }, { value: 'max' },
+  ] }), ['low', 'medium', 'high', 'max'])
+  assert.deepEqual(choices(id, 'openai-chat', { capabilities: { reasoning: { levels: ['none', 'high'] } } }), ['disabled', 'high'])
+  assert.deepEqual(choices(id, 'anthropic-messages', { capabilities: { thinking: { levels: ['on', 'off'] } } }), ['disabled', 'enabled'])
+  assert.deepEqual(choices(id, 'google-generative-ai', { thinkingLevels: ['LOW', 'xhigh', 'max'] }), ['low', 'xhigh'])
+  assert.deepEqual(choices(id, 'openai', { effort: { supported_levels: ['none', 'low', 'high'], default_level: 'high' } }), ['disabled', 'low', 'high'])
+  assert.deepEqual(choices(id, 'openai-response', { reasoning_effort: 'max' }), [])
+  assert.deepEqual(choices('codex-auto-review@welfare', 'openai-response'), [])
+  assert.deepEqual(choices('codex-auto-review@welfare', 'openai-response', { reasoningLevels: ['low', 'high'] }), [])
+  assert.deepEqual(choices('openai/codex-auto-review@auto', 'openai', { supported_thinking_levels: ['medium'] }), [])
+  assert.deepEqual(choices(id, 'openai', { supported_thinking_levels: ['medium'] }), ['medium'])
+  assert.deepEqual(choices('minimax-m3.1-flash-unknown@cn-low', 'openai-response'), [])
+})
+
+test('conflicting endpoint hints cannot add unsupported levels or override denials', () => {
+  const id = 'minimax-m3.1-flash@cn-low'
+  const first = { id, supported_endpoint_types: ['openai-responses'], reasoningEfforts: ['none', 'low', 'high'] }
+  const narrowed = { id, supported_endpoint_types: ['openai-response'], capabilities: { reasoning_levels: ['high', 'max'] } }
+  const denied = { id, supported_endpoint_types: ['openai-response'], supports_reasoning: false }
+  for (const data of [[first, narrowed, denied], [denied, narrowed, first]]) {
+    assert.equal(modelEfforts(siteCatalog({ data }).models[0]), false)
+  }
+  const [model] = siteCatalog({ data: [first, narrowed, { ...denied, supported_endpoint_types: ['anthropic'] }] }).models
+  assert.equal(model.protocol, 'responses')
+  assert.deepEqual(modelEfforts(model), { high: 'high' })
+  assert.deepEqual(choices(id, 'openai-response', { reasoning_efforts: [] }), [])
 })
 
 

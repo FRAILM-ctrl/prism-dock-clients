@@ -166,6 +166,13 @@ test('legacy model lists use a bounded protocol-specific tool default and explic
   const astra = model('gpt-6.3-astra','openai')
   const tools = row => siteCatalog({data:[row]}).models[0].capabilities.tools === true
   assert.equal(tools(gem),true)
+  for (const id of ['gemini-helium-black@count','gemini-helium-black-count','gemini-4-helium','gemini-helium']) {
+    const row = model(id, 'gemini')
+    assert.equal(tools(row), true)
+    assert.equal(tools({ ...row, capabilities: { tools: false } }), false)
+    assert.equal(tools({ ...row, capabilities: [] }), false)
+    assert.equal(tools({ ...row, supported_endpoint_types: ['openai-response'] }), false)
+  }
   assert.equal(tools(astra),true)
   assert.equal(tools({...gem,capabilities:{tools:false}}),false)
   assert.equal(tools({...astra,capabilities:{tools:'true'}}),false)
@@ -224,6 +231,7 @@ test('browser callback then empty catalog retries the same grant and accepts ali
   assert.deepEqual(validateRelease(release, productIdentity.apiCompatibilityVersion),release)
   assert.equal(needsCatalogUpgrade({...release, note:'Prism Dock /v1/models v2'}), true)
   assert.equal(needsCatalogUpgrade({...release, note:'Prism Dock /v1/models v3'}), true)
+  assert.equal(needsCatalogUpgrade({...release, note:'Prism Dock /v1/models v4'}), true)
   assert.equal(needsCatalogUpgrade(release), false)
 })
 test('empty, malformed and media-only lists stay distinct and do not cause an automatic retry', async () => {

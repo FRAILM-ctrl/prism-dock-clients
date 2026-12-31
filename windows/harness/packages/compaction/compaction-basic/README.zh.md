@@ -63,6 +63,8 @@ kind: "package-reference"
 
 所有设置都可选。设上下文窗口为 `W`、生效请求输出上限为 `O`、余量为 `B`，默认触发阈值为 `floor(min(W × 0.8, W − O − B))`，其中 `B = 65,536` tokens。逐字保留的近期历史预算仍为 `W − O` 的 16%。下表列出全部设置；生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-compaction-basic)还包含字段类型。
 
+适配器通过 `compaction-basic/route-limits` 提供限制时，消息预算取输入上限与 `W` 减去预留输出二者中的较小值。预留输出不超过适配器的输出上限。启用 `flexibleOutput` 时还不得超过 `max(1, W − 输入上限)`；只有会按当次剩余空间限制输出的适配器才能启用此模式。保留预算按所得消息预算计算，额外余量最多占该预算的 20%。没有匹配的监听器时，上述默认行为不变。
+
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `thresholdRatio` | `0.8` | 用于 `floor(min(W × thresholdRatio, W − O − headroomTokens))` 的窗口比例。 |

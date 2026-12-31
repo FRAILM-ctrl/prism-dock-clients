@@ -5,7 +5,7 @@
  */
 import type { ComponentType } from 'react'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type { ClientSessionContext } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { ClientSessionContext, CommandClaim } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Copy for an option that must be acknowledged before onSelect can run. */
@@ -87,6 +87,25 @@ export interface ActionSpec {
 export type CommandUiSpec = PopupSelectSpec | ActionSpec
 
 /**
+ * A client-only argument command, never a Host decoration. Selecting its
+ * menu row only binds the composer; the local submit callback owns the edit.
+ */
+export interface LocalInputSpec {
+  readonly kind: 'localInput'
+  /** Optional second spelling without the leading slash, e.g. a localized token. */
+  readonly alias?: string
+  /**
+   * Build a text-only claim. Do not mutate on pick or draft restoration.
+   * Recheck availability on submit: even an unavailable typed command must
+   * be claimed, not accidentally forwarded to a model as ordinary text.
+   * @param session - the target composer.
+   * @param token - the exact slash-prefixed spelling, without the argument separator.
+   * @returns a local composer claim, including its hint and submit callback.
+   */
+  claim(session: ClientSessionContext, token: string): CommandClaim
+}
+
+/**
  * One client-owned command contribution: a slash-menu entry whose behavior
  * lives entirely on the client (no host descriptor). Merged with the host
  * catalog by name — a collision with a host command fails loud at candidate
@@ -105,7 +124,7 @@ export interface CommandContribution {
   /** Capability filter, called with a fresh projection per candidate pass. */
   available(session: ClientSessionContext): boolean
   /** The command's UI behavior. */
-  readonly ui: CommandUiSpec
+  readonly ui: CommandUiSpec | LocalInputSpec
 }
 
 /**

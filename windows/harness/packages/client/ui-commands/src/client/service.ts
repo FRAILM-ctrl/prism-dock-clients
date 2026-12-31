@@ -30,7 +30,7 @@ import type {
   CandidateRequest, ClientSessionContext, CommandClaim, PickOutcome, InputTriggerCandidate, InputTriggerPick,
   SubmitAttachment, SubmitEnvelope, SubmitOutcome,
 } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import type { CommandContribution, CommandDecoration, CommandUiContract } from './contract.ts'
+import type { CommandContribution, CommandDecoration, CommandUiContract, CommandUiSpec } from './contract.ts'
 import type { CommandDescriptor } from './directory.ts'
 import { CommandDirectory } from './directory.ts'
 import { PopupSelectController } from './popup.ts'
@@ -236,6 +236,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
       })
     }
     for (const contribution of this.live.contributions.values()) {
+      if (contribution.ui.kind === 'localInput' && req.position !== 'leading') continue
       if (!contribution.available(session)) continue
       if (seen.has(contribution.name)) {
         throw new Error(`ui-commands: contribution /${contribution.name} collides with a host command`)
@@ -251,11 +252,14 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     return req.query === '' ? sectionRows(visible, this.t) : new TextSearchIndex(visible, row => ({ fuzzy: [row.name, row.label] })).search(req.query)
   }
 
-  /** Decision table, menu column: contribution/decorated-host → popup or action; host input → claim; host bare → detached execute. */
+  /** Menu column: local and Host inputs claim the composer; bare commands act immediately. */
   private dispatch(pick: InputTriggerPick): PickOutcome {
     const name = pick.candidate.name
     const contribution = this.live.contributions.get(name)
     if (contribution !== undefined && contribution.available(pick.session)) {
+      if (contribution.ui.kind === 'localInput') {
+        return pick.position === 'leading' ? { claim: contribution.ui.claim(pick.session, '/' + name) } : undefined
+      }
       this.invoke(name, contribution.ui, pick.session, { via: 'menu', span: pick.span })
       return 'handled'
     }
@@ -277,9 +281,21 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     return 'handled'
   }
 
-  /** Decision table, space column: hot-key sync check; only host leadingInput claims. */
+  /** Typed local arguments never require a Host lookup, including during draft recovery. */
+  private localClaim(session: ClientSessionContext, token: string): CommandClaim | undefined {
+    if (!token.startsWith('/')) return undefined
+    const key = token.slice(1).toLowerCase()
+    for (const { name, ui } of this.live.contributions.values()) {
+      if (ui.kind === 'localInput' && (key === name.toLowerCase() || key === ui.alias?.toLowerCase())) {
+        return ui.claim(session, token)
+      }
+    }
+    return undefined
+  }
+
+  /** Space uses local contributions or a hot Host catalog. */
   private matchSpace(session: ClientSessionContext, token: string): PickOutcome {
-    const claim = this.claimOf(session, token)
+    const claim = this.localClaim(session, token) ?? this.claimOf(session, token)
     return claim === undefined ? undefined : { claim }
   }
 
@@ -289,6 +305,8 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
    * executed.
    */
   private async matchClaim(session: ClientSessionContext, token: string, signal: AbortSignal): Promise<CommandClaim | undefined> {
+    const local = this.localClaim(session, token)
+    if (local !== undefined) return local
     await this.directory.ensureReady(session.sessionId, signal)
     return this.claimOf(session, token)
   }
@@ -334,8 +352,13 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     const refuseAttachments = (): never => {
       throw new Error(this.t('notice.attachmentsUnsupported', { command: typedName }))
     }
+    const local = this.localClaim(session, token)
+    if (local !== undefined) {
+      if (envelope.attachments > 0) refuseAttachments()
+      return { claim: local }
+    }
     const contribution = this.live.contributions.get(typedName)
-    if (contribution !== undefined && contribution.available(session)) {
+    if (contribution !== undefined && contribution.ui.kind !== 'localInput' && contribution.available(session)) {
       if (!bare) return undefined
       if (envelope.attachments > 0 && contribution.ui.kind !== 'action') refuseAttachments()
       this.invoke(typedName, contribution.ui, session, { via: 'enter', token })
@@ -373,7 +396,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
    */
   private invoke(
     name: string,
-    ui: CommandContribution['ui'],
+    ui: CommandUiSpec,
     session: ClientSessionContext,
     segment: TokenSegment,
   ): void {

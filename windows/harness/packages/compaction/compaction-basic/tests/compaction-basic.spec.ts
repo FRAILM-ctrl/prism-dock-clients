@@ -388,6 +388,25 @@ describe('compact configuration and defaults', () => {
     expect(retentionOnly).not.toHaveProperty('retainRatio')
   })
 
+  it('scales pressure and retention to the independent input cap only for opted-in routes', () => {
+    const policy = resolveTargetPolicy(resolveConfig({}), { provider: 'small', model: 'shared' })
+    const limits = { maxInputTokens: 12_000, maxOutputTokens: 2_000 }
+    expect(() => resolveCompactSpec(policy, 32_000, 2_000)).toThrow(/headroom/)
+    expect(resolveCompactSpec(policy, 32_000, 2_000, limits)).toMatchObject({
+      thresholdTokens: 9_600,
+      retainTokens: 1_920,
+    })
+    expect(resolveCompactSpec(policy, 10_000, 65_536, limits)).toMatchObject({
+      thresholdTokens: 6_400,
+      retainTokens: 1_280,
+    })
+    expect(resolveCompactSpec(policy, 32_000, 31_999, {
+      maxInputTokens: 31_999, maxOutputTokens: 31_999, flexibleOutput: true,
+    })).toMatchObject({ thresholdTokens: 25_600, retainTokens: 5_119 })
+    expect(() => resolveCompactSpec(policy, 32_000, 10, { ...limits, maxInputTokens: 0 })).toThrow(/positive/)
+    expect(() => resolveCompactSpec(policy, 32_000, 10, { ...limits, maxOutputTokens: NaN })).toThrow(/positive/)
+  })
+
   it('merges exact provider/model policy overrides and scales ratios per model', () => {
     const config = resolveConfig({
       headroomTokens: 0,

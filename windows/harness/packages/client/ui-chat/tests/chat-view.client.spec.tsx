@@ -2812,14 +2812,52 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
-  it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {
-    const h = makeHarness({ nodes: [user(1, 'try'), assistant(2, 'truncated'), turnMaxTokens(3)] })
+  it('labels a truncated answer without a loaded Turn start and keeps the limit notice separate', () => {
+    const h = makeHarness({ chat: chatSnapshotFixture({
+      nodes: [user(1, 'try'), assistant(2, 'partial answer'), turnMaxTokens(3)],
+      turnEnds: new Map([[1, 3]]),
+      turnEndReasons: new Map([[1, { kind: 'max-tokens' }]]),
+    }) })
     const view = render(<h.ChatView {...h.props} />)
+    expect(turnProcessControl(view.container)?.textContent).toBe('已截断')
     const statuses = view.getAllByRole('status')
     expect(statuses.map(status => status.textContent)).toEqual([
-      '已达到输出 token 上限回答被截断，已有输出保留在对话中。发送“继续”可让模型接着输出。',
+      '已截断',
+      '已达到输出 token 上限建议分段生成，也可检查“最大输出”设置或降低思考强度。',
     ])
     expect(view.queryByText('本轮运行失败')).toBeNull()
+  })
+
+  it.each([
+    { language: 'zh', t: makeTranslate(zh, commonZh), label: '已截断，用时 32秒', announcement: '已截断' },
+    { language: 'en', t: makeTranslate(en, commonEn), label: 'Truncated after 32s', announcement: 'Truncated' },
+  ])('announces truncation and shows elapsed time without a reply body ($language)', ({ t, label, announcement }) => {
+    const h = makeHarness({ chat: chatSnapshotFixture({
+      nodes: [user(1, 'try'), turnMaxTokens(3)],
+      turnTimings: new Map([[1, { startTime: 1_000, endTime: 33_000 }]]),
+      turnEnds: new Map([[1, 3]]),
+      turnEndReasons: new Map([[1, { kind: 'max-tokens' }]]),
+    }) })
+    h.props.t = t
+    const view = render(<h.ChatView {...h.props} />)
+    expect(turnProcessControl(view.container)?.textContent).toBe(label)
+    const statuses = view.getAllByRole('status')
+    expect(statuses.find(status => status.getAttribute('aria-live') === 'polite')?.textContent).toBe(announcement)
+    expect(view.getByText(t('message.maxTokens.hint'))).toBeTruthy()
+    expect(view.queryByText(t('message.turnProcess.worked'))).toBeNull()
+  })
+
+  it('keeps a failed Turn distinct from truncation and omits elapsed time', () => {
+    const h = makeHarness({ chat: chatSnapshotFixture({
+      nodes: [user(1, 'try'), turnError(3, 'TRANSPORT')],
+      turnTimings: new Map([[1, { startTime: 1_000, endTime: 33_000 }]]),
+      turnEnds: new Map([[1, 3]]),
+      turnEndReasons: new Map([[1, { kind: 'error', error: { code: 'TRANSPORT', message: 'failed' } }]]),
+    }) })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(turnProcessControl(view.container)?.textContent).toBe('处理失败')
+    expect(view.getAllByRole('status').map(status => status.textContent)).toContain('处理失败')
+    expect(view.queryByText('已达到输出 token 上限')).toBeNull()
   })
 
   it('removes Inspect when trajectory is unavailable and restores it with the view', () => {

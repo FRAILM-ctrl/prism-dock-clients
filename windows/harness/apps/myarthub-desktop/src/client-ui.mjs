@@ -1,5 +1,6 @@
 import { Studio, StudioIcon } from './studio-view.mjs'
 import { showModelEditor } from './model-editor.mjs'
+import { installTokenMenu } from './token-limit-dialog.mjs'
 /** Distribution UI uses the original DSH slots, theme service and layout controller. */
 import { createElement as h, useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { Menu, Tooltip, IconDownloadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -57,6 +58,7 @@ export function apply(ctx) {
   const listeners = new Set(), openingPages = new Map()
   const update = value => { snapshot = value; for (const listener of listeners) listener() }
   const useNative = () => useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener) }, () => snapshot)
+  installTokenMenu(ctx, api, useNative)
   const run = action => Promise.resolve().then(action).catch(error => update({ ...snapshot, notice: error.message }))
   const navigate = (path, assetId, sessionId) => {
     const key = JSON.stringify([path, assetId, sessionId])

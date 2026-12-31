@@ -337,6 +337,90 @@ describe('ui-model-selection dual entry', () => {
       model: 'deepseek-v4-pro',
       reasoningEffort: 'high',
     })
+    // Pick immediately, before the directory receives the batched projection notification.
+    b.setProjected(sid('s1'), {
+      lastUsed: null,
+      next: { provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: brandString<ReasoningEffortId>('max') },
+    })
+    await b.popup().onSelect(pro, projection('s1'))
+    expect(b.lastSelection()).toStrictEqual({
+      sessionId: sid('s1'), provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: 'max',
+    })
+  })
+
+  it('switches Prism routes in /model without copying an effort or filling a default after clearing', async () => {
+    const b = await bench()
+    try {
+      const input = projection('prism')
+      const provider = 'myarthub-messages'
+      const source = 'minimax-m3.1-flash'
+      const target = 'minimax-m3.1-flash@cn-low'
+      const reasoning = { efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }], defaultEffort: 'low' }
+      b.setGroups([{ id: provider, name: 'Prism Dock', models: [source, target].map(id => ({
+        id, name: id, description: '', reasoning,
+      })) }])
+      b.remote.emit('llm/adapters-updated', [])
+      b.mint('prism')
+      const rows = await b.popup().options(input, new AbortController().signal)
+      expect(rows.map(row => row.label)).toEqual([source, target])
+      const catalogLoads = b.calls.models
+      const request = { sessionId: input.sessionId, provider, model: target }
+      const high = brandString<ReasoningEffortId>('high')
+      for (const previous of [{ provider, model: source }, { provider: 'myarthub-chat', model: target }]) {
+        b.setProjected(input.sessionId, { lastUsed: null, next: { ...previous, reasoningEffort: high } })
+        await b.popup().onSelect(rows[1]!, input)
+        expect(b.lastSelection()).toStrictEqual(request)
+      }
+      b.setProjected(input.sessionId, { lastUsed: null, next: { provider, model: target, reasoningEffort: high } })
+      await b.popup().onSelect(rows[1]!, input)
+      expect(b.lastSelection()).toStrictEqual({ ...request, reasoningEffort: 'high' })
+      b.setProjected(input.sessionId, { lastUsed: null, next: { provider, model: target } })
+      await b.popup().onSelect(rows[1]!, input)
+      expect(b.lastSelection()).toStrictEqual(request)
+      expect(b.calls.select).toBe(4)
+      expect(b.calls.models).toBe(catalogLoads)
+    } finally {
+      await b.ctx.fiber.dispose()
+    }
+  })
+
+  it('rechecks explicit Prism switches against the latest catalog when picking an open /model row', async () => {
+    const b = await bench()
+    try {
+      const input = projection('switches')
+      const route = { provider: 'myarthub-chat', model: 'switch-model@cn-low' }
+      const model = { id: route.model, name: 'Switch model', description: '' }
+      const group = { id: route.provider, name: 'Prism Dock' }
+      const enabled = { id: 'enabled', name: 'On' }
+      const disabled = { id: 'disabled', name: 'Off' }
+      const reasoning = { efforts: [enabled, disabled], defaultEffort: 'enabled' }
+      b.setGroups([{ ...group, models: [{ ...model, reasoning }] }])
+      b.remote.emit('llm/adapters-updated', [])
+      b.mint('switches')
+      const [row] = await b.popup().options(input, new AbortController().signal)
+      const catalogLoads = b.calls.models
+      for (const reasoningEffort of ['enabled', 'disabled']) {
+        b.setProjected(input.sessionId, {
+          lastUsed: null, next: { ...route, reasoningEffort: brandString<ReasoningEffortId>(reasoningEffort) },
+        })
+        await b.popup().onSelect(row!, input)
+        expect(b.lastSelection()).toStrictEqual({ sessionId: input.sessionId, ...route, reasoningEffort })
+      }
+      b.setGroups([{ ...group, models: [{ ...model, reasoning: { ...reasoning, efforts: [enabled] } }] }])
+      b.remote.emit('llm/models-updated', [route.provider])
+      await b.popup().onSelect(row!, input)
+      expect(b.lastSelection()).toStrictEqual({ sessionId: input.sessionId, ...route })
+      b.setProjected(input.sessionId, {
+        lastUsed: null, next: { ...route, reasoningEffort: brandString<ReasoningEffortId>('enabled') },
+      })
+      b.setGroups([{ ...group, models: [model] }])
+      b.remote.emit('llm/models-updated', [route.provider])
+      await b.popup().onSelect(row!, input)
+      expect(b.lastSelection()).toStrictEqual({ sessionId: input.sessionId, ...route })
+      expect(b.calls.models).toBe(catalogLoads + 2)
+    } finally {
+      await b.ctx.fiber.dispose()
+    }
   })
 
   it.each(['en', 'zh'] as const)('localizes account provider headings in the %s model popup', async (locale) => {

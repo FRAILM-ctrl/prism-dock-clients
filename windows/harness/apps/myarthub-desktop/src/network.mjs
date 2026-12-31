@@ -5,10 +5,10 @@ import { net } from 'electron'
 import { chromiumFetch, resolveProxyWithDeadline } from './chromium-fetch.mjs'
 import { NetworkSettingsStore } from './network-settings.mjs'
 import { resolveBusinessPolicy, routeFor, proxyConfiguration, safeProxyDescription } from './network-policy.mjs'
-import { networkFailure } from './network-errors.mjs'
+import { gatewayHealth, networkFailure } from './network-errors.mjs'
 
 import { sites } from './prism-site.mjs'
-const diagnosticTargets=sites.slice(0,2).map(site=>site+'/client-gateway/windows/health')
+const diagnosticTargets=sites.map(site=>site+'/client-gateway/windows/health')
 export class ProductNetwork {
   constructor({directory,protection,sessions,environment,application}) {
     this.store=new NetworkSettingsStore(directory,protection);this.sessions=sessions;this.environment={...environment};this.application=application
@@ -98,7 +98,7 @@ export class ProductNetwork {
         proxy=safeProxyDescription(await resolveProxyWithDeadline(jar,url))
         const response=await this.fetch(url,{signal:AbortSignal.timeout(10_000),redirect:'error'})
         await response.body?.cancel()
-        return {url,source:this.active.source,proxy,status:response.status,ok:response.ok,stage:'http',elapsedMs:Math.round(performance.now()-started)}
+        return {url,source:this.active.source,proxy,status:response.status,...gatewayHealth(response),elapsedMs:Math.round(performance.now()-started)}
       } catch(error) {
         const safe=this.configurationError?{message:this.configurationError,kind:'configuration'}:networkFailure(error)
         return {url,source:this.active?.source??'invalid',proxy,ok:false,stage:safe.kind,message:safe.message,elapsedMs:Math.round(performance.now()-started)}

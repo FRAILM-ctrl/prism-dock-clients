@@ -5,8 +5,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveBusinessPolicy, routeFor, validateSettings } from '../src/network-policy.mjs'
 import { NetworkSettingsStore } from '../src/network-settings.mjs'
-import { networkFailure, responseFailure } from '../src/network-errors.mjs'
+import { gatewayHealth, networkFailure, responseFailure } from '../src/network-errors.mjs'
 import { resolveProxyWithDeadline } from '../src/chromium-fetch.mjs'
+
+test('only the direct 204 response identifies a healthy Windows gateway', () => {
+  assert.deepEqual(gatewayHealth(new Response(null, {status:204})), {ok:true,stage:'http'})
+  for (const response of [
+    new Response('<!doctype html>', {status:200, headers:{'content-type':'text/html'}}),
+    new Response(null, {status:503}),
+    {status:204, redirected:true},
+  ]) {
+    const result = gatewayHealth(response)
+    assert.equal(result.ok, false)
+    assert.equal(result.stage, 'gateway')
+    assert.match(result.message, /专属网关/u)
+  }
+})
 
 test('proxy resolution diagnostics have a finite deadline', async () => {
   await assert.rejects(resolveProxyWithDeadline({resolveProxy:()=>new Promise(()=>{})}, 'https://myarthub.top/api/live', 15), { name:'TimeoutError' })

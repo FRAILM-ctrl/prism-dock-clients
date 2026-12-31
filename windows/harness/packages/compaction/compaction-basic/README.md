@@ -63,6 +63,8 @@ You can verify success by watching the conversation continue past the point wher
 
 All settings are optional. With context window `W`, effective request output cap `O`, and headroom `B`, the default trigger is `floor(min(W × 0.8, W − O − B))`, where `B = 65,536` tokens. Retention keeps the newest 16% of `W − O` verbatim. The table below lists every setting; the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-compaction-basic) also includes their types.
 
+When an adapter supplies `compaction-basic/route-limits`, the message budget is the smaller of its input limit and `W` minus the reserved output. The reservation cannot exceed the adapter output limit. With `flexibleOutput`, it also cannot exceed `max(1, W − input limit)`; only adapters that cap output against the actual remaining space may use this mode. Retention uses the resulting message budget, and headroom is capped at 20% of it. Without a matching listener, the defaults above are unchanged.
+
 | Field | Default | Meaning |
 |---|---|---|
 | `thresholdRatio` | `0.8` | Window fraction used in `floor(min(W × thresholdRatio, W − O − headroomTokens))`. |

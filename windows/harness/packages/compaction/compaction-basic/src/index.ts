@@ -38,6 +38,21 @@ import type {
   ResolvedConfig,
 } from './types.ts'
 
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * Supply independent token ceilings enforced by the exact target adapter.
+     * Set flexibleOutput only when the adapter trims output to the actual
+     * prompt's remaining window rather than reserving its full output cap.
+     * @param target - provider and model of the proposed step.
+     * @returns The first matching limits, or undefined for the ordinary window policy.
+     * @mode bail
+     */
+    'compaction-basic/route-limits'(target: Readonly<Pick<LlmCallConfig, 'provider' | 'model'>>):
+      { maxInputTokens: number; maxOutputTokens: number; flexibleOutput?: boolean } | undefined
+  }
+}
+
 export type {
   BasicCompactionConfig,
   CompactionPolicyConfig,
@@ -368,6 +383,7 @@ export class BasicCompactionEngine extends CompactionEngine {
       policy,
       info.context.contextWindow,
       reservedCompletionTokens(header, info.defaultMaxTokens),
+      this.ctx.bail(this.ctx, 'compaction-basic/route-limits', policy.target),
     )
     if (measurement.totalTokens < spec.thresholdTokens) return null
 

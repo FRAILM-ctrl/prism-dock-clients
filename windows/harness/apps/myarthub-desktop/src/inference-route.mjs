@@ -1,6 +1,20 @@
 // Only the optional public route suffix is separated by @. Keep the full ID on the wire.
 const suffix = '(?:@(?=[a-z0-9-]{1,32}(?:$|:))[a-z0-9]+(?:-[a-z0-9]+)*)?'
-export const catalogModelId = new RegExp('^(?=.{1,191}$)[A-Za-z0-9][A-Za-z0-9._:/-]*' + suffix + '$')
+const ordinaryId = '[A-Za-z0-9][A-Za-z0-9._:/-]*' + suffix
+
+// GW18 accepts these 40 Gemini-count names only in JSON. Fixed groups use
+// the bare name, auto uses @gemini-count. Keep both out of native URL paths.
+const jsonGeminiNames = [
+  /\[官逆\]gemini-3\.1-(?:flash-lite|pro-video|pro-extended-tools)/,
+  /\[官逆\]gemini-(?:3\.1-pro(?:-preview)?|3\.8-flash)(?:-(?:canvas|deepsearch|extended|tools))?/,
+  /\[官逆\]gemini-(?:helium|4-(?:carbon|hydrogen|neon)(?:-tools)?)/,
+  /\[aistudio\]gemini-(?:3\.8-flash|4-hydrogen|(?:4-neon|helium)(?:-抗截断)?)/,
+  /\[enterprise\]gemini-(?:3\.1-pro-preview|4-(?:argon|carbon|hydrogen|neon))/,
+  /\[Vertex AI Express\]gemini-(?:3\.1-pro-preview|4-argon)/,
+  /gemini-3\.8-flash-抗截断(?:-s1)?/,
+].map(pattern => pattern.source).join('|')
+export const catalogModelId = new RegExp('^(?=.{1,191}$)(?:' + ordinaryId + '|(?:' + jsonGeminiNames + ')(?:@gemini-count)?)$')
+
 const geminiSegment = '(?=[^:]{1,191}(?:$|:))[A-Za-z0-9][A-Za-z0-9._-]*' + suffix
 export const geminiModelId = new RegExp('^' + geminiSegment + '$')
 const geminiPath = new RegExp('^(/v1beta/models/' + geminiSegment + ':(?:generateContent|streamGenerateContent))(\\?alt=sse)?$')

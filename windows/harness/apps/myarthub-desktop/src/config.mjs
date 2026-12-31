@@ -4,15 +4,19 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
 import { catalogModelId, geminiModelId } from './inference-route.mjs'
+import { maximumTokens } from './token-limits.mjs'
 
-const geminiThinkingLevels = new Set(['minimal', 'low', 'medium', 'high'])
+const geminiThinkingLevels = new Set(['minimal', 'low', 'medium', 'high', 'xhigh'])
+const limitSource = z.enum(['catalog', 'profile', 'context', 'fallback'])
 
 const identifier = z.string().min(1).max(191).regex(catalogModelId)
 const version = z.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,5}$/)
 const common = { hidden: z.boolean().optional(), publicId: identifier, name: z.string().min(1).max(120) }
 const text = z.object({ ...common, kind: z.literal('text'), protocol: z.enum(['chat', 'responses', 'messages', 'gemini']),
   capabilities: z.record(z.string(), z.unknown()).optional(),
-  adapter: z.object({ contextWindow: z.number().int().positive().max(10_000_000), maxOutputTokens: z.number().int().positive().max(1_000_000),
+  adapter: z.object({ contextWindow: z.number().int().min(2).max(maximumTokens), maxOutputTokens: z.number().int().positive().max(maximumTokens),
+    maxInputTokens: z.number().int().positive().max(maximumTokens).optional(),
+    limitSources: z.object({ contextWindow: limitSource, maxInputTokens: limitSource, maxOutputTokens: limitSource }).strict().optional(),
     reasoningEfforts: z.partialRecord(z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']), z.string().max(40).regex(/^[A-Za-z0-9_-]*$/)).optional(),
     thinkingFormat: z.enum(['openai', 'deepseek', 'qwen', 'glm', 'kimi']).optional(),
     maxTokensField: z.enum(['max_tokens', 'max_completion_tokens']).optional(),

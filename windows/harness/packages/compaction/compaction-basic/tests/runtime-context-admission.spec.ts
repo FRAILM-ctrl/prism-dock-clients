@@ -39,7 +39,7 @@ class CompactionAdapter extends LlmAdapter {
   }
 }
 
-it('retains required cwd in the first request after proactive compaction with optional context disabled', async () => {
+it.each([false, true])('retains cwd after proactive compaction with route limits: %s', async (limited) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-compaction-admission-')))
   const ctx = new Context()
   try {
@@ -52,7 +52,11 @@ it('retains required cwd in the first request after proactive compaction with op
     ctx.tools.register(defineContentToolFixture({
       name: 'work', description: 'Do work.', parameters: {}, async execute() { return [{ type: 'text', text: 'work done' }] },
     }))
-    await ctx.plugin(BasicCompaction, {
+    if (limited) ctx.on('compaction-basic/route-limits', ({ provider, model }) => {
+      if (provider === 'mock' && model === 'mock') return { maxInputTokens: 1_280, maxOutputTokens: 256 }
+      return undefined
+    })
+    await ctx.plugin(BasicCompaction, limited ? { retainTokens: 20, maxTokens: 32, compactionRetries: 0 } : {
       auto: true, thresholdRatio: 0.5, headroomTokens: 0, retainTokens: 20, maxTokens: 32, compactionRetries: 0,
     })
     const harness = await mountAgentLoopTestHarness(ctx)

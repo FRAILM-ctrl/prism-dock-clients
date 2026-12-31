@@ -28,6 +28,8 @@ Compact-basic owns consumer policy. Top-level fields define defaults; `modelPoli
 
 For proactive pressure, compaction-basic reads the latest durable route and resolves its adapter capacity `W`, request output reservation `O`, and exact-target policy. The trigger is `floor(min(W × thresholdRatio, W − O − headroomTokens))`, with default headroom of 65,536 tokens. The window fraction limits history growth while the second cap leaves extra room after a full output for compaction input and generation; it does not bound arbitrary tool-result growth. Retention scales `W − O` independently. `O` is the effective envelope’s `maxTokens`, else the adapter’s per-request default, else zero. Resolution runs on every check, so route or output-cap changes immediately affect policy. A nonpositive pressure budget or retention at least as large as the trigger fails when target capacity makes that comparison possible.
 
+An adapter with independent input and output ceilings may supply them through `compaction-basic/route-limits` for that target only. The input ceiling bounds the usable message budget, and headroom takes at most one fifth of that budget. An adapter that also trims output after estimating the actual prompt can mark `flexibleOutput` so overlapping maxima do not reserve the entire context before a request. Other targets keep the policy above.
+
 The same exact-target override can select summarization provider/model, summarization output cap, convergence retries, and overflow retry cap. These are compaction concerns and never enter an LLM provider.
 
 ### Target-specific pressure failures preserve optional composition

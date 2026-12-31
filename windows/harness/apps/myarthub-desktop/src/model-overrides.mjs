@@ -16,7 +16,30 @@ function merge(old, local, next) {
   }
   return Object.fromEntries(entries)
 }
-export function rebase(base, local, next) {
+// Reconcile the public Gemini label before merging user edits. Do not guess
+// when both spellings exist, or change a fixed-group catalog or a custom ID.
+function matchUltraNames(base, local, next) {
+  const current = new Set(next.models.filter(m => m.kind === 'text').map(m => m.publicId))
+  const previous = new Set([...base.models, ...local.models].map(m => m.publicId))
+  const renamed = new Map()
+  for (const { publicId: id, kind } of base.models) {
+    if (kind !== 'text' || !id.startsWith('gemini-') || id.includes('@') || current.has(id)) continue
+    const label = id + '@ultra'
+    if (current.has(label) && !previous.has(label)) renamed.set(id, label)
+  }
+  if (!renamed.size) return [base, local]
+  return [base, local].map(content => ({
+    ...content,
+    defaults: { ...content.defaults, text: renamed.get(content.defaults.text) ?? content.defaults.text },
+    models: content.models.map(model => {
+      const publicId = renamed.get(model.publicId)
+      if (!publicId) return model
+      return { ...model, publicId, name: model.name === model.publicId ? publicId : model.name }
+    }),
+  }))
+}
+export function rebase(previous, edited, next) {
+  const [base, local] = matchUltraNames(previous, edited, next)
   const index = c => new Map(c.models.map(m => [m.publicId,m]))
   const a=index(base), b=index(local), c=index(next)
   const changedOrder = [...b.keys()].join('\n') !== [...a.keys()].filter(id => b.has(id)).join('\n')

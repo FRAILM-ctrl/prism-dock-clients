@@ -1,20 +1,57 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempDisposable } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { apply } from '../lib/plugin.mjs'
 import { createBroker } from '../src/broker.mjs'
 import { siteCatalog } from '../src/prism-catalog.mjs'
+import { TokenPreferences } from '../src/token-preferences.mjs'
 
 const content = { defaults: { text: 'fixture-text', image: 'fixture-image' }, models: [
   { publicId: 'fixture-text', name: 'Text', kind: 'text', protocol: 'responses', capabilities: { tools: true, vision: false },
     adapter: { contextWindow: 8192, maxOutputTokens: 256 } },
   { publicId: 'fixture-image', name: 'Image', kind: 'image', adapter: { sizes: ['1024x1024'], qualities: ['auto'] } },
 ] }
-const requests = [], geminiRequests = []
+const requests = [], geminiRequests = [], chatRequests = [], messageRequests = []
 const broker = await createBroker('https://myarthub.test', { credential: 'mahd_' + 'a'.repeat(43) }, async (url, init) => {
   assert.equal(new Headers(init.headers).has('x-prism-model-default'), false)
+  assert.equal(new Headers(init.headers).has('x-prism-thinking'), false)
+  assert.equal(new Headers(init.headers).has('x-prism-token-limits'), false)
+  const headers = { 'content-type': 'text/event-stream' }
+  if (url.pathname === '/v1/chat/completions') {
+    const body = JSON.parse(init.body)
+    chatRequests.push(body)
+    const packet = { id: 'chatcmpl-fixture', model: body.model, object: 'chat.completion.chunk', created: 1,
+      choices: [{ index: 0, delta: { role: 'assistant', content: 'Done' }, finish_reason: 'stop' }] }
+    return new Response(`data: ${JSON.stringify(packet)}\n\ndata: [DONE]\n\n`, { headers })
+  }
+  if (url.pathname === '/v1/messages') {
+    const body = JSON.parse(init.body)
+    messageRequests.push(body)
+    const packets = [
+      { type: 'message_start', message: { id: 'msg_mock', type: 'message', role: 'assistant', model: body.model, content: [], usage: { input_tokens: 1, output_tokens: 0 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Done' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } },
+      { type: 'message_stop' },
+    ]
+    return new Response(packets.map(p => `event: ${p.type}\ndata: ${JSON.stringify(p)}\n\n`).join(''), { headers })
+  }
   if (url.pathname.startsWith('/v1beta/')) {
     geminiRequests.push({ url: url.pathname + url.search, body: JSON.parse(init.body) })
+    const body = geminiRequests.at(-1).body
+    const end = body.contents?.[0]?.parts?.[0]?.text
+    if (end === 'fixture:MAX_TOKENS' || end === 'fixture:CONTINUATION') {
+      const count = body.generationConfig?.maxOutputTokens
+      const packet = {
+        candidates: [{ index: 0, content: { role: 'model', parts: [] }, finishReason: end.slice(8) }],
+        usageMetadata: { promptTokenCount: 400, candidatesTokenCount: 0, thoughtsTokenCount: count, totalTokenCount: 400 + count },
+      }
+      return new Response('data: ' + JSON.stringify(packet) + '\n\n', { headers })
+    }
     const data = { candidates: [{ index: 0, content: { role: 'model', parts: [{ text: 'Gemini completed.' }] }, finishReason: 'STOP' }],
       usageMetadata: { promptTokenCount: 6000, cachedContentTokenCount: 4096, candidatesTokenCount: 3, totalTokenCount: 6003 } }
     return new Response(`data: ${JSON.stringify(data)}\n\n`, { headers: { 'content-type': 'text/event-stream' } })
@@ -212,12 +249,12 @@ test('site catalog preserves allowed tools and history through all four adapter 
     const options = {messages:[], provider:'myarthub-'+model.protocol, model:id,
       tools:[{name:'local_read'}], toolHistory:[{name:'local_read'}]}
     const observe = async function* (input) { yield {type:'observed', input} }
-    const [allowed] = await Array.fromAsync(adapter.dispatch(options,model,observe))
+    const [allowed] = await Array.fromAsync(adapter.dispatch(options,model,(_control, input) => observe(input)))
     assert.deepEqual(allowed.input.tools,options.tools)
     assert.deepEqual(allowed.input.toolHistory,options.toolHistory)
     assert.equal(model.capabilities.audio,true)
     const [denied] = siteCatalog({data:[row,{...row,capabilities:{tools:false}}]}).models
-    const [filtered] = await Array.fromAsync(adapter.dispatch(options,denied,observe))
+    const [filtered] = await Array.fromAsync(adapter.dispatch(options,denied,(_control, input) => observe(input)))
     assert.equal(filtered.input.tools,undefined)
     assert.equal(filtered.input.toolHistory,undefined)
   }
@@ -240,6 +277,284 @@ test('untouched Astra calls carry no effort, explicit effort stays on this call 
     }
     assert.deepEqual(requests.slice(start).map(row => row.reasoning?.effort), [undefined, 'high', undefined])
   } finally { process.emit('message', { type: 'myarthub-config', value: content }) }
+})
+
+function updateModels(value) {
+  process.emit('message', { type: 'myarthub-config', value })
+}
+
+async function exercise({ id, endpoints, levels, read, expected }) {
+  const catalog = siteCatalog({ data: [{ id, supported_endpoint_types: endpoints }] })
+  const { protocol } = catalog.models[0]
+  const log = { gemini: geminiRequests, messages: messageRequests, responses: requests, chat: chatRequests }[protocol]
+  const provider = 'myarthub-' + protocol
+  updateModels(catalog)
+  try {
+    const prepared = await adapter.prepareCall(provider, id)
+    const live = await adapter.resolveModel(provider, id)
+    assert.deepEqual(live.reasoning, prepared.model.reasoning)
+    assert.equal(live.reasoning.defaultEffort, undefined)
+    assert.deepEqual(live.reasoning.efforts.map(item => item.id), levels)
+    const offset = log.length
+    for (const [index, effort] of [undefined, ...levels, undefined].entries()) {
+      const options = { provider, model: id, sessionId: 'fixture-levels',
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'Local only' }] }],
+        ...(effort ? { reasoningEffort: effort } : {}) }
+      const chunks = await Array.fromAsync((index % 2 ? prepared : adapter).stream(options))
+      assert.equal(chunks.at(-1)?.reason?.kind, 'stop', JSON.stringify(chunks.at(-1)))
+    }
+    const sent = log.slice(offset)
+    assert.equal(sent.length, levels.length + 2)
+    if (protocol !== 'gemini') assert.ok(sent.every(body => body.model === id))
+    else assert.ok(sent.every(row => row.url.includes('/models/' + id + ':')))
+    const bodies = sent.map(row => protocol === 'gemini' ? row.body : row)
+    assert.deepEqual(bodies.map(read), [undefined, ...expected, undefined])
+    for (const body of [bodies[0], bodies.at(-1)]) {
+      for (const value of [body.reasoning?.effort, body.reasoning_effort, body.thinking, body.enable_thinking,
+        body.output_config?.effort, body.generationConfig?.thinkingConfig]) assert.equal(value, undefined)
+    }
+  } finally { updateModels(content) }
+}
+
+const mixed = ['openai', 'openai-response', 'anthropic']
+const full = ['low', 'medium', 'high', 'xhigh', 'max']
+const binary = ['disabled', 'enabled']
+const responseEffort = body => body.reasoning?.effort
+for (const [id, levels, expected = levels] of [
+  ['minimax-m3.1-flash@cn-low', full],
+  ['MiniMax-M3.1-Flash@minimax-official', full],
+  ['MiniMax-M3@minimax-official', binary, ['none', 'high']],
+  ['mimo-v2.6-pro@cn-low', binary, ['none', 'high']],
+  ['deepseek-v4-1-flash-261017@cn-low', ['disabled', 'low', 'high', 'max'], ['none', 'low', 'high', 'max']],
+  ['claude-opus-5-6@quick-enterprise', full],
+  ['claude-sonnet-4-6@max', ['low', 'medium', 'high', 'max']],
+  ['glm-5.4@cn-low', ['low', 'high', 'max']],
+  ['kimi-k3.1-pro@cn-low', ['low', 'high', 'max']],
+  ['grok-4.7@cn-low', ['low', 'medium', 'high', 'xhigh']],
+  ['step-5-preview@cn-low', ['low', 'medium', 'high']],
+  ['[Vertex AI Express]gemini-3.1-pro-preview@gemini-count', ['low', 'medium', 'high']],
+  ['[官逆]gemini-4-neon-tools@gemini-count', ['low', 'medium', 'high', 'xhigh']],
+]) {
+  test(id + ' sends each explicit effort over Responses without changing its public ID', () =>
+    exercise({ id, endpoints: id.includes('gemini') ? ['gemini', 'openai-response'] : mixed, levels, read: responseEffort, expected }))
+}
+
+for (const [id, endpoints, levels, read, expected] of [
+  ['minimax-m3.1-flash@cn-low', ['openai'], full, body => body.reasoning_effort, full],
+  ['MiniMax-M3', ['openai'], binary, body => body.thinking?.type, ['disabled', 'adaptive']],
+  ['mimo-v2.6-pro', ['openai'], binary, body => body.thinking?.type, binary],
+  ['claude-opus-4-8-thinking@max', ['anthropic'], full, body => body.output_config?.effort, full],
+  ['claude-sonnet-4-5', ['anthropic'], ['disabled', 'low', 'medium', 'high'],
+    body => body.thinking?.budget_tokens ?? body.thinking?.type, ['disabled', 12800, 32000, 51200]],
+  ['claude-opus-4-5-20251101', ['anthropic'], ['low', 'medium', 'high'], body => body.output_config?.effort, ['low', 'medium', 'high']],
+  ['gemini-helium@gemini-count', ['gemini'], ['minimal', 'low', 'medium', 'high', 'xhigh'],
+    body => body.generationConfig?.thinkingConfig?.thinkingLevel, ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH', 'XHIGH']],
+  ['gemini-2.5-flash', ['gemini'], ['disabled', 'minimal', 'low', 'medium', 'high'],
+    body => body.generationConfig?.thinkingConfig?.thinkingBudget, [0, 128, 2048, 8192, 24576]],
+]) {
+  test(id + ' uses ' + endpoints[0] + ' native controls and clears them after selection', () =>
+    exercise({ id, endpoints, levels, read, expected }))
+}
+
+test('auto-review routes stay fixed even under generic reasoning and persistent declarations', async () => {
+  const provider = 'myarthub-responses', model = 'codex-auto-review@enterprise'
+  const row = { id: model, supported_endpoint_types: mixed, reasoning_levels: ['low', 'high'] }
+  const catalog = siteCatalog({ data: [row] })
+  catalog.models[0].capabilities.persistent = true
+  updateModels(catalog)
+  try {
+    const prepared = await adapter.prepareCall(provider, model)
+    const prompt = { provider, model, sessionId: 'auto-review', messages: [{ role: 'user', content: [{ type: 'text', text: 'Local only' }] }] }
+    assert.equal(prepared.model.reasoning, undefined)
+    for (const caller of [adapter, prepared]) {
+      assert.throws(() => caller.stream({ ...prompt, reasoningEffort: 'high' }), /思考强度/)
+      assert.throws(() => caller.stream({ ...prompt, reasoningEffort: 'persistent' }), /持续推理/)
+      const chunks = await Array.fromAsync(caller.stream(prompt))
+      assert.equal(chunks.at(-1).reason.kind, 'stop')
+      assert.equal(requests.at(-1).reasoning, undefined)
+    }
+  } finally { updateModels(content) }
+})
+
+for (const [type, name, log, output] of [
+  ['openai', 'fixture-chat', chatRequests, body => body.max_completion_tokens ?? body.max_tokens],
+  ['openai-response', 'gpt-6.3-astra@sale', requests, body => body.max_output_tokens],
+  ['anthropic', 'claude-sonnet-4-5', messageRequests, body => body.max_tokens],
+  ['gemini', 'gemini-helium@count', geminiRequests, row => row.body.generationConfig?.maxOutputTokens],
+]) {
+  test(type + ' enforces token ceilings on prepared, direct, summary and refreshed requests', async () => {
+    const make = max => {
+      const catalog = siteCatalog({ data: [{ id: name, supported_endpoint_types: [type] }] })
+      catalog.models[0].adapter = { contextWindow: 16000, maxInputTokens: 600, maxOutputTokens: max }
+      return catalog
+    }
+    const catalog = make(2048)
+    const identity = { model: name, provider: 'myarthub-' + catalog.models[0].protocol }
+    const limits = () => events.bail(events, 'compaction-basic/route-limits', identity)
+    const options = { ...identity, sessionId: 'limit-test', messages: [{ role: 'user', content: [{ type: 'text', text: 'Short input' }] }] }
+    updateModels(catalog)
+    try {
+      assert.deepEqual(limits(), { maxInputTokens: 600, maxOutputTokens: 2048 })
+      assert.equal(events.bail(events, 'compaction-basic/route-limits', { ...identity, provider: 'external' }), undefined)
+      const ready = await adapter.prepareCall(identity.provider, name)
+      assert.equal(ready.model.context.contextWindow, 16000)
+      assert.equal(ready.model.defaultMaxTokens, 2048)
+      assert.throws(() => ready.stream({ ...options, model: 'not-this-route' }), /模型线路/)
+      updateModels(make(4096))
+      assert.equal(limits().maxOutputTokens, 4096)
+      for (const [caller, extra, expected] of [
+        [ready, { maxTokens: 90000 }, 2048], [adapter, {}, 4096], [ready, { maxTokens: 256 }, 256],
+        [adapter, { purpose: 'compaction', maxTokens: 65536 }, 4096],
+      ]) {
+        const chunks = await Array.fromAsync(caller.stream({ ...options, ...extra }))
+        assert.equal(chunks.at(-1)?.reason.kind, 'stop', JSON.stringify(chunks.at(-1)))
+        assert.equal(output(log.at(-1)), expected)
+      }
+      const start = log.length
+      const chunks = await Array.fromAsync(ready.stream({ ...options,
+        messages: [{ role: 'user', content: [{ type: 'text', text: '中'.repeat(800) }] }] }))
+      const last = chunks.at(-1)
+      assert.equal(last.reason.kind, 'error')
+      assert.match(last.reason.failure.message, /最大输入|context window/i)
+      assert.equal(log.length, start, 'over-limit input must not reach transport')
+    } finally { updateModels(content) }
+  })
+}
+
+test('native Helium can receive explicitly granted file tools unless the directory denies them', async () => {
+  const model = 'gemini-helium-black@count', provider = 'myarthub-gemini'
+  const prompt = { model, provider, sessionId: 'mock-tools-only', messages: [
+    { role: 'user', content: [{ type: 'text', text: 'Test a tool declaration only' }] },
+  ] }
+  const granted = [{ name: 'fixture_write', description: 'Local test tool', parameters: { type: 'object', properties: {} } }]
+  try {
+    for (const [capabilities, tools, expected] of [
+      [undefined, granted, true], [undefined, [], false], [{ tools: false }, granted, false], [{ tools: true }, granted, true],
+    ]) {
+      updateModels(siteCatalog({ data: [{ id: model, supported_endpoint_types: ['gemini'], capabilities }] }))
+      const chunks = await Array.fromAsync(adapter.stream({ ...prompt, tools }))
+      assert.equal(chunks.at(-1)?.reason.kind, 'stop')
+      const declarations = geminiRequests.at(-1).body.tools?.flatMap(item => item.functionDeclarations ?? []) ?? []
+      assert.deepEqual(declarations.map(item => item.name), expected ? ['fixture_write'] : [])
+    }
+  } finally { updateModels(content) }
+})
+
+test('Helium follows per-alias automatic output on the wire and preserves previous prepared calls', async () => {
+  const model = 'gemini-helium-black@count', provider = 'myarthub-gemini'
+  const offer = limit => updateModels(siteCatalog({ data: [
+    { id: model, supported_endpoint_types: ['gemini'], outputTokenLimit: limit },
+    { id: 'gemini-helium', supported_endpoint_types: ['gemini'], max_output_tokens: 256 },
+  ] }))
+  const options = { provider, model, sessionId: 'automatic-limit', messages: [
+    { role: 'user', content: [{ type: 'text', text: 'Short input' }] },
+  ] }
+  offer(undefined)
+  try {
+    const original = await adapter.prepareCall(provider, model)
+    assert.equal(original.model.defaultMaxTokens, 65_536)
+    for (const [caller, limit, expected] of [[adapter, 12_345, 12_345], [original, 2048, 65_536],
+      [adapter, 2048, 2048], [adapter, undefined, 65_536]]) {
+      offer(limit)
+      const chunks = await Array.fromAsync(caller.stream(options))
+      assert.equal(chunks.at(-1)?.reason.kind, 'stop')
+      assert.equal(geminiRequests.at(-1).body.generationConfig.maxOutputTokens, expected)
+    }
+  } finally { updateModels(content) }
+})
+
+test('an inline context default reaches the next session and the serialized request after restart', async t => {
+  const work = await mkdtempDisposable(join(tmpdir(), 'prism-next-chat-'))
+  t.after(() => work.remove())
+  const file = join(work.path, 'token-limits-v1.json')
+  const model = 'gemini-helium-black@count', provider = 'myarthub-gemini'
+  const target = { provider, model }
+  const catalog = siteCatalog({ data: [
+    { id: model, supported_endpoint_types: ['gemini'] },
+    { id: 'fixture-smaller', supported_endpoint_types: ['openai-response'], context_window: 16_000, max_output_tokens: 2048 },
+  ] })
+  const preferences = new TokenPreferences(file)
+  const configure = async (settings, contextWindow) => {
+    const { version } = settings.read(catalog, catalog, target)
+    await settings.save(catalog, catalog, { ...target, contextWindow }, version, 'context-default')
+    updateModels(settings.project(catalog, catalog))
+  }
+  const check = async (sessionId, window) => {
+    const prepared = await adapter.prepareCall(provider, model)
+    assert.equal(prepared.model.context.contextWindow, window)
+    const limits = events.bail(events, 'compaction-basic/route-limits', target)
+    assert.equal(limits.maxInputTokens, window)
+    assert.equal(limits.maxOutputTokens, Math.min(window, 65_536))
+    const start = geminiRequests.length
+    const chunks = await Array.fromAsync(prepared.stream({
+      ...target, sessionId, messages: [{ role: 'user', content: [{ type: 'text', text: 'Short local prompt' }] }],
+    }))
+    assert.equal(chunks.at(-1)?.reason.kind, 'stop')
+    assert.equal(geminiRequests.length, start + 1)
+    const actual = geminiRequests.at(-1).body.generationConfig.maxOutputTokens
+    if (window > 65_536) assert.equal(actual, 65_536)
+    else assert.ok(actual > 0 && actual < window, 'output fits the remaining context')
+  }
+  try {
+    const start = geminiRequests.length
+    await configure(preferences, 32_000)
+    assert.equal(geminiRequests.length, start)
+    await check('current-dialog', 32_000)
+    await check('next-dialog', 32_000)
+    const next = new TokenPreferences(file)
+    await next.load()
+    updateModels(next.project(catalog, catalog))
+    await check('next-after-restart', 32_000)
+    const smaller = await adapter.prepareCall('myarthub-responses', 'fixture-smaller')
+    assert.equal(smaller.model.context.contextWindow, 16_000)
+    await configure(next, 128_000)
+    await check('larger-next-dialog', 128_000)
+    await configure(next, null)
+    await check('next-after-reset', 1_048_576)
+  } finally { updateModels(content) }
+})
+
+test('Helium shows a terminal output limit even without visible text and does not issue a second paid request', async () => {
+  const model = 'gemini-helium-black@count', provider = 'myarthub-gemini'
+  const config = siteCatalog({ data: [{ id: model, supported_endpoint_types: ['gemini'] }] })
+  updateModels(config)
+  try {
+    const ready = await adapter.prepareCall(provider, model)
+    for (const reason of ['MAX_TOKENS', 'CONTINUATION']) {
+      const start = geminiRequests.length
+      const chunks = await Array.fromAsync(ready.stream({
+        model, provider, sessionId: 'limit-test', maxTokens: 8192,
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture:' + reason }] }],
+      }))
+      assert.equal(geminiRequests.length, start + 1)
+      const wire = geminiRequests.at(-1)
+      assert.match(wire.url, /gemini-helium-black@count:streamGenerateContent/)
+      assert.equal(wire.body.generationConfig.maxOutputTokens, 8192)
+      assert.equal(chunks.at(-1)?.reason.kind, 'max-tokens', JSON.stringify(chunks))
+      assert.ok(chunks.some(chunk => chunk.type === 'usage' && chunk.usage.outputTokens === 8192), JSON.stringify(chunks))
+      assert.ok(!chunks.some(chunk => chunk.type === 'text-delta' && chunk.delta))
+    }
+  } finally { updateModels(content) }
+})
+
+test('switches stay isolated across concurrent calls and a directory refresh', async () => {
+  const model = 'mimo-v2.6-pro@cn-low', provider = 'myarthub-responses'
+  const row = { id: model, supported_endpoint_types: mixed }
+  const options = { provider, model, sessionId: 'local-refresh', messages: [{ role: 'user', content: [{ type: 'text', text: 'Local test' }] }] }
+  updateModels(siteCatalog({ data: [row] }))
+  try {
+    const prepared = await adapter.prepareCall(provider, model)
+    const start = requests.length
+    updateModels(siteCatalog({ data: [{ ...row, capabilities: { reasoning: false } }] }))
+    assert.equal((await adapter.resolveModel(provider, model)).reasoning, undefined)
+    assert.throws(() => adapter.stream({ ...options, reasoningEffort: 'enabled' }), /思考强度/)
+    assert.throws(() => prepared.stream({ ...options, reasoningEffort: 'max' }), /思考强度/)
+    await Promise.all([{}, { reasoningEffort: 'enabled' }, { reasoningEffort: 'disabled' }].map(async choice => {
+      const chunks = await Array.fromAsync(prepared.stream({ ...options, ...choice }))
+      assert.equal(chunks.at(-1).reason.kind, 'stop')
+    }))
+    assert.deepEqual(requests.slice(start).map(responseEffort).sort(), ['high', 'none', undefined])
+  } finally { updateModels(content) }
 })
 
 for (const [id,protocol,level] of [['gemini-3.1-pro-preview@count','gemini','medium'],['gpt-5.4','openai-response','xhigh'],['gemini-3-flash-preview','gemini','minimal'],['gemini-4-neon-aistudio','gemini','xhigh']]) {

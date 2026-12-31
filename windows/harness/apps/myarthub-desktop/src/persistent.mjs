@@ -1,11 +1,12 @@
 import { checkRequestSize } from './inference-limits.mjs'
+import { fixedReasoning } from './model-efforts.mjs'
 /** Per-request switch for the authenticated loopback broker. Never forwarded to a provider. */
 export const persistentHeader = 'x-myarthub-persistent'
 export const persistentTimeoutMs = 24 * 60 * 60 * 1000
 
 /** Model managers can opt other Responses models in or hide this option on Astra. */
 export function supportsPersistent(model) {
-  if (model?.protocol !== 'responses') return false
+  if (model?.protocol !== 'responses' || fixedReasoning(model)) return false
   const enabled = model.capabilities?.persistent
   if (enabled !== undefined) return enabled === true
   const base = model.publicId?.split('@', 1)[0]

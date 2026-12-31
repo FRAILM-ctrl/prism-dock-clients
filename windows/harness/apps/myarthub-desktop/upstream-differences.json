@@ -32,9 +32,9 @@
     "apps/desktop/electron-builder.config.d.mts": "Declarations for generic distribution builder inputs.",
     "packages/llm/llm/src/content.ts": "Weak identity reference for adapter access to original file handles. Ordinary provider text is unchanged.",
     "apps/desktop/scripts/installer.nsh": "Optional distribution hook for the initial installation path after per-user mode resolution. Preserves registered and /D destinations.",
-    "packages/client/ui-model-selection/src/client/ModelSelect.tsx": "Uses declared reasoning levels for Prism models and clears the selected level on a second click.",
-    "packages/client/ui-model-selection/src/client/locales.ts": "Localizes Prism reasoning labels and clear-selection instructions.",
-    "packages/client/ui-model-selection/tests/model-select.client.spec.tsx": "Covers per-model reasoning choices and clearing a selected level.",
+    "packages/client/ui-model-selection/src/client/ModelSelect.tsx": "Show per-route reasoning levels, switches and persistent mode. Clear a choice on second click and follow provider defaults when unset.",
+    "packages/client/ui-model-selection/src/client/locales.ts": "Localize the thinking menu, switch states and unset behavior without a separate default level.",
+    "packages/client/ui-model-selection/tests/model-select.client.spec.tsx": "Cover per-route choices, clearing, switching, and non-adjustable routes.",
     "packages/client/ui-sidebar/src/client/SidebarRoot.module.css": "Stacks sidebar footer actions vertically in the desktop client.",
     "packages/client/ui-primitives/README.md": "Resolves Windows absolute paths and file URIs safely in local file previews; includes fixtures and documentation.",
     "packages/client/ui-primitives/README.zh.md": "Resolves Windows absolute paths and file URIs safely in local file previews; includes fixtures and documentation.",
@@ -47,9 +47,53 @@
     "packages/client/ui-sidebar-documentpreview/src/client/media/MediaBody.tsx": "Adds workspace-scoped local media previews without autoplay, with tests and documentation.",
     "packages/client/ui-sidebar-documentpreview/src/client/media/index.ts": "Adds workspace-scoped local media previews without autoplay, with tests and documentation.",
     "packages/client/ui-sidebar-documentpreview/src/client/media/locales.ts": "Adds workspace-scoped local media previews without autoplay, with tests and documentation.",
-    "packages/client/ui-sidebar-documentpreview/tests/apply.client.spec.ts": "Adds workspace-scoped local media previews without autoplay, with tests and documentation."
+    "packages/client/ui-sidebar-documentpreview/tests/apply.client.spec.ts": "Adds workspace-scoped local media previews without autoplay, with tests and documentation.",
+    "packages/client/ui-model-selection/src/client/index.ts": "Discard incompatible explicit reasoning choices when changing models through the slash menu.",
+    "packages/client/ui-model-selection/tests/browser-plugin.client.spec.ts": "Check reasoning selection cleanup through the model command.",
+    "packages/client/ui-model-selection/README.md": "Document model-specific choices and provider defaults.",
+    "packages/client/ui-model-selection/README.zh.md": "Document model-specific choices and provider defaults.",
+    "packages/client/ui-model-selection/README.i18n.yaml": "Document model-specific choices and provider defaults.",
+    "packages/client/ui-commands/src/client/contract.ts": "Declare an argument-bearing local command contribution distinct from Host decorations.",
+    "packages/client/ui-commands/src/client/index.ts": "Export the typed local argument contribution.",
+    "packages/client/ui-commands/src/client/service.ts": "Bind text-only local claims from slash and plus menus, keyboard input and restored drafts without Host command execution.",
+    "packages/client/ui-commands/src/client/presentation.ts": "Place the optional context command next to compaction in the Commands section.",
+    "packages/client/ui-commands/tests/service.client.spec.ts": "Exercise local argument claims, alias resolution, position filtering and attachment refusal.",
+    "packages/client/ui-commands/README.md": "Describe local argument claims for both composer command launchers.",
+    "packages/client/ui-commands/README.zh.md": "Describe local argument claims for both composer command launchers.",
+    "packages/client/ui-commands/README.i18n.yaml": "Describe local argument claims for both composer command launchers.",
+    "packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx": "Distinguish a turn stopped by output limits from a successfully completed task.",
+    "packages/client/ui-chat/src/client/locale.ts": "Localize truncation status and avoid promising saved output on empty turns.",
+    "packages/client/ui-chat/tests/chat-view.client.spec.tsx": "Cover truncated turns with and without visible output.",
+    "packages/client/ui-chat/README.md": "Document the distinct truncated-turn result.",
+    "packages/client/ui-chat/README.zh.md": "Document the distinct truncated-turn result.",
+    "packages/client/ui-chat/README.i18n.yaml": "Document the distinct truncated-turn result.",
+    "packages/compaction/compaction-basic/src/config.ts": "Observe independent route ceilings with bounded headroom for smaller windows and flexible completion budgets.",
+    "packages/compaction/compaction-basic/src/index.ts": "Read optional adapter input and output ceilings for the exact model and provider.",
+    "packages/compaction/compaction-basic/tests/runtime-context-admission.spec.ts": "Check admission budgets against the selected adapter limits.",
+    "packages/compaction/compaction-basic/tests/compaction-basic.spec.ts": "Cover independent input and output ceilings and adaptive reserves.",
+    "packages/compaction/compaction-basic/README.md": "Document optional per-route budgets and the unchanged default policy for other adapters.",
+    "packages/compaction/compaction-basic/README.zh.md": "Document optional per-route budgets and the unchanged default policy for other adapters.",
+    "packages/compaction/compaction-basic/README.i18n.yaml": "Document optional per-route budgets and the unchanged default policy for other adapters.",
+    ".agents/notes/implemented/architecture/2026-07-20-routed-model-context-and-compaction-policy.md": "Record the route-limits integration and flexible compaction budget.",
+    ".agents/notes/implemented/architecture/2026-07-20-routed-model-context-and-compaction-policy.zh.md": "Record the route-limits integration and flexible compaction budget.",
+    ".agents/notes/implemented/architecture/2026-07-20-routed-model-context-and-compaction-policy.i18n.yaml": "Record the route-limits integration and flexible compaction budget.",
+    "apps/web/tests/default-model.e2e.ts": "Check the renamed thinking menu in model selection scenarios.",
+    "apps/web/tests/model-menu-observer.e2e.ts": "Match the localized thinking menu on observer and continuable surfaces.",
+    "apps/web/tests/expected/default-model/search.expected.md": "Align the replayed menu snapshot with the thinking label."
   },
   "files": [
+    {
+      "path": ".agents/notes/implemented/architecture/2026-07-20-routed-model-context-and-compaction-policy.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": ".agents/notes/implemented/architecture/2026-07-20-routed-model-context-and-compaction-policy.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": ".agents/notes/implemented/architecture/2026-07-20-routed-model-context-and-compaction-policy.zh.md",
+      "kind": "distribution-documentation"
+    },
     {
       "path": ".gitignore",
       "kind": "distribution-documentation"
@@ -447,6 +491,10 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/client-catalog-sync.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/src/client-gateway.mjs",
       "kind": "product-extension"
     },
@@ -468,6 +516,10 @@
     },
     {
       "path": "apps/myarthub-desktop/src/config.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/context-command.mjs",
       "kind": "product-extension"
     },
     {
@@ -643,6 +695,10 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/request-tokens.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/src/services.mjs",
       "kind": "product-extension"
     },
@@ -691,6 +747,26 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/token-catalog.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/token-limit-dialog.css",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/token-limit-dialog.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/token-limits.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/token-preferences.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/src/transfer-worker.cjs",
       "kind": "product-extension"
     },
@@ -724,6 +800,10 @@
     },
     {
       "path": "apps/myarthub-desktop/tests/bundled-remote.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/client-catalog-sync.test.mjs",
       "kind": "product-extension"
     },
     {
@@ -911,6 +991,10 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/tests/routed-model-id.test.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/tests/security.test.mjs",
       "kind": "product-extension"
     },
@@ -939,12 +1023,36 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/tests/token-limit-dialog.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/token-limits.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/token-service.test.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/tests/transfer.test.mjs",
       "kind": "product-extension"
     },
     {
       "path": "apps/myarthub-desktop/tests/ui-image-card.test.mjs",
       "kind": "product-extension"
+    },
+    {
+      "path": "apps/web/tests/default-model.e2e.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/web/tests/expected/default-model/search.expected.md",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "apps/web/tests/model-menu-observer.e2e.ts",
+      "kind": "upstream-distribution-hook"
     },
     {
       "path": "docs/AGENTS.md",
@@ -1055,12 +1163,88 @@
       "kind": "distribution-documentation"
     },
     {
+      "path": "packages/client/ui-chat/README.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/client/ui-chat/README.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/client/ui-chat/README.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-chat/src/client/locale.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-chat/tests/chat-view.client.spec.tsx",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "packages/client/ui-commands/README.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/client/ui-commands/README.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/client/ui-commands/README.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/client/ui-commands/src/client/contract.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-commands/src/client/index.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-commands/src/client/presentation.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-commands/src/client/service.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-commands/tests/service.client.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "packages/client/ui-model-selection/README.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/client/ui-model-selection/README.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/client/ui-model-selection/README.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
       "path": "packages/client/ui-model-selection/src/client/ModelSelect.tsx",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-model-selection/src/client/index.ts",
       "kind": "upstream-distribution-hook"
     },
     {
       "path": "packages/client/ui-model-selection/src/client/locales.ts",
       "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-model-selection/tests/browser-plugin.client.spec.ts",
+      "kind": "distribution-regression"
     },
     {
       "path": "packages/client/ui-model-selection/tests/model-select.client.spec.tsx",
@@ -1117,6 +1301,34 @@
     {
       "path": "packages/client/ui-sidebar/src/client/SidebarRoot.module.css",
       "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/compaction/compaction-basic/README.i18n.yaml",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/compaction/compaction-basic/README.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/compaction/compaction-basic/README.zh.md",
+      "kind": "distribution-documentation"
+    },
+    {
+      "path": "packages/compaction/compaction-basic/src/config.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/compaction/compaction-basic/src/index.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/compaction/compaction-basic/tests/compaction-basic.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "packages/compaction/compaction-basic/tests/runtime-context-admission.spec.ts",
+      "kind": "distribution-regression"
     },
     {
       "path": "packages/llm/llm/src/content.ts",
@@ -1193,8 +1405,20 @@
   ],
   "prismDock": {
     "base": "6b42460275aec178af0ba3845d5d93b11d786e8d",
-    "description": "Prism Dock 0.3.3 Windows x64 PC-GW-18 unsigned installer. Includes UI13, Windows file URI routing, local media previews, browser device authorization and server-only billing identities. All Prism traffic uses the Windows gateway; other providers remain unchanged. No feed or publishing.",
+    "description": "Prism Dock 0.3.4 Windows x64 unsigned installer. Includes device authorization via the Windows gateway, local previews, model-specific reasoning, per-route token limits, the /context command and truncation notices. Install manually; no binary update feed.",
     "files": [
+      {
+        "path": ".agents/notes/implemented/architecture/2026-07-20-routed-model-context-and-compaction-policy.i18n.yaml",
+        "sha256": "43e74bdb82b8c5516c4976bc13e06d124aaa9eecf72e745104aae1ba4f9d89cc"
+      },
+      {
+        "path": ".agents/notes/implemented/architecture/2026-07-20-routed-model-context-and-compaction-policy.md",
+        "sha256": "3fdd4af1b0c001bbbf6faa59b885f021b22d60f16a6add562252a0ab7202d9f7"
+      },
+      {
+        "path": ".agents/notes/implemented/architecture/2026-07-20-routed-model-context-and-compaction-policy.zh.md",
+        "sha256": "9a47e9ccd670b71664f08e6a9048c99c78104302dc67e66872672a0a549d39a2"
+      },
       {
         "path": "apps/desktop/scripts/installer.nsh",
         "sha256": "466acf4be49021f43c58f90678a86d108f3dc1cc4946d8c6cfc6be44198fa8ed"
@@ -1209,19 +1433,23 @@
       },
       {
         "path": "apps/myarthub-desktop/README.i18n.yaml",
-        "sha256": "11c0faa37e655cee07bd163de7712e365408bcf4a25d0152a9a19416c402334d"
+        "sha256": "544a0e50b257c61fd2518f6f4f17a612c26bf80e046274b78b1c1a81a056fafb"
       },
       {
         "path": "apps/myarthub-desktop/README.md",
-        "sha256": "256b3a054bbe28c36f675fc39c2d91de37065f900ddddba3878222fcf5dbe71f"
+        "sha256": "14da31c4c6a1b999983384acc5d54a3be5873729374f63040aedfa77daa8eb13"
       },
       {
         "path": "apps/myarthub-desktop/README.zh.md",
-        "sha256": "7b42fe4fcaf88161193df7582af8def10f45e74f48306e1f49ff2f5f2be30d03"
+        "sha256": "ef20a668e89a00cb09fc4c0f0501e29b5d9dda649d28cb8fbf15fef2687dc720"
       },
       {
         "path": "apps/myarthub-desktop/electron-builder.config.mjs",
         "sha256": "f2b83b903b568e3fe77c8ad3248d1770dd51dedae2242416d49e1c685d100db4"
+      },
+      {
+        "path": "apps/myarthub-desktop/package.json",
+        "sha256": "705e2c8c46ba7f584381f4366202fc9532ca2f332b9291c08759225bac787f90"
       },
       {
         "path": "apps/myarthub-desktop/resources/icon.ico",
@@ -1233,7 +1461,7 @@
       },
       {
         "path": "apps/myarthub-desktop/resources/icon.svg",
-        "sha256": "3557b3f11156a8ae2b342d841121fd5bbeceb2e52bf8c03a8181cfafbe477bef"
+        "sha256": "eb54e7d643a57925e1bf568f2d1da0c3b8a89facae36f5f344c95efc1bda9870"
       },
       {
         "path": "apps/myarthub-desktop/resources/installer.nsh",
@@ -1265,11 +1493,15 @@
       },
       {
         "path": "apps/myarthub-desktop/src/broker.mjs",
-        "sha256": "8407265031aec4026e09b0aee1308281564abd2fc07eb9638ec9822c9092fa53"
+        "sha256": "d741266eba3f9144c990f048b75f2479a3076c549d05a3ca03d743ca7bb4fa3d"
       },
       {
         "path": "apps/myarthub-desktop/src/browser-entry.mjs",
         "sha256": "a962ff0b435c60b4480d67d0d9abd02a52124661f9649c957fd421a9286e3f22"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/client-catalog-sync.mjs",
+        "sha256": "0fe6676fbefa0ccfcd2fac22632d6d4383224a96777f55c4e7a3b9f9c3903a29"
       },
       {
         "path": "apps/myarthub-desktop/src/client-gateway.mjs",
@@ -1277,7 +1509,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/client-ui.mjs",
-        "sha256": "d150927c3c6dbb723b2ed598241e31e265d2ee495f66cdd4c8c1341a3188428e"
+        "sha256": "4546f4d2ee0c32791a9d0d7047c54f9170385315131c5a46d3a6ad023934908f"
       },
       {
         "path": "apps/myarthub-desktop/src/client-update-config.mjs",
@@ -1285,11 +1517,15 @@
       },
       {
         "path": "apps/myarthub-desktop/src/client.css",
-        "sha256": "53d407f98b9f7a1d1dcf0610f1e5817fcaef045b38c38e3931530c528bd67028"
+        "sha256": "5cf8a3a18384278b68018433f1997f0f7fd5539884f1ddc81c0bf7f29ef10e5f"
       },
       {
         "path": "apps/myarthub-desktop/src/config.mjs",
-        "sha256": "d12209bcc0d29ac24bb01a6eec656dc5b51de9a3f242c5bab2df2270d1528f8a"
+        "sha256": "3684a8ad2596066f326cbde175bc8aa1ddc636410cf2ce2657ff33c81dfa73b9"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/context-command.mjs",
+        "sha256": "31b19f69615c3f847d83ec55e832a45883651c454eb6e9a3fb873824e5573224"
       },
       {
         "path": "apps/myarthub-desktop/src/default-model.mjs",
@@ -1305,11 +1541,11 @@
       },
       {
         "path": "apps/myarthub-desktop/src/inference-route.mjs",
-        "sha256": "fc2433ad8a2047a840807a325afbbc11c11d0be50186f2b439e3238bc3166a78"
+        "sha256": "19bb84f710de7267ae538d4207ea3f2918c8b80e0ea67b137158d03a5a36c91d"
       },
       {
         "path": "apps/myarthub-desktop/src/login-return.mjs",
-        "sha256": "22b9bc7f412de068c1e8812446d6bb5a2ae119c816cb63ed457633ff02c0f7e4"
+        "sha256": "40f7c9338d7850a651711dfacfa404e45fb28aa5a956ba73ee5c7433b50c3679"
       },
       {
         "path": "apps/myarthub-desktop/src/main.mjs",
@@ -1329,11 +1565,15 @@
       },
       {
         "path": "apps/myarthub-desktop/src/model-efforts.mjs",
-        "sha256": "a116062c2b448ef2e474003cb5ed242379e6fd15e110a234781b403993c67b7e"
+        "sha256": "82e6fee4342df0e71adf00d48f08b81c221a19bd919aef4ee87ddc987ea5d01a"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/model-overrides.mjs",
+        "sha256": "e68c43687a08b00c20b7d537cc6f463b57aad1abaf40cc6c0373cb8569b8bc13"
       },
       {
         "path": "apps/myarthub-desktop/src/network-errors.mjs",
-        "sha256": "9b6a078ff1f5f031c6ac47953e5a522400d6ba1d99af1a5e90a24a4a8a0d24d9"
+        "sha256": "9567d59677e71f2c5f32b90acef894d2ce3b90f7acdc5a34439cbe1da72f9a1b"
       },
       {
         "path": "apps/myarthub-desktop/src/network.html",
@@ -1341,15 +1581,15 @@
       },
       {
         "path": "apps/myarthub-desktop/src/network.mjs",
-        "sha256": "8af1ca829aefa0e3758040c205501e7e51eec7fa2b76771287a42770b95bc741"
+        "sha256": "afab572c126f9e977bfcfc4d0f185a80547756632c727c600a054f07bf72981c"
       },
       {
         "path": "apps/myarthub-desktop/src/persistent.mjs",
-        "sha256": "2996e3c3417544cbcfe3961b569a3bda7160e8d5538ad871124228e4560e09c2"
+        "sha256": "660019616e12f95fc28af57d7205b754adacd763c975f69956ac05e2ef72d59d"
       },
       {
         "path": "apps/myarthub-desktop/src/plugin.mjs",
-        "sha256": "0fadcdfa3f7648f13719e4f809d8fb070de6b44065abb12324b7693073e905ca"
+        "sha256": "0d2586d26746a5385d174519233e965e1b2dda735915c4442fe3c5530613b230"
       },
       {
         "path": "apps/myarthub-desktop/src/preload-api.mjs",
@@ -1361,7 +1601,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/prism-catalog.mjs",
-        "sha256": "434e427b5b8074e1b4c31b797ca30cf60c0558a016dbed1c4931756679f7776f"
+        "sha256": "3c5dcf352707aa5f18127061a79a7f26940990fb2756629fbe623192ca5b0d93"
       },
       {
         "path": "apps/myarthub-desktop/src/prism-site.mjs",
@@ -1376,8 +1616,12 @@
         "sha256": "6a67bcb82dafec29e041bd899557422868509f9048e68a47f38ed56461d3687e"
       },
       {
+        "path": "apps/myarthub-desktop/src/request-tokens.mjs",
+        "sha256": "467c82afe8e5d605fc484c9113c1c32ebb963487d081f5575109c8e96caf8f61"
+      },
+      {
         "path": "apps/myarthub-desktop/src/services.mjs",
-        "sha256": "aa107b3a19aa37a98011e3be6d606b6afa5c6b5e8c0e8f2e9fdca294223137b4"
+        "sha256": "a11ccb543018751fa7cce0d9a4ba7132310a57ded20ce6e4eae249fa74d9adb5"
       },
       {
         "path": "apps/myarthub-desktop/src/sign-in.mjs",
@@ -1389,23 +1633,23 @@
       },
       {
         "path": "apps/myarthub-desktop/src/studio-confirm-preload.mjs",
-        "sha256": "25b05e8ceddbcd5e41b1c6a82efabf6bce2f762434aaae4a14fcd1d3e84fc847"
+        "sha256": "aca474382249abc0217c4dc5aa8e5b44f2594995f6e05f6287069c6cda57bbbc"
       },
       {
         "path": "apps/myarthub-desktop/src/studio-confirm.html",
-        "sha256": "0555774ebacc39c7442c3b6a7b03eaf1174734a0d421d6a3c841cd084e1e8fbb"
+        "sha256": "677e97cd8e46ed8c83efeeb3b6f81be6de14c586ddbe56261c3a1d4154dbe8b9"
       },
       {
         "path": "apps/myarthub-desktop/src/studio-confirm.mjs",
-        "sha256": "447b4bfe17c50a9638167952672e6cb7fbcecfd7c01472aca814e5610e59c375"
+        "sha256": "c0bbfab3fd14586f4bf054d7c81071e3c6df712448300cf32e4014c91e6ea8e7"
       },
       {
         "path": "apps/myarthub-desktop/src/studio-options.mjs",
-        "sha256": "b18a19889a6adf78e1e2848119dde884ce359ac4aebb3a92287f9682b641de3f"
+        "sha256": "f538f85b61931c3f799013d7439cf23d13479f073b1a4a85cddf930599872bd8"
       },
       {
         "path": "apps/myarthub-desktop/src/studio-view.mjs",
-        "sha256": "eedfc16878afe51cd055b8bc113794125d227d2cd2cdd0239c35f3c0ae9b54a2"
+        "sha256": "690cd749c8018a8eaac63a38630fbdcad77e7dbc85b417c1d6cbc3fa9c1ffe2c"
       },
       {
         "path": "apps/myarthub-desktop/src/studio.mjs",
@@ -1414,6 +1658,26 @@
       {
         "path": "apps/myarthub-desktop/src/theme.mjs",
         "sha256": "23638f54b27f5eb77b62557096c83fb5c1b52e9e4b6c39289d0141c61905972d"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/token-catalog.mjs",
+        "sha256": "355502a55d5de99e97bb21c80986d0b3bf4333568cc497f3dba4f83a907053c8"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/token-limit-dialog.css",
+        "sha256": "ac7c549a35b5ec27cbfa98df41feacd8b03aa54ca9648f7f997df9feec2050b2"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/token-limit-dialog.mjs",
+        "sha256": "61d63fb087bb467e0e2f3af6433558a479771c6591585ee977c7e6083bfb2f0e"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/token-limits.mjs",
+        "sha256": "7dc8bbc3b76851c0567a83e34e5f254ac52df1985944be7bfb7726aadb7a4ad2"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/token-preferences.mjs",
+        "sha256": "a73d3fff09505100696269d3e10da8b7b111f144d760fbe5079a981a1c6413dc"
       },
       {
         "path": "apps/myarthub-desktop/src/vault.mjs",
@@ -1426,6 +1690,10 @@
       {
         "path": "apps/myarthub-desktop/tests/browser-entry.test.mjs",
         "sha256": "a0bb10e10e36a8b844304b0e345a33f18cda1503f6e7f7160dea5264eaf2459d"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/client-catalog-sync.test.mjs",
+        "sha256": "3f92a4eeb716d11d21aa9c04d49b9d8496527812fea482d5328b5a9147f0d17a"
       },
       {
         "path": "apps/myarthub-desktop/tests/client-gateway.test.mjs",
@@ -1449,7 +1717,7 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/login-return.test.mjs",
-        "sha256": "259848c6ea3d135f1ddfd4d48fd7bb932acc13c377decd145a7b7f281de47e32"
+        "sha256": "393d12e759a24746aec858ff50741b5998c2e17d06de79cbf6f3233c626984d8"
       },
       {
         "path": "apps/myarthub-desktop/tests/login-window-lifetime.test.mjs",
@@ -1457,11 +1725,15 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/model-efforts.test.mjs",
-        "sha256": "8295e1d0dd35fa61c7a9b6d512b196045e4b0db89efbf72354f120943fdae2da"
+        "sha256": "b675a3ccdc422f6918371be2c9d4cab054fe4928091c77294807b4af2d343f54"
       },
       {
         "path": "apps/myarthub-desktop/tests/model-media.test.mjs",
         "sha256": "f7e64b4130992f0c2656eb252efdd1056b9bf37f647801d7b68e497208aad807"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/network.test.mjs",
+        "sha256": "7afc59e4f3d0c4aafa96a0e5e20e6c9e3ca6734f47454efe9849b4617ae5fdeb"
       },
       {
         "path": "apps/myarthub-desktop/tests/official-integration.test.mjs",
@@ -1481,7 +1753,7 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/prism-adapter.test.mjs",
-        "sha256": "087d38d00685a4d544bf553093c49c5b0e0a8c671b53f68d81e1afe866d360b8"
+        "sha256": "029579994579b33116b51cb6359090b9c91a716d755e6c5cb5de1ceb4b51bb70"
       },
       {
         "path": "apps/myarthub-desktop/tests/prism-authorization.test.mjs",
@@ -1492,32 +1764,136 @@
         "sha256": "346c9623db42826b29140b3523fc96df3c37c8bc123d617ab5dfe2fa6c0531f4"
       },
       {
+        "path": "apps/myarthub-desktop/tests/routed-model-id.test.mjs",
+        "sha256": "1cb43f5fe948d0d29b8ff9ec25f4123ef6da8b4f9e2b258fbc9dbf8c4775f9f2"
+      },
+      {
         "path": "apps/myarthub-desktop/tests/studio.test.mjs",
-        "sha256": "c93ae12189330fb2d80f4bc569cc26f3308637217e6f94515e867759bdd54ff0"
+        "sha256": "269722f18ae1d3f1531e1f6a7c7b6f2cce78c467336ad12e3510dfe682fc899e"
       },
       {
         "path": "apps/myarthub-desktop/tests/text-adapter.test.mjs",
-        "sha256": "c971813d1b150b7f8b71b8457108eb4f791f1cf9f588f79cf42bb06af24224d9"
+        "sha256": "356219180c56f8032b909bc97bf7ff52096981e15f8096190e7e74a11f8f31bb"
       },
       {
         "path": "apps/myarthub-desktop/tests/text-retry.test.mjs",
         "sha256": "344505a7d5c2233220c609f7099a9691f33291cdc73ddb5bfdac44939120fbc4"
       },
       {
+        "path": "apps/myarthub-desktop/tests/token-limit-dialog.test.mjs",
+        "sha256": "f8fbdd806e61be2f9f38cf55f086f2cf99dca3a68eba6eeda5c78bf7e67e6234"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/token-limits.test.mjs",
+        "sha256": "edae0d0044179a08ba727e07c4f54f80fcfef1a071cf7c32fbfea64a34462e02"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/token-service.test.mjs",
+        "sha256": "63882c4a40692fd6d008eb085fa9d9451a410b5e07569b76059d1f7943f78e04"
+      },
+      {
         "path": "apps/myarthub-desktop/tests/ui-image-card.test.mjs",
-        "sha256": "e24ef59a71051dffb0ef06bdb1a0a28c1d10021db65f05a68c534bdbcd9279a4"
+        "sha256": "956959b7aee6229ec678381d0563549b50378728cc924ee4acb409396ca42eb1"
+      },
+      {
+        "path": "apps/web/tests/default-model.e2e.ts",
+        "sha256": "12ecffd52828657276f258cb7c0ac1ac66ac606ce963989d212a496ff0373c2c"
+      },
+      {
+        "path": "apps/web/tests/expected/default-model/search.expected.md",
+        "sha256": "422e3a67203652f5789b32596dae0180bd3efad208d4fd402f0aa65fbef4670e"
+      },
+      {
+        "path": "apps/web/tests/model-menu-observer.e2e.ts",
+        "sha256": "590b342d204ef945cffac7538ba7848122dd769ed128808ad6b0e778d48c3c41"
+      },
+      {
+        "path": "packages/client/ui-chat/README.i18n.yaml",
+        "sha256": "6cec69ff1ef0313a239e241312c95ecd6f4795ae7b4b7375d1240d54645bec73"
+      },
+      {
+        "path": "packages/client/ui-chat/README.md",
+        "sha256": "f3bc29bc00d65b6951be212aca00d3b72ede2ac2207e0cc36ab7276f9a95d777"
+      },
+      {
+        "path": "packages/client/ui-chat/README.zh.md",
+        "sha256": "1c6cf96a3e701aaf4afdce141b48cf833f955502e6dae2c43573aecab3821f33"
+      },
+      {
+        "path": "packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx",
+        "sha256": "ced0241056ba7e2a80deda05252f57c7a04c32636aaaa8c8938f4b4a9b8edb47"
+      },
+      {
+        "path": "packages/client/ui-chat/src/client/locale.ts",
+        "sha256": "8d1225ea8bef015be05d9a55cf134864093dbf6ee800a67160850bf6c4a04f5c"
+      },
+      {
+        "path": "packages/client/ui-chat/tests/chat-view.client.spec.tsx",
+        "sha256": "b67af395212e7cacbfeeb675cf6c4ad3f0b6bd1cb5aa4aa02c7bca8a2d042f6c"
+      },
+      {
+        "path": "packages/client/ui-commands/README.i18n.yaml",
+        "sha256": "57ebb2c5255cc64b7313493e07ca828e136162086f5eb7dbe92e2ce8e6dabf6b"
+      },
+      {
+        "path": "packages/client/ui-commands/README.md",
+        "sha256": "783a4671fbae0e476acbc167a7fd566224fd0077c9536398e57ad8a634e6d89d"
+      },
+      {
+        "path": "packages/client/ui-commands/README.zh.md",
+        "sha256": "d46cbc52fe8c95847275b02063f5e016298011c3e0960560ad8bdffe90cf07c9"
+      },
+      {
+        "path": "packages/client/ui-commands/src/client/contract.ts",
+        "sha256": "e399860e780f97e39fa4f903df61bf0da06fd3448d7be0f0ef3872a51d16560f"
+      },
+      {
+        "path": "packages/client/ui-commands/src/client/index.ts",
+        "sha256": "42b9b7526999135ec9e8aced7263553381a5140675040bf2eeab839e5ffd2fac"
+      },
+      {
+        "path": "packages/client/ui-commands/src/client/presentation.ts",
+        "sha256": "222f39e73e2731bccd2c29387ea4e2dd85915c516a077010923c18bf75935253"
+      },
+      {
+        "path": "packages/client/ui-commands/src/client/service.ts",
+        "sha256": "7c5710fe5ef16d5632e5107a1d99f977f3f164cd14f25e0b183e123d80e93be0"
+      },
+      {
+        "path": "packages/client/ui-commands/tests/service.client.spec.ts",
+        "sha256": "cdefb7cb9426d6c82cf4f7d73d0ef919aa2a9bbbfaaafd893da391670d8d7791"
+      },
+      {
+        "path": "packages/client/ui-model-selection/README.i18n.yaml",
+        "sha256": "c7f80c0c3d946c542c9b0e745059b445ed447ba093b10993e442f9ada5c23ab0"
+      },
+      {
+        "path": "packages/client/ui-model-selection/README.md",
+        "sha256": "33b9b8a1bd5182fcc56dae4fa1cc6a2dd5c7f3f0b522ff0ce972f5a41e3267bc"
+      },
+      {
+        "path": "packages/client/ui-model-selection/README.zh.md",
+        "sha256": "77024fa1151a27ae29f6425fd59734095c89905b5a4e892a8a3a3799b84d41f0"
       },
       {
         "path": "packages/client/ui-model-selection/src/client/ModelSelect.tsx",
-        "sha256": "780c48495ecb303d5ff89db616c509559a6d0d5367392f23bd0f6e6fd10b1251"
+        "sha256": "0081129ed90b3d663fa9689f4eff12b77c7f4f1cd0c8ab30b9a0ffb826d88b88"
+      },
+      {
+        "path": "packages/client/ui-model-selection/src/client/index.ts",
+        "sha256": "5c5e995a039c72c564082c5b804c455db466001a8d040d199e8c4a499f166abc"
       },
       {
         "path": "packages/client/ui-model-selection/src/client/locales.ts",
-        "sha256": "3ffcd07c8ee1148263df2de099f5b02e2e5678dcb9df428dc85feb0c3dee675f"
+        "sha256": "75ef5785572378f485587fb15c6e931c15c69ee4e969422051ecc6a5288d8d71"
+      },
+      {
+        "path": "packages/client/ui-model-selection/tests/browser-plugin.client.spec.ts",
+        "sha256": "c62149d387ccbf0093790d43d21f53d8b6fcf197647456143b698645fa133603"
       },
       {
         "path": "packages/client/ui-model-selection/tests/model-select.client.spec.tsx",
-        "sha256": "2f853ddc6d553b618b3567c4d1fc7900a9825426b34a1c7182bb86c522ed3447"
+        "sha256": "c68af9f0356b5102fb01be4ed870e4c44161062e5c1773528b43a0542033493d"
       },
       {
         "path": "packages/client/ui-primitives/README.md",
@@ -1570,6 +1946,34 @@
       {
         "path": "packages/client/ui-sidebar/src/client/SidebarRoot.module.css",
         "sha256": "29353e06142107f77996ea9f1ec6ee505e629f7ded499f9f27a190428cb72245"
+      },
+      {
+        "path": "packages/compaction/compaction-basic/README.i18n.yaml",
+        "sha256": "1fd66ee741d376e5e08937a637b0ec29f2310428430654bffe95f98b297c3c88"
+      },
+      {
+        "path": "packages/compaction/compaction-basic/README.md",
+        "sha256": "88a1a64bfa65ba3b49043d78b86a7a76e02eb132a86d84818a99063068eb5f33"
+      },
+      {
+        "path": "packages/compaction/compaction-basic/README.zh.md",
+        "sha256": "278b211336213e492c1190fecffb01e2f927b69f84967055efa3ade18c232620"
+      },
+      {
+        "path": "packages/compaction/compaction-basic/src/config.ts",
+        "sha256": "86f452bf2bf4e5603899d70f7b1b08405bce3c737e671af8620bdd5997e49ab4"
+      },
+      {
+        "path": "packages/compaction/compaction-basic/src/index.ts",
+        "sha256": "e97660dc31566685fa3c276337879021d396621484ca32c2751d12665a4994b9"
+      },
+      {
+        "path": "packages/compaction/compaction-basic/tests/compaction-basic.spec.ts",
+        "sha256": "362f1743d806108e8853d143bd8430487f3ad92f61c9bf43131712a1d486fb0e"
+      },
+      {
+        "path": "packages/compaction/compaction-basic/tests/runtime-context-admission.spec.ts",
+        "sha256": "35af0e516c7e19f4b44412dbf545b5b7e6122098bbca403e959cb0cda8280a61"
       }
     ],
     "installerHook": {

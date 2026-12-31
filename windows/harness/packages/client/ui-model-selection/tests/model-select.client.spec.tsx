@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { RemoteError, responsiveHooks, SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ModelReasoning } from '@deepseek-ai/dsh-api-settings-controller/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ComponentProps } from 'react'
 import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -211,30 +212,222 @@ describe('ModelSelect catalog badges', () => {
 })
 
 describe('ModelSelect reasoning effort', () => {
-  it('leaves the Prism provider in control until an explicit level is selected, and clears a reselected level', async () => {
-    const identity = { provider: 'myarthub-responses', model: 'gpt-6.3-astra' }
-    const groups = [{id:identity.provider, name:'Prism Dock', models:[{
-      id:identity.model, name:'Astra', reasoning:{efforts:[{id:'high',name:'High'},{id:'persistent',name:'Persistent · 24h'}]},
-    }]}]
-    const directory = createSnapshotStore<ModelDirectoryState>(state({ groups, current:identity }))
+  const route = { provider: 'myarthub-chat', model: 'minimax-m3.1-flash@cn-low' }
+  const switches = {
+    efforts: [{ id: 'enabled', name: 'Enable thinking' }, { id: 'disabled', name: 'Disable thinking' }],
+  }
+
+  function effortRow(value: string, label = zh['menu.effort']) {
+    const row = screen.getByRole('menuitem', { name: name => name.startsWith(label) })
+    expect(within(row).getByText(value)).toBeTruthy()
+    return row
+  }
+
+  function mountRoute(current: ModelSelection, metadata?: ModelReasoning, translate = t) {
+    const snapshot = (levels?: ModelReasoning) => state({
+      current,
+      groups: [{
+        id: current.provider,
+        name: 'Provider',
+        models: [{ id: current.model, name: current.model, ...levels === undefined ? {} : { reasoning: levels } }],
+      }],
+    })
+    const directory = createSnapshotStore(snapshot(metadata))
     const select = vi.fn(async (selection: ModelSelection) => {
-      directory.set(state({ groups, current: selection }))
-      return {ok:true as const,value:undefined}
+      directory.update((draft) => { draft.current = selection })
+      return { ok: true as const, value: undefined }
     })
     render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available
-      directory={directory} load={vi.fn()} resolveText={resolveText} select={select} t={t} />)
-    const trigger = screen.getByRole('button',{name:/Astra/})
-    expect(trigger.textContent).not.toMatch(/Default|默认/)
-    for (const level of ['high', undefined]) {
-      fireEvent.click(trigger)
-      fireEvent.click(screen.getByRole('menuitem',{name:/思考强度/}))
-      const levels=screen.getAllByRole('menuitemradio')
-      expect(levels.map(x=>x.textContent)).toEqual(['高','持续推理 · 最长 24 小时'])
-      fireEvent.click(levels[0]!)
-      await waitFor(()=>expect(select).toHaveBeenLastCalledWith(level ? {...identity,reasoningEffort:level}:identity))
+      directory={directory} load={vi.fn()} resolveText={resolveText} select={select} t={translate} />)
+    const refresh = (levels?: ModelReasoning | null) => {
+      act(() => {
+        if (levels === null) directory.set(state({ current: null, groups: [], status: 'loading', routable: null }))
+        else directory.set(snapshot(levels))
+      })
     }
-    expect(select).toHaveBeenCalledTimes(2)
-    expect(trigger.textContent).not.toMatch(/Default|默认|高/)
+    return { trigger: screen.getByRole('button'), select, refresh, directory }
+  }
+
+  it('keeps the model-decided hint in the Prism root menu and clears a reselected level', async () => {
+    const identity = { provider: 'myarthub-responses', model: 'gpt-6.3-astra' }
+    const { trigger, select } = mountRoute(identity, {
+      efforts: [{ id: 'high', name: 'High' }, { id: 'persistent', name: 'Persistent · 24h' }],
+    })
+    expect(trigger.textContent).toBe(identity.model)
+    expect(trigger.getAttribute('aria-label')).toBe('选择模型，当前 gpt-6.3-astra')
+    for (const label of ['由模型决定', '高']) {
+      fireEvent.click(trigger)
+      fireEvent.click(effortRow(label))
+      const levels = screen.getAllByRole('menuitemradio')
+      expect(levels.map(item => item.textContent)).toEqual(['高', '持续推理 · 最长 24 小时'])
+      expect(levels[0]!.getAttribute('aria-checked')).toBe(String(label === '高'))
+      fireEvent.click(levels[0]!)
+      await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    }
+    expect(select.mock.calls).toEqual([[{ ...identity, reasoningEffort: 'high' }], [identity]])
+    expect(trigger.textContent).toBe(identity.model)
+    fireEvent.click(trigger)
+    expect(effortRow('由模型决定').hasAttribute('disabled')).toBe(false)
+  })
+
+  it.each([{ language: 'zh', copy: zh }, { language: 'en', copy: en }])(
+    'localizes Prism switches in $language and submits the advertised ids', async ({ copy }) => {
+      const { trigger, select } = mountRoute(route, { ...switches, defaultEffort: 'enabled' },
+        key => key in copy ? copy[key as keyof typeof copy] : key)
+      expect(trigger.textContent).toBe(route.model)
+      fireEvent.click(trigger)
+      fireEvent.click(effortRow(copy['effort.modelDecides'], copy['menu.effort']))
+      const levels = screen.getAllByRole('menuitemradio')
+      expect(levels.map(item => item.textContent)).toEqual([copy['effort.enabled'], copy['effort.disabled']])
+      expect(levels.map(item => item.getAttribute('aria-checked'))).toEqual(['false', 'false'])
+      expect(document.activeElement).toBe(levels[0])
+      fireEvent.keyDown(levels[0]!, { key: 'ArrowDown' })
+      expect(document.activeElement).toBe(levels[1])
+      fireEvent.keyDown(levels[1]!, { key: 'Tab' })
+      await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+      expect(select).toHaveBeenLastCalledWith({ ...route, reasoningEffort: 'disabled' })
+      expect(trigger.textContent).toBe(route.model + copy['effort.disabled'])
+      fireEvent.click(trigger)
+      fireEvent.click(effortRow(copy['effort.disabled'], copy['menu.effort']))
+      fireEvent.click(screen.getByRole('menuitemradio', { name: copy['effort.enabled'] }))
+      await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+      expect(select).toHaveBeenLastCalledWith({ ...route, reasoningEffort: 'enabled' })
+      fireEvent.click(trigger)
+      fireEvent.click(effortRow(copy['effort.enabled'], copy['menu.effort']))
+      const selected = screen.getByRole('menuitemradio', { checked: true })
+      expect(selected.title).toBe(copy['effort.clear'])
+      fireEvent.click(selected)
+      await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+      expect(select).toHaveBeenLastCalledWith(route)
+      expect(trigger.textContent).toBe(route.model)
+    },
+  )
+
+  it.each([undefined, { efforts: [] }])('skips the disabled Prism effort row with metadata %j', (metadata) => {
+    const { trigger, select } = mountRoute(route, metadata)
+    expect(trigger.textContent).toBe(route.model)
+    fireEvent.click(trigger)
+    const effort = effortRow('不可调节')
+    const model = screen.getByRole('menuitem', { name: /^模型/ })
+    expect(effort.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(effort)
+    expect(screen.queryByText(zh['empty.efforts'])).toBeNull()
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(model)
+    fireEvent.keyDown(model, { key: 'Tab' })
+    const checked = screen.getByRole('menuitemradio', { name: route.model })
+    expect(document.activeElement).toBe(checked)
+    fireEvent.keyDown(checked, { key: 'Escape' })
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /^模型/ }))
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, { efforts: [] }])('clears a stale Prism effort even with no choices (%j)', async (metadata) => {
+    const { trigger, select } = mountRoute({ ...route, reasoningEffort: 'low' }, metadata)
+    expect(trigger.title).toBe(`${route.model} · 已失效`)
+    fireEvent.click(trigger)
+    fireEvent.click(effortRow('已失效'))
+    const clear = screen.getByRole('menuitem', { name: '清除失效的思考强度' })
+    expect(document.activeElement).toBe(clear)
+    expect(screen.queryByRole('menuitemradio')).toBeNull()
+    expect(screen.queryByText(zh['empty.efforts'])).toBeNull()
+    expect(select).not.toHaveBeenCalled()
+    fireEvent.keyDown(clear, { key: 'Tab' })
+    await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    expect(select.mock.calls).toStrictEqual([[route]])
+    expect(trigger.textContent).toBe(route.model)
+    fireEvent.click(trigger)
+    expect(effortRow('不可调节').hasAttribute('disabled')).toBe(true)
+  })
+
+  it('lets the user replace a removed Prism effort while the pane is open', async () => {
+    const { trigger, select, refresh } = mountRoute({ ...route, reasoningEffort: 'high' }, reasoning)
+    fireEvent.click(trigger)
+    fireEvent.click(effortRow('高'))
+    refresh(switches)
+    expect(select).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: '清除失效的思考强度' }))
+    const levels = screen.getAllByRole('menuitemradio')
+    expect(levels.map(item => item.textContent)).toEqual(['开启', '关闭'])
+    fireEvent.click(levels[0]!)
+    await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    expect(select.mock.calls).toStrictEqual([[{ ...route, reasoningEffort: 'enabled' }]])
+  })
+
+  it('submits the same Prism route without the stale effort when the model is reselected', async () => {
+    const { trigger, select } = mountRoute({ ...route, reasoningEffort: 'low' }, switches)
+    fireEvent.click(trigger)
+    expect(effortRow('已失效')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: route.model }))
+    await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    expect(select.mock.calls).toStrictEqual([[route]])
+    fireEvent.click(trigger)
+    expect(effortRow('由模型决定')).toBeTruthy()
+  })
+
+  it.each(['loading', 'error'] as const)('keeps the saved effort during catalog %s', (status) => {
+    const current = { ...route, reasoningEffort: 'low' }
+    const { trigger, select, directory } = mountRoute(current, switches)
+    act(() => { directory.update((draft) => {
+      draft.status = status
+      draft.routable = null
+      if (status === 'error') draft.error = 'catalog unavailable'
+    }) })
+    fireEvent.click(trigger)
+    expect(screen.queryByText(zh['effort.stale'])).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: route.model }))
+    expect(select).not.toHaveBeenCalled()
+    expect(directory.getSnapshot().current).toEqual(current)
+  })
+
+  it('preserves an unlisted effort when reselecting a non-Prism model', () => {
+    const current = { provider: 'gateway', model: route.model, reasoningEffort: 'low' }
+    const { trigger, select } = mountRoute(current, switches)
+    fireEvent.click(trigger)
+    expect(effortRow('low')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: route.model }))
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('returns to the model row when a refresh removes the open Prism effort choices', () => {
+    const { trigger, refresh, select } = mountRoute(route, switches)
+    fireEvent.click(trigger)
+    fireEvent.click(effortRow('由模型决定'))
+    expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: '开启' }))
+    refresh({ efforts: [] })
+    expect(effortRow('不可调节').hasAttribute('disabled')).toBe(true)
+    const model = screen.getByRole('menuitem', { name: /^模型/ })
+    expect(document.activeElement).toBe(model)
+    refresh(switches)
+    fireEvent.keyDown(model, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(effortRow('由模型决定'))
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('keeps the model picker accessible when a Host reset clears the Prism route and catalog', () => {
+    const { trigger, refresh } = mountRoute(route, switches)
+    fireEvent.click(trigger)
+    fireEvent.click(effortRow('由模型决定'))
+    refresh(null)
+    expect(screen.getByText(zh['status.loading'])).toBeTruthy()
+    expect(document.activeElement).toBe(trigger)
+    refresh(switches)
+    fireEvent.keyDown(trigger, { key: 'Tab' })
+    expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: route.model }))
+  })
+
+  it('keeps provider labels and defaults outside Prism and hides the row without metadata', () => {
+    const { trigger, refresh } = mountRoute({ provider: 'gateway', model: route.model }, switches)
+    fireEvent.click(trigger)
+    fireEvent.click(effortRow('Default'))
+    const levels = screen.getAllByRole('menuitemradio')
+    expect(levels.map(item => item.textContent)).toEqual(['Default', 'Enable thinking', 'Disable thinking'])
+    fireEvent.keyDown(levels[0]!, { key: 'Escape' })
+    refresh()
+    expect(screen.queryByRole('menuitem', { name: /思考强度/ })).toBeNull()
   })
 
   it('renders effort names without descriptions and submits the effort as part of the session selection', async () => {

@@ -8,7 +8,9 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Prism Dock keeps chat, local DSH tools, image and video generation, and the library in one desktop workspace. The 0.3.3 development build uses DSH 0.3.0-rc.1 and Electron 44.11.5, pinned in [source-lock.json](source-lock.json).
+Prism Dock keeps chat, local DSH tools, image and video generation, and the library in one desktop workspace. Windows 0.3.4 uses DSH 0.3.0-rc.1 and Electron 44.11.5, pinned in [source-lock.json](source-lock.json).
+
+Install this unsigned update manually after exiting Prism Dock. Run the connection test in Network settings to check each site's Windows gateway without signing in. The test only runs on request and expects HTTP 204, not a web page. A successful check does not verify account access or billing.
 
 ## Table of Contents
 
@@ -26,6 +28,10 @@ Network settings are available before login and from account/general settings. A
 
 Select a site, then authorize in the system browser or use your own site API key. Both modes use the dedicated /client-gateway/windows ingress, without a public fallback. Browser authorization binds a local device key protected by the OS. The website lists client usage and revocation, never an exportable client API key. After upgrading a legacy account, sign in again and revoke the old key on the website if no longer used. Quitting preserves sign-in; signing out clears this computer's credential after the Host stops. The corresponding gateway must be enabled before connecting.
 
+The local browser receipt follows the browser color scheme and removes the query immediately. It reports success only after the client confirms the account, loads a usable catalog and saves the grant. It attempts to close a new success tab; existing history, expanded help and non-success outcomes keep the tab open. Use Alt + Tab to return to the app.
+
+Browser-authorized sessions can start from a cached catalog. While the window is visible, they check the allowed directory about every five minutes and catch up when shown again. Background failures retain the previous list without opening a login prompt; the gateway still enforces current permissions. Manually entered API keys are not polled. Auto labels the standard Gemini Ultra route with `@ultra`; fixed groups keep the original provider ID. Search for `hydrogen` or `gemini-count` to locate counted routes. Names containing brackets or Chinese characters use a supported JSON protocol, not a native Gemini URL.
+
 Select **图像** (Images) or **视频** (Video) in the sidebar and choose a generation model. Controls appear below the prompt. Changing models resets the options. The panels share the model list fetched at sign-in; changing a parameter does not call the website. Refresh the list if permissions change.
 
 - Images: choose an aspect ratio, pixel size and 1–4 outputs. Supported GPT Image 2 routes also offer custom dimensions and quality. Automatic quality omits `quality`. For example, 1920 × 1088, high quality and three outputs send `size: "1920x1088"`, `quality: "high"` and `n: 3` in a single request.
@@ -34,6 +40,12 @@ Select **图像** (Images) or **视频** (Video) in the sidebar and choose a gen
 The main process validates the selection and shows the model, prompt and parameters in a separate confirmation window. Returning to edit or pressing Escape sends nothing. After approval, the site determines charges. Results and parameters stay in the local account library. Preview and save each image separately; check pending videos by their original task ID. Partial or uncertain outcomes never trigger an automatic resubmission.
 
 Reasoning choices vary by exact model and native protocol. The menu shows only levels declared by the site for that model or confirmed for its provider; unknown models do not get guessed choices. There is no separate Default option; leave effort unselected to follow the provider default, and click the selected level again to clear it. Select **Persistent · up to 24h** in the reasoning menu for GPT-6.3 Astra or Astra Sale to request sustained reasoning. Responses models can show or hide this choice with `capabilities.persistent`. It sends a hosted `clock` tool and `reasoning.experimental.persistent.deadline` set to `24h`, without fixed effort. The deadline is an upper bound. Long sessions can cost more and still depend on the provider and connection timeouts.
+
+Type `/`, choose **Context window**, enter a value such as `128k` or `128000` in the composer and press Enter or click Send. You can also type `/context 128k` directly. The command runs locally without opening a dialog or calling a model. Invalid or out-of-range values stay in the composer for correction. A successful command replaces the current route’s window and sets the default for new chats on this device and account. Smaller routes cap it without changing the saved value. Use `/context max` to restore automatic maximums. Explicit windows on other routes and separate input/output preferences are preserved.
+
+Use **Context and output** in the model menu for per-route overrides and an estimate of current usage when available. Empty fields follow the account default or the corresponding route maximum. Resetting a route does not clear the account default. The client reads limits from its existing model directory and labels missing fields as built-in references, estimates from the window, or client safeguards.
+
+Input and output share the window. Each automatic request accounts for the estimated prompt, including history and tools, before allocating output. A smaller explicit request remains smaller. Manual input and output reservations must fit together. Provider tokenization, reasoning and segment limits can still shorten a reply. A truncated turn is not a completed task and does not trigger automatic continuation.
 
 Text requests use the original DSH adapter and recovery events through an authenticated, single-attempt API relay. Prism Dock routes inherit the official normal retry policy: up to five automatic retries for eligible transient model errors, with the original backoff and cancellation behavior. The SDK and relay do not add another retry layer. The client does not persist text-operation receipts, cache model responses or block later requests after a connection failure. Legacy text receipts are left untouched and ignored. DSH context compaction and image-budget recovery remain available.
 

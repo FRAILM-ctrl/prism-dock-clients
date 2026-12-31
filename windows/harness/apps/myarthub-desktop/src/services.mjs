@@ -12,6 +12,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { responseFailure } from './network-errors.mjs'
 import { ModelOverrides } from './model-overrides.mjs'
+import { TokenPreferences } from './token-preferences.mjs'
 import { OfficialConfigStore } from './config.mjs'
 import { createBroker } from './broker.mjs'
 import { providerProfiles } from './plugin.mjs'
@@ -34,22 +35,31 @@ import { ConversationBilling } from './billing.mjs'
 import { isBillingSession } from './billing-session.mjs'
 import { productIdentity } from './product-identity.mjs'
 import { catalogRelease, fetchCatalog, needsCatalogUpgrade } from './prism-catalog.mjs'
+import { watchClientCatalog } from './client-catalog-sync.mjs'
 
 /** Prepare product services before the official Host can initialize its plugins. */
 export async function createMyArtHubServices({ account: initialAccount, vault, origin, root, network, catalog, studioPayload }) {
 const context = resolveAccountContext(app.getPath('userData'), initialAccount.account.id)
 const accountDirectory = context.directory
+const limits = new TokenPreferences(join(accountDirectory, 'token-limits-v1.json'))
 const clocks = new TaskClocks(join(accountDirectory,'persistent-deadlines.json'),publish)
 const overrides = new ModelOverrides(join(accountDirectory,'model-overrides.json'), content =>
   providerProfiles({ origin: 'http://127.0.0.1:1', epoch:'validation-only' },content))
 let effective,media,mediaStatus
 function applyModels(result) {
   effective = result
-  channel.send({ type:'myarthub-config', value:result.active })
+  channel.send({ type:'myarthub-config', value:limits.project(result.active, configs.current.content) })
   if(result.conflict) notice='官方配置与本地修改冲突，继续使用已保存的本地配置'
 }
 async function manageModels({operation,value,version}) {
   const base=configs.current.content
+  if (operation === 'limits-read') return limits.read(effective.active, base, value)
+  if (operation === 'limits-save' || operation === 'context-default') {
+    await limits.save(effective.active, base, value, version, operation)
+    applyModels(effective)
+    publish()
+    return limits.read(effective.active, base, value)
+  }
   const snapshot=()=>({content:effective.content,version:configs.current.version,custom:!!overrides.saved,conflict:!!effective.conflict})
   if(operation==='read')return snapshot()
   if(version!==configs.current.version)throw new Error('官方配置已更新，请重新打开编辑器')
@@ -119,7 +129,7 @@ function newStudio() { return createStudio({
 let studio
 function state() { return { studioRevision, persistentTasks: account ? clocks.snapshot() : [], account: account?.account ?? null, configVersion: configs?.current?.version, notice, mediaStatus, mediaModels: effective?.active.models.filter(m=>m.kind==='text').map(m=>({
     provider:'myarthub-'+m.protocol,id:m.publicId,audio:m.protocol!=='messages'&&m.capabilities?.audio===true,
-    video:canReadVideo(m)
+    video:canReadVideo(m), ...(limits.has(m) ? { customLimits: true } : {})
   })), tasks: [...imageTasks.values()],
   startup: startup.snapshot(), balanceCny: account ? billing.balanceCny : null, billingRevision: billing.revision } }
 function publish() {
@@ -139,21 +149,49 @@ async function request(path, options = {}, boundAccount = account) {
   }
   return response
 }
-async function refreshConfig(initial) {
+let lastCatalogRead = { readAt: 0 }, stopCatalogWatch, pageLoaded = false
+async function refreshConfig(initial, background) {
+  // Replacing the snapshot invalidates any older, in-flight background read.
+  if (!background) lastCatalogRead = { ...lastCatalogRead }
   // Allow time to finish browser authorization. Each individual catalog request still times out in 30 s.
   const content = initial ?? await fetchCatalog(account, fetch, nativeLifetime.signal, account.userId ? 240_000 : 30_000, studio.seed)
   const candidate = catalogRelease(content, configs.current)
+  if (background && candidate === configs.current && lastCatalogRead.applied === candidate) {
+    studio.seed(background.payload)
+    lastCatalogRead = { readAt: Date.now(), applied: candidate }
+    return
+  }
   // Semantic validation uses the installed adapter before committing the official file.
   providerProfiles({ origin: 'http://127.0.0.1:1', epoch: 'validation-only' }, candidate.content)
   const release = await configs.apply(candidate)
-  notice = `已读取 ${content.models.length} 个站点模型`
-  applyModels(overrides.resolve(release.content)); publish()
+  if (background && !background.valid()) return
+  if (background) studio.seed(background.payload)
+  else notice = `已读取 ${content.models.length} 个站点模型`
+  applyModels(overrides.resolve(release.content))
+  lastCatalogRead = { readAt: Date.now(), applied: release }
+  publish()
+}
+function followCatalog() {
+  // Host readiness and the first renderer load may arrive in either order.
+  if (!accepting || !pageLoaded || !window || stopCatalogWatch) return
+  stopCatalogWatch = watchClientCatalog({
+    account, target: window, signal: nativeLifetime.signal, transport: network.fetch,
+    current: () => lastCatalogRead,
+    commit(content, payload, valid) {
+      // Only serialize the commit. A slow directory response must never hold up logout.
+      actions = actions.catch(() => {}).then(() => {
+        if (accepting && valid()) return jobs.run(() => refreshConfig(content, { payload, valid }))
+      })
+      return actions
+    },
+  })
 }
 async function stopServices() {
   accepting = false
   channel.close()
   startup.reset()
   nativeLifetime.abort()
+  stopCatalogWatch = undefined
   await clocks.close()
   if (saveDialogs) { notice = '工作区正在停止，请先结束图片保存对话框'; publish() }
   await Promise.all([channel.idle(), jobs.idle()])
@@ -184,14 +222,18 @@ async function initializeAccount() {
   try { preferences = JSON.parse(await readFile(join(accountDirectory, 'preferences.json'), 'utf8')) }
   catch (error) { if (error.code !== 'ENOENT') throw error; preferences = { manualDefault: false } }
   try { await overrides.load() } catch { notice='无法加载本地模型配置，原文件已保留' }
+  try { await limits.load() } catch { notice='无法加载模型限制，原文件已保留' }
   if (catalog || !configs.current) await refreshConfig(catalog)
-  else if (needsCatalogUpgrade(configs.current)) {
+  else if (!account.userId && needsCatalogUpgrade(configs.current)) {
     try { await refreshConfig() }
     catch {
       effective = overrides.resolve(configs.current.content)
       notice = '已保留本地模型列表，请联网后更新模型以恢复工具与音频能力'
     }
-  } else effective = overrides.resolve(configs.current.content)
+  } else {
+    effective = overrides.resolve(configs.current.content)
+    lastCatalogRead = { readAt: 0, applied: configs.current }
+  }
   catalog = undefined
   if (receipts.warnings.length) notice += ' · 部分生图记录未恢复；原文件保留，未重新生成'
   startup.advance('profile')
@@ -240,6 +282,7 @@ async function prepareHost() {
   })
   accepting = true
   channel.open()
+  followCatalog()
   // The window can finish loading before the host finishes opening. Do not
   // move an already-ready workspace back into the timed host stage: that
   // re-arms the 180s startup timeout and can interrupt long-running tools.
@@ -305,7 +348,8 @@ function imageServices(owner = account, lifetime = nativeLifetime, store = recei
 async function persistPreferences() { await writeFile(join(accountDirectory, 'preferences.json'), JSON.stringify(preferences), { mode: 0o600 }) }
 async function nativeOperation(action, value) {
   if (!accepting) throw new Error('工作区正在停止，本次操作未执行')
-  if (action === 'initialize') return { origin: broker.origin, access: broker.access, epoch: broker.epoch, content: effective.active, manualDefault: preferences.manualDefault }
+  if (action === 'initialize') return { origin: broker.origin, access: broker.access, epoch: broker.epoch,
+    content: limits.project(effective.active, configs.current.content), manualDefault: preferences.manualDefault }
   if (action === 'media-open') return media.open(value)
   if (action === 'media-close') {media.close(value.token);mediaStatus=undefined;publish();return {}}
   if (action === 'personal-default') { preferences.manualDefault = true; await persistPreferences(); return {} }
@@ -458,8 +502,15 @@ return {
   onHostMessage: (message, send) => channel.handle(message, send),
   onHostStopping: stopServices,
   onWindow: (next, lifecycle) => {
+    stopCatalogWatch?.()
+    stopCatalogWatch = undefined
+    pageLoaded = false
     window = next; controls = lifecycle
-    next.webContents.on('did-finish-load', () => { startup.advance('ready'); publish() })
+    next.webContents.on('did-finish-load', () => {
+      if (window !== next) return
+      pageLoaded = true
+      startup.advance('ready'); publish(); followCatalog()
+    })
     next.once('closed', () => { if (window === next) window = undefined })
   },
 }

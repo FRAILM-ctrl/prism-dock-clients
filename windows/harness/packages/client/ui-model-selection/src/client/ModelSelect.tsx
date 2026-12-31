@@ -1,10 +1,9 @@
 /**
  * ModelSelect: the composer's named model seat (`conversation.input.model`).
  * Two-level selection per figma 496:26454's MenuDropdown: the root menu is
- * the Model / Effort row pair (label + current value + a right chevron),
- * each drilling into its own list — the provider-grouped model list over
- * the shared directory, and the effort levels. The trigger (313:14108's
- * ToggleButton) shows both: model name + effort in the caption tone.
+ * the Model row and, when available, the Effort row. Prism keeps the
+ * Effort row visible but disabled when there is no choice or stale value to clear.
+ * Only an explicit Prism effort adds a caption to the trigger.
  * Model catalogs above four entries show search, which retains focus while
  * ↑/↓ cycle the highlighted result; Enter and Tab accept it. Smaller model
  * catalogs, root panes, and effort panes move focus between rows. Escape and Shift+Tab leave a drilled pane first and otherwise close
@@ -51,7 +50,7 @@ import { orderModelProviders } from './provider-order.ts'
 type Pane =
   | { kind: 'root' }
   | { kind: 'model' }
-  | { kind: 'effort' }
+  | { kind: 'effort'; fromPrism: boolean }
   | { kind: 'detail'; pane: ModelMenuPaneRef }
 
 /** Any pane reached by drilling from the root menu. */
@@ -59,7 +58,6 @@ type DrilledPane = Exclude<Pane, { kind: 'root' }>
 
 const ROOT_PANE: Pane = { kind: 'root' }
 const MODEL_PANE: DrilledPane = { kind: 'model' }
-const EFFORT_PANE: DrilledPane = { kind: 'effort' }
 
 // DeepSeek's own routes accept `off` in requests, but conversations with thinking
 // disabled give poor results, so the seat offers it only as the model's default.
@@ -150,11 +148,14 @@ export function ModelSelect(
     : choices.findIndex(c => c.selection.provider === state.current?.provider && c.selection.model === state.current.model)
   const currentChoice = choices[selectedIndex]
   const reasoning = currentChoice?.model.reasoning
-  const implicitEffort = currentChoice?.selection.provider.startsWith('myarthub-') === true && reasoning?.defaultEffort === undefined
-  const effectiveEffort = state.current?.reasoningEffort ?? reasoning?.defaultEffort
+  const isPrism = state.current?.provider.startsWith('myarthub-') === true
+  const defaultEffort = isPrism ? undefined : reasoning?.defaultEffort
+  const effectiveEffort = state.current?.reasoningEffort ?? defaultEffort
   const effortName = useCallback((level: ModelReasoningEffort): string => {
-    if (!implicitEffort) return level.name
+    if (!isPrism) return level.name
     switch (level.id) {
+      case 'enabled': return t('effort.enabled')
+      case 'disabled': return t('effort.disabled')
       case 'minimal': return t('effort.minimal')
       case 'low': return t('effort.low')
       case 'medium': return t('effort.medium')
@@ -164,14 +165,16 @@ export function ModelSelect(
       case 'persistent': return t('effort.persistent')
       default: return level.name
     }
-  }, [implicitEffort, t])
+  }, [isPrism, t])
   const activeLevel = reasoning?.efforts.find(level => level.id === effectiveEffort)
+  const staleEffort = isPrism && state.status === 'ready' && state.routable === true
+    && currentChoice !== undefined && state.current?.reasoningEffort !== undefined && !activeLevel
   let effortLabel: string | undefined
-  if (currentChoice !== undefined) {
-    if (!reasoning) effortLabel = state.retainedEffort
-    else if (activeLevel) effortLabel = effortName(activeLevel)
-    else if (effectiveEffort !== undefined) effortLabel = effectiveEffort
-    else if (!implicitEffort) effortLabel = t('effort.providerDefault')
+  if (activeLevel) effortLabel = effortName(activeLevel)
+  else if (staleEffort) effortLabel = t('effort.stale')
+  else if (!isPrism && currentChoice !== undefined) {
+    if (reasoning === undefined) effortLabel = state.retainedEffort
+    else effortLabel = effectiveEffort ?? t('effort.providerDefault')
   }
   const hidesOff = currentChoice !== undefined && OFF_HIDDEN_PROVIDERS.has(currentChoice.selection.provider)
   const effortChoices = useMemo<readonly EffortChoice[]>(() => {
@@ -180,7 +183,7 @@ export function ModelSelect(
       ? reasoning.efforts.filter(effort => effort.id !== 'off' || effort.id === reasoning.defaultEffort)
       : reasoning.efforts
     return [
-      ...reasoning.defaultEffort === undefined && !implicitEffort
+      ...reasoning.defaultEffort === undefined && !isPrism
         ? [{ key: 'provider-default', effort: undefined, label: t('effort.providerDefault') }]
         : [],
       ...offered.map((effort: ModelReasoningEffort) => ({
@@ -189,7 +192,13 @@ export function ModelSelect(
         label: effortName(effort),
       })),
     ]
-  }, [reasoning, hidesOff, t, implicitEffort, effortName])
+  }, [reasoning, hidesOff, t, isPrism, effortName])
+  const showEffort = reasoning !== undefined || (isPrism && currentChoice !== undefined)
+  const hasEffortActions = staleEffort || effortChoices.length > 0
+  const effortUnavailable = isPrism && !hasEffortActions
+  let menuEffortLabel = effortLabel
+  if (effortUnavailable) menuEffortLabel = t('effort.unavailable')
+  else if (isPrism && effortLabel === undefined) menuEffortLabel = t('effort.modelDecides')
   const { pending } = state
   const busy = pending !== null
 
@@ -225,12 +234,17 @@ export function ModelSelect(
   // Pane switches unmount the focused row; restore focus inside the menu so
   // keyboard navigation remains available.
   const paneFocus = useRef<'drill' | DrilledPane | null>(null)
-  const previousShowSearch = useRef(showSearch)
+  const previous = useRef({ showSearch, pane, staleEffort })
   useEffect(() => {
-    const changedSearchMode = previousShowSearch.current !== showSearch
-    previousShowSearch.current = showSearch
-    const intent = paneFocus.current ?? (changedSearchMode && pane.kind === 'model' ? 'drill' : null)
+    const changedSearchMode = previous.current.showSearch !== showSearch
+    const changedStaleEffort = previous.current.staleEffort !== staleEffort
+    const leftPrismEffort = previous.current.pane.kind === 'effort' && previous.current.pane.fromPrism
+    previous.current = { showSearch, pane, staleEffort }
+    let intent = paneFocus.current
     paneFocus.current = null
+    if (pane.kind === 'model' && (changedSearchMode || leftPrismEffort)) intent ??= 'drill'
+    if (pane.kind === 'effort' && changedStaleEffort) intent ??= 'drill'
+    if (pane.kind === 'root' && leftPrismEffort) intent ??= MODEL_PANE
     if (!open || intent === null) return
     if (intent === 'drill') {
       if (pane.kind === 'detail') {
@@ -257,7 +271,7 @@ export function ModelSelect(
         .find(button => button.dataset.modelMenuPane === intent.pane.key)
       : itemRefs.current[intent.kind === 'effort' ? 1 : 0]
     ;(cell !== null && cell !== undefined && !cell.disabled ? cell : triggerRef.current)?.focus()
-  }, [open, pane, showSearch, mobile])
+  }, [open, pane, showSearch, mobile, staleEffort])
 
   useEffect(() => {
     const viewport = groupsRef.current
@@ -280,6 +294,10 @@ export function ModelSelect(
   }, [changeQuery])
   const dismissToast = useCallback((): void => { setToast(null) }, [])
 
+  // A Host reset can clear the route itself before the replacement catalog arrives.
+  if (pane.kind === 'effort' && (pane.fromPrism || isPrism) && !hasEffortActions) {
+    setPane(currentChoice === undefined ? MODEL_PANE : ROOT_PANE)
+  }
   if (!available) return null
 
   const show = (): void => {
@@ -448,7 +466,7 @@ export function ModelSelect(
   }
 
   const choose = (selection: ModelSelection): void => {
-    if (state.current?.provider === selection.provider && state.current.model === selection.model) {
+    if (!staleEffort && state.current?.provider === selection.provider && state.current.model === selection.model) {
       closeAfterSelection()
       return
     }
@@ -585,11 +603,18 @@ export function ModelSelect(
                 </span>
                 <IconChevronRightOutlineRegular className={css.cellChevron} />
               </button>
-              {reasoning !== undefined && (
-                <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { drill(EFFORT_PANE) }}>
+              {showEffort && (
+                <button
+                  ref={itemRef()}
+                  type="button"
+                  role="menuitem"
+                  className={clsx(css.cell, effortUnavailable && css.option)}
+                  disabled={effortUnavailable}
+                  onClick={() => { drill({ kind: 'effort', fromPrism: isPrism }) }}
+                >
                   <span className={css.cellLabel}>{t('menu.effort')}</span>
-                  <span className={css.cellValue}>{effortLabel}</span>
-                  <IconChevronRightOutlineRegular className={css.cellChevron} />
+                  <span className={css.cellValue}>{menuEffortLabel}</span>
+                  {!effortUnavailable && <IconChevronRightOutlineRegular className={css.cellChevron} />}
                 </button>
               )}
               {renderSlot('conversation.input.model.options', { ...controls, openPane: (pane) => { drill({ kind: 'detail', pane }) } })}
@@ -708,19 +733,31 @@ export function ModelSelect(
                 </div>
               )}
               <div className={clsx(css.groups, 'scrollable')}>
-                {effortChoices.length === 0
+                {staleEffort && (
+                  <button
+                    ref={itemRef()}
+                    type="button"
+                    role="menuitem"
+                    className={css.option}
+                    disabled={locked || busy}
+                    onClick={() => { chooseEffort(undefined) }}
+                  >
+                    <span className={css.modelName}>{t('effort.clearStale')}</span>
+                  </button>
+                )}
+                {!hasEffortActions
                   ? <div className={css.empty}>{t('empty.efforts')}</div>
                   : effortChoices.map(level => (
                     <button
                       ref={itemRef()}
                       type="button"
                       role="menuitemradio"
-                      title={implicitEffort && effectiveEffort === level.effort ? t('effort.clear') : undefined}
+                      title={isPrism && effectiveEffort === level.effort ? t('effort.clear') : undefined}
                       aria-checked={effectiveEffort === level.effort}
                       className={clsx(css.option, effectiveEffort === level.effort && css.selected)}
                       key={level.key}
                       disabled={busy}
-                      onClick={() => { chooseEffort(implicitEffort && effectiveEffort === level.effort ? undefined : level.effort) }}
+                      onClick={() => { chooseEffort(isPrism && effectiveEffort === level.effort ? undefined : level.effort) }}
                     >
                       <span className={css.optionCopy}>
                         <span className={css.modelName}>{level.label}</span>

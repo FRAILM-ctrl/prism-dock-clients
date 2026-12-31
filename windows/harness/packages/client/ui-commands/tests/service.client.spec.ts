@@ -454,6 +454,48 @@ describe('candidates', () => {
       expect(rows.every(row => row.section === undefined)).toBe(true)
     })
 
+    it('a local argument command uses the same command row and claim for both launchers, typing and draft recovery', async () => {
+      const { command, source, listCalls, executeCalls } = await bench({ commands: () => Promise.resolve({ commands: SHIPPED }) })
+      const session = proj('s1')
+      const submit = vi.fn(async () => ({ kind: 'success' as const }))
+      const signal = new AbortController().signal
+      command.register({
+        name: 'context', label: () => '上下文长度', available: () => true,
+        ui: {
+          kind: 'localInput', alias: '上下文长度',
+          claim: (_s, token) => ({ name: 'context', token: token + ' ', hint: '128k', submit }),
+        },
+      })
+      for (const token of ['/context', '/CONTEXT', '/上下文长度']) {
+        expect(source.matchSpace!(session, token)).toHaveProperty('claim.token', token + ' ')
+        expect(await source.matchClaim!(session, token, signal)).toHaveProperty('token', token + ' ')
+        expect(await source.matchEnter!(session, token + ' 128k', signal, { attachments: 0 })).toHaveProperty('claim.token', token + ' ')
+      }
+      await expect(source.matchEnter!(session, '/context 128k', signal, { attachments: 1 })).rejects.toThrow('attachmentsUnsupported')
+      expect(listCalls).toEqual([])
+      const rows = await source.candidates(session, req(''))
+      const compact = rows.findIndex(c => c.name === 'compact')
+      expect(rows[compact + 1]).toMatchObject({ name: 'context', section: 'command:section.commands' })
+      for (const term of ['context', '上下文', '长度']) {
+        expect((await source.candidates(session, req(term))).map(c => c.name)).toEqual(['context'])
+      }
+      expect(await source.candidates(session, req('context', 'inline'))).toEqual([])
+      expect(source.onPick({
+        session, position: 'inline', action: 'pick', candidate: { name: 'context' }, via: 'menu',
+        span: { start: 1, end: 2, draftRev: 2 },
+      })).toBeUndefined()
+      expect(source.matchSpace!(session, 'context')).toBeUndefined()
+      expect(await source.matchClaim!(session, '/contextual', signal)).toBeUndefined()
+      expect(await source.matchEnter!(session, '/contextual 128k', signal, { attachments: 0 })).toBeUndefined()
+      const outcome = menuPick(source, 'context', session)
+      if (outcome === undefined || outcome === 'handled' || !('claim' in outcome)) throw new Error('expected local claim')
+      expect(outcome.claim).toMatchObject({ token: '/context ', hint: '128k' })
+      expect(submit).not.toHaveBeenCalled()
+      await outcome.claim.submit('128k', new Context(), [])
+      expect(submit).toHaveBeenCalledTimes(1)
+      expect(executeCalls).toEqual([])
+    })
+
     it('an action contribution: the menu pick consumes the span and runs it; bare enter runs it even with attachments; an argued line misses', async () => {
       const run = vi.fn()
       const { command, source, mint, warm } = await bench({ commands: () => Promise.resolve({ commands: SHIPPED }) })

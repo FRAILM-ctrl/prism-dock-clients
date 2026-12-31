@@ -1,3 +1,9 @@
+/** A site returning its home page is reachable but is not a Windows gateway. */
+export function gatewayHealth(response) {
+  if (response.status === 204 && !response.redirected) return { ok: true, stage: 'http' }
+  return { ok: false, stage: 'gateway', message: '专属网关未正常响应，请切换站点或稍后重试。' }
+}
+
 /** Safe user diagnostics never include proxy URLs, passwords or raw HTML. */
 export function networkFailure(error, stage='connection') {
   if(error?.name==='MyArtHubNetworkError') return error

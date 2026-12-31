@@ -367,8 +367,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
                           const ResetReceiptHost(),
                         ],
                       ],
-                      // Daily update check + install resume (draws nothing).
-                      const UpdateLaunchCheck(),
+                      // On Android the shared home gate owns the Prism feed.
+                      if (ref.watch(operatingSystemProvider) != 'android') const UpdateLaunchCheck(),
                       // The voice model chosen during setup: download, resume, ready / failed notices (draws nothing).
                       const VoiceModelHost(),
                       // 公测版: once in a while, an invitation to star the project (draws nothing).

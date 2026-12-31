@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../state/android_features.dart';
 import '../../state/star_prompt.dart' show starPromptGateProvider, starPromptProvider;
 import '../../state/update_state.dart';
 import '../../update/release.dart' show releaseNotesFor;
@@ -18,6 +19,7 @@ import '../common/app_sheet.dart';
 import '../common/sheet_title_bar.dart';
 import '../settings/settings_widgets.dart' show SettingsSection;
 import '../phone/android_shell_page.dart';
+import '../prism/update.dart';
 import '../shell/brand_mark.dart';
 import '../star/star_prompt_dialog.dart' show openStarProject;
 import '../theme/app_icons.dart';
@@ -32,6 +34,7 @@ Future<void> showUpdateSheet(BuildContext context) =>
 /// Looks for an update on request (设置 → 关于): opens the sheet when there is
 /// one, otherwise says so in a snack bar.
 Future<void> checkForUpdates(BuildContext context, WidgetRef ref) async {
+  if (ref.read(operatingSystemProvider) == 'android') return checkPrismUpdate(context, ref);
   final controller = ref.read(appUpdateProvider.notifier);
   await controller.ready;
   if (!context.mounted) return;

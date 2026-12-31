@@ -10,7 +10,7 @@ abstract final class AppInfo {
   /// Keep call preferences intact while Prism Dock hides the calling UI.
   static bool get voiceCallsEnabled => false;
 
-  static const version = String.fromEnvironment('DSH_APP_VERSION', defaultValue: '0.7.8+24');
+  static const version = String.fromEnvironment('DSH_APP_VERSION', defaultValue: '0.7.10+26');
 
   /// "1.0.0 (1)" for display.
   static String get displayVersion {

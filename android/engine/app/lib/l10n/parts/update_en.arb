@@ -1,5 +1,11 @@
 {
   "updateCheck": "Check for updates",
+  "prismUpdateInterval": "On launch or resume, at least 6 hours apart",
+  "prismUpdateDownload": "Confirm download",
+  "prismUpdatePermission": "Allow Prism Dock to install unknown apps in system settings. Return here and tap Install again.",
+  "prismUpdateSettings": "Open settings",
+  "prismUpdateDownloadFailed": "Download failed. Check your connection and free space, then try again.",
+  "prismUpdateOpen": "View update",
   "updateAutoCheck": "Check automatically",
   "updateAutoCheckDaily": "Once a day",
   "updateTileDownloading": "Downloading",

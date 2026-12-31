@@ -8,7 +8,7 @@ void main() {
   test('Prism Dock standalone identity and built-in routes', () {
     expect(AppInfo.name, 'Prism Dock');
     expect(AppInfo.wordmark, AppInfo.name);
-    expect(AppInfo.version, '0.7.8+24');
+    expect(AppInfo.version, '0.7.10+26');
     for (final route in ['workspaces', 'plugins', 'agent-team', 'schedules']) {
       expect(pageLinkId(Uri.parse('dshgo://open/$route')), route);
     }

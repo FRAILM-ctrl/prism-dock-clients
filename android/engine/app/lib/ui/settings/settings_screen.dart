@@ -15,6 +15,7 @@ import '../../state/features_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/phone_state.dart';
 import '../../state/plugins_state.dart';
+import '../../state/prism_update.dart';
 import '../../state/sessions_state.dart';
 import '../../state/settings_state.dart';
 import '../../state/slim_mode_state.dart';
@@ -129,8 +130,9 @@ class SettingsScreen extends ConsumerWidget {
     final ssh = ref.watch(hostsProvider.select((s) => s.ssh.length));
     final hostName = host.isLocal ? l10n.commonThisPhone : ref.watch(hostNameProvider(host)) ?? l10n.commonRemoteHost;
     // 帮助与关于.
-    final update = ref.watch(appUpdateProvider);
-    final newVersion = update.hasUpdate && !update.isSkipped;
+    final (version, newVersion) = ref.watch(operatingSystemProvider) == 'android'
+        ? ref.watch(prismUpdateProvider.select((s) => (s.current.name, s.release != null)))
+        : ref.watch(appUpdateProvider.select((s) => (s.current.name, s.hasUpdate && !s.isSkipped)));
 
     final page = AppPage.list(
       title: l10n.commonSettings,
@@ -333,8 +335,8 @@ class SettingsScreen extends ConsumerWidget {
               value: newVersion
                   ? UpdateBadge(l10n.hubAboutNewVersion)
                   : ref.watch(easterEggProvider.select((s) => s.isStargazer))
-                  ? StargazerHubPill(version: update.current.name)
-                  : Text(update.current.name, style: AppType.tabular(Theme.of(context).textTheme.bodyMedium!)),
+                  ? StargazerHubPill(version: version)
+                  : Text(version, style: AppType.tabular(Theme.of(context).textTheme.bodyMedium!)),
               onTap: () => _push(context, const AboutPage()),
             ),
           ],

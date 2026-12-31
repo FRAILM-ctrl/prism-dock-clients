@@ -13,7 +13,7 @@ import io.github.ccch1mneyyy.dsh_app.remote.RemoteBackgroundService
 import io.github.ccch1mneyyy.dsh_app.runtime.RuntimePlugin
 import io.github.ccch1mneyyy.dsh_app.share.SharePlugin
 import io.github.ccch1mneyyy.dsh_app.shortcuts.ShortcutsPlugin
-import io.github.ccch1mneyyy.dsh_app.update.UpdatePlugin
+import io.github.ccch1mneyyy.dsh_app.update.PrismUpdatePlugin
 import io.github.ccch1mneyyy.dsh_app.voice.VoicePlugin
 
 /** Activity and the companion service own leases on this same process engine. */
@@ -32,7 +32,7 @@ object DshFlutterEngine {
             engine.plugins.add(NotifyPlugin())
             engine.plugins.add(FilesPlugin())
             engine.plugins.add(LinksPlugin())
-            engine.plugins.add(UpdatePlugin())
+            engine.plugins.add(PrismUpdatePlugin())
             engine.plugins.add(VoicePlugin())
             engine.plugins.add(SharePlugin())
             engine.plugins.add(ShortcutsPlugin())

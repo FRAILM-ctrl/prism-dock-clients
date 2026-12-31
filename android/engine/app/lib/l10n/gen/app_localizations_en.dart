@@ -31392,6 +31392,25 @@ class L10nEn extends L10n {
   String get updateCheck => 'Check for updates';
 
   @override
+  String get prismUpdateInterval => 'On launch or resume, at least 6 hours apart';
+
+  @override
+  String get prismUpdateDownload => 'Confirm download';
+
+  @override
+  String get prismUpdatePermission =>
+      'Allow Prism Dock to install unknown apps in system settings. Return here and tap Install again.';
+
+  @override
+  String get prismUpdateSettings => 'Open settings';
+
+  @override
+  String get prismUpdateDownloadFailed => 'Download failed. Check your connection and free space, then try again.';
+
+  @override
+  String get prismUpdateOpen => 'View update';
+
+  @override
   String get updateAutoCheck => 'Check automatically';
 
   @override

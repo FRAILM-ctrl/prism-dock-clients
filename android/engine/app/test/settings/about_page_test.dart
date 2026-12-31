@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:dsh_app/l10n/l10n.dart';
+import 'package:dsh_app/prism/update_feed.dart';
 import 'package:dsh_app/remote/secret_store.dart' show MemorySecretStore;
+import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/easter_egg_state.dart';
+import 'package:dsh_app/state/prism_update.dart';
 import 'package:dsh_app/state/star_prompt.dart';
 import 'package:dsh_app/state/stargazer_verify_state.dart';
 import 'package:dsh_app/state/update_state.dart';
@@ -28,6 +32,37 @@ import '../support/test_fonts.dart';
 class _FixedUpdate extends AppUpdateController {
   @override
   AppUpdateState build() => const AppUpdateState(current: AppVersion(1, 0, 2, build: 42));
+}
+
+class _NewRelease extends Fake implements PrismRelease {
+  @override
+  AppVersion get version => const AppVersion(0, 7, 11, build: 27);
+
+  @override
+  int get size => 5;
+
+  @override
+  String get notes => 'Test release';
+
+  @override
+  bool newerThan(AppVersion current) => true;
+}
+
+class _AboutFeed extends Fake implements PrismUpdateFeed {
+  int checks = 0;
+  int downloads = 0;
+
+  @override
+  Future<PrismRelease> check() async {
+    checks++;
+    return _NewRelease();
+  }
+
+  @override
+  Future<File> download(PrismRelease release, Directory cache, void Function(double) progress) async {
+    downloads++;
+    throw StateError('Unexpected download without confirmation');
+  }
 }
 
 class _StarStore implements StarPromptStore {
@@ -69,6 +104,7 @@ void main() {
     Locale locale = AppLocale.zhCN,
     Brightness brightness = Brightness.light,
     double scale = 1,
+    PrismUpdateFeed? androidFeed,
   }) async {
     AppLocale.use(locale);
     tester.view.devicePixelRatio = 1;
@@ -77,7 +113,12 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          appUpdateProvider.overrideWith(_FixedUpdate.new),
+          if (androidFeed != null) ...[
+            operatingSystemProvider.overrideWithValue('android'),
+            prismFeedProvider.overrideWithValue(androidFeed),
+            appUpdateProvider.overrideWith(() => throw StateError('Upstream controller reached')),
+          ] else
+            appUpdateProvider.overrideWith(_FixedUpdate.new),
           starLinkOpenerProvider.overrideWithValue((uri) => opener(uri)),
           starPromptStoreProvider.overrideWithValue(store),
           starPromptGateProvider.overrideWithValue(false),
@@ -116,6 +157,49 @@ void main() {
   }
 
   for (final locale in AppLocale.supported) {
+    testWidgets('Android About can defer and reopen an update at 1.3x in $locale without downloading', (tester) async {
+      final english = locale == AppLocale.en;
+      final feed = _AboutFeed();
+      final calls = <String>[];
+      const channel = MethodChannel('prism/update');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return {'abi': 'arm64', 'versionName': '0.7.10', 'versionCode': 26};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await pump(tester, locale: locale, scale: 1.3, androidFeed: feed);
+
+      expect(find.text('0.7.10 (26)'), findsOneWidget);
+      expect(find.text(english ? 'Check automatically' : '自动检查更新'), findsOneWidget);
+      expect(feed.checks, 0);
+      final check = find.text(english ? 'Check for updates' : '检查更新');
+      expect(check.hitTestable(), findsOneWidget);
+      await tester.tap(check);
+      await tester.pumpAndSettle();
+
+      final confirm = find.text(english ? 'Confirm download' : '确认下载');
+      expect(find.text(english ? 'New version available' : '发现新版本'), findsOneWidget);
+      expect(find.text('Prism Dock 0.7.11 (27) · 5 B'), findsOneWidget);
+      expect(confirm.hitTestable(), findsOneWidget);
+      expect(feed.checks, 1);
+      expect(feed.downloads, 0);
+      await tester.tap(find.text(english ? 'Later' : '稍后'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+
+      final view = find.text(english ? 'View update' : '查看更新');
+      expect(view.hitTestable(), findsOneWidget);
+      await tester.tap(view);
+      await tester.pumpAndSettle();
+      expect(confirm.hitTestable(), findsOneWidget);
+      expect(feed.checks, 1);
+      expect(feed.downloads, 0);
+      expect(calls, ['info']);
+      expect(tester.takeException(), isNull);
+    });
+
     for (final brightness in Brightness.values) {
       testWidgets('author profiles fit 360dp at 1.3x in $locale $brightness', (tester) async {
         await pump(tester, locale: locale, brightness: brightness, scale: 1.3);
@@ -144,7 +228,9 @@ void main() {
           expect(tester.takeException(), isNull, reason: 'No overflow at $key');
         }
         final disclaimer = find.text(
-          english ? 'Built on DeepSeek Harness · Unofficial DeepSeek app' : '基于 DeepSeek Harness 构建 · 非 DeepSeek 官方应用',
+          english
+              ? 'Based on DSH Go 1.9.2 and DeepSeek Harness · Unofficial build'
+              : '基于 DSH Go 1.9.2 与 DeepSeek Harness 构建 · 非官方版本',
         );
         await scrollIntoView(tester, disclaimer);
         expect(disclaimer.hitTestable(), findsOneWidget);

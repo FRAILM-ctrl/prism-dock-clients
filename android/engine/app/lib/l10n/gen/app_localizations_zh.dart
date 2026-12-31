@@ -29825,6 +29825,24 @@ class L10nZh extends L10n {
   String get updateCheck => '检查更新';
 
   @override
+  String get prismUpdateInterval => '启动或回到前台时检查，至少间隔 6 小时';
+
+  @override
+  String get prismUpdateDownload => '确认下载';
+
+  @override
+  String get prismUpdatePermission => '请在系统设置中允许 Prism Dock 安装未知应用。返回后，再点一次安装。';
+
+  @override
+  String get prismUpdateSettings => '打开设置';
+
+  @override
+  String get prismUpdateDownloadFailed => '下载失败，请检查网络和可用空间后重试。';
+
+  @override
+  String get prismUpdateOpen => '查看更新';
+
+  @override
   String get updateAutoCheck => '自动检查更新';
 
   @override

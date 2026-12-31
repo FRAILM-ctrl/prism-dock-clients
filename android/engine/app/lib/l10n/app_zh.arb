@@ -17990,6 +17990,12 @@
     }
   },
   "updateCheck": "检查更新",
+  "prismUpdateInterval": "启动或回到前台时检查，至少间隔 6 小时",
+  "prismUpdateDownload": "确认下载",
+  "prismUpdatePermission": "请在系统设置中允许 Prism Dock 安装未知应用。返回后，再点一次安装。",
+  "prismUpdateSettings": "打开设置",
+  "prismUpdateDownloadFailed": "下载失败，请检查网络和可用空间后重试。",
+  "prismUpdateOpen": "查看更新",
   "updateAutoCheck": "自动检查更新",
   "updateAutoCheckDaily": "每天检查一次",
   "updateTileDownloading": "下载中",

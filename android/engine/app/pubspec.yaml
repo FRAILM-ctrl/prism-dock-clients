@@ -17,10 +17,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
 #
-# dsh-go: only the version name is kept here. `+1` is a placeholder: the
-# versionCode is the build minute, stamped by tooling/build-apk.sh (see
-# docs/release.md「构建号」). Don't bump it by hand.
-version: 0.7.9+25
+# Prism Dock uses a monotonic Android versionCode shared with its signed feed.
+version: 0.7.10+26
 
 environment:
   sdk: ^3.13.4

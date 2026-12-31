@@ -9,10 +9,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../state/android_features.dart';
 import '../../state/app_info.dart';
 import '../../state/easter_egg_state.dart';
+import '../../state/prism_update.dart';
 import '../../state/star_prompt.dart' show starLinkOpenerProvider;
 import '../../state/update_state.dart';
+import '../prism/update.dart';
 import '../shell/brand_mark.dart';
 import '../shell/page_frame.dart';
 import '../star/star_prompt_dialog.dart' show openStarProject;
@@ -26,7 +29,9 @@ import 'stargazer_plaque.dart';
 /// The installed version as the app shows it: `0.9.6 (10271234)`.
 String installedVersionLabel(WidgetRef ref) {
   // What Android reports as installed (the compiled-in constant until it does).
-  final installed = ref.watch(appUpdateProvider.select((s) => s.current));
+  final installed = ref.watch(operatingSystemProvider) == 'android'
+      ? ref.watch(prismUpdateProvider.select((s) => s.current))
+      : ref.watch(appUpdateProvider.select((s) => s.current));
   return installed.build == null ? installed.name : '${installed.name} (${installed.build})';
 }
 
@@ -49,7 +54,7 @@ class AboutPage extends ConsumerWidget {
               spot: Spots.version,
               value: Text(version, style: AppType.tabular(theme.textTheme.bodyMedium!)),
             ),
-            const AppUpdateTiles(),
+            if (ref.watch(operatingSystemProvider) == 'android') const PrismUpdateTiles() else const AppUpdateTiles(),
             SettingsTile(
               key: const ValueKey('settings-star'),
               spot: Spots.star,

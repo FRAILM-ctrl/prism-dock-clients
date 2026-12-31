@@ -29,6 +29,7 @@ import '../../usage/usage_stats.dart';
 import '../common/usage_privacy_notice.dart';
 import '../onboarding/onboarding_flow.dart';
 import '../onboarding/setup_progress.dart';
+import '../prism/update.dart';
 import '../remote/remote_screen.dart';
 import '../theme/theme.dart';
 import '../web/mode_home.dart';
@@ -468,7 +469,10 @@ class _RootGateState extends ConsumerState<RootGate> {
         });
         // The native shell or the web page, by 界面 (ui_mode_state.dart); an
         // install from before usage statistics is told about them there, once.
-        child = UsageUpgradeNotice(child: widget.home ?? const ModeHome());
+        final home = widget.home ?? const ModeHome();
+        child = UsageUpgradeNotice(
+          child: ref.watch(operatingSystemProvider) == 'android' ? PrismUpdateHost(child: home) : home,
+        );
       }
     }
     if (child is! _Splash && !_launchReady) {

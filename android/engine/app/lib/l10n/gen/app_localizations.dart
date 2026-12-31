@@ -54726,6 +54726,42 @@ abstract class L10n {
   /// **'检查更新'**
   String get updateCheck;
 
+  /// No description provided for @prismUpdateInterval.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动或回到前台时检查，至少间隔 6 小时'**
+  String get prismUpdateInterval;
+
+  /// No description provided for @prismUpdateDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认下载'**
+  String get prismUpdateDownload;
+
+  /// No description provided for @prismUpdatePermission.
+  ///
+  /// In zh, this message translates to:
+  /// **'请在系统设置中允许 Prism Dock 安装未知应用。返回后，再点一次安装。'**
+  String get prismUpdatePermission;
+
+  /// No description provided for @prismUpdateSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开设置'**
+  String get prismUpdateSettings;
+
+  /// No description provided for @prismUpdateDownloadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载失败，请检查网络和可用空间后重试。'**
+  String get prismUpdateDownloadFailed;
+
+  /// No description provided for @prismUpdateOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看更新'**
+  String get prismUpdateOpen;
+
   /// No description provided for @updateAutoCheck.
   ///
   /// In zh, this message translates to:

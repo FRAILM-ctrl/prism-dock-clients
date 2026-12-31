@@ -36,6 +36,13 @@ export default {
     if (url.host !== 'download.shenqivip.com') return reject(404);
     if (!['GET', 'HEAD'].includes(request.method)) return reject(405, { Allow: 'GET, HEAD' });
     if (url.pathname === '/') return Response.redirect('https://shenqivip.com/client', 302);
+    if (url.pathname === '/android/PrismDock-Android-0.7.9-arm64.apk') {
+      return Response.redirect('https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.7.9-gw18/PrismDock-Android-0.7.9-arm64.apk', 302);
+    }
+    if (url.pathname === '/gw18') {
+      const page = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prism Dock · GW18</title><style>body{margin:12vh auto;padding:0 24px;max-width:44rem;background:#f4efdf;color:#201f1b;font:17px/1.65 system-ui}a{color:inherit}section{border-top:1px solid #999;padding:12px 0}</style><main><h1>Prism Dock GW18</h1><p>预发布版。专属网关尚待生产联调，需要本站登录或生成服务时，请使用<a href="https://shenqivip.com/client">稳定版</a>。</p><section><h2>Windows x64</h2><p>0.3.3 GW18 · 未签名</p><a download href="/windows/PrismDock-Windows-GW18.exe">下载安装包</a> · <a href="https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.3-gw18">源码和校验值</a></section><section><h2>Android ARM64</h2><p>0.7.9 · 沿用上版签名</p><a download href="/android/PrismDock-Android-0.7.9-arm64.apk">下载安装包</a> · <a href="https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.7.9-gw18">源码和校验值</a></section></main></html>`;
+      return new Response(request.method === 'HEAD' ? null : page, {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}});
+    }
     if (url.pathname === '/windows/PrismDock-Windows-GW18.exe') {
       return Response.redirect('https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.3-gw18/PrismDock-Windows-GW18.exe', 302);
     }

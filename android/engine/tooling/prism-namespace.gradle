@@ -1,0 +1,7 @@
+beforeProject { p ->
+    if (p.name == "flutter_secure_storage") {
+        p.pluginManager.withPlugin("com.android.library") {
+            p.extensions.getByName('android').namespace = 'com.it_nomads.fluttersecurestorage'
+        }
+    }
+}

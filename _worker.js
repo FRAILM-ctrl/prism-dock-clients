@@ -36,6 +36,9 @@ export default {
     if (url.host !== 'download.shenqivip.com') return reject(404);
     if (!['GET', 'HEAD'].includes(request.method)) return reject(405, { Allow: 'GET, HEAD' });
     if (url.pathname === '/') return Response.redirect('https://shenqivip.com/client', 302);
+    if (url.pathname === '/windows/PrismDock-Windows-GW18.exe') {
+      return Response.redirect('https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.3-gw18/PrismDock-Windows-GW18.exe', 302);
+    }
     const release = releases.get(url.pathname);
     if (!release) return reject(404);
     if (url.protocol !== 'https:') return Response.redirect(origin + url.pathname, 308);

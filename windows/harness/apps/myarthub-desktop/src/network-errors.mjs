@@ -1,7 +1,12 @@
 /** A site returning its home page is reachable but is not a Windows gateway. */
 export function gatewayHealth(response) {
   if (response.status === 204 && !response.redirected) return { ok: true, stage: 'http' }
-  return { ok: false, stage: 'gateway', message: '专属网关未正常响应，请切换站点或稍后重试。' }
+  if (response.status === 407) return { ok: false, stage: 'proxy-auth', message: '代理认证失败，请检查代理用户名和密码' }
+  const type = response.headers?.get('content-type')?.split(';')[0].trim().toLowerCase()
+  if (type === 'text/html' || type === 'application/xhtml+xml') {
+    return { ok: false, stage: 'gateway', message: '收到了网页，Windows 专属网关应直接返回 HTTP 204。请确认网络是否需要登录，或联系站点管理员检查网关路由' }
+  }
+  return { ok: false, stage: 'gateway', message: 'Windows 专属网关未直接返回 HTTP 204，请稍后重试或联系站点管理员' }
 }
 
 /** Safe user diagnostics never include proxy URLs, passwords or raw HTML. */

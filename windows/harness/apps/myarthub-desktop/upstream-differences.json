@@ -711,6 +711,10 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/software-update.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/src/startup.mjs",
       "kind": "product-extension"
     },
@@ -772,6 +776,18 @@
     },
     {
       "path": "apps/myarthub-desktop/src/transfer.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/update-release.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/update-storage.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/update-ui.mjs",
       "kind": "product-extension"
     },
     {
@@ -947,6 +963,14 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/tests/network-probe.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/network-window.test.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/tests/network.test.mjs",
       "kind": "product-extension"
     },
@@ -1040,6 +1064,10 @@
     },
     {
       "path": "apps/myarthub-desktop/tests/ui-image-card.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/update-ui.test.mjs",
       "kind": "product-extension"
     },
     {
@@ -1405,7 +1433,7 @@
   ],
   "prismDock": {
     "base": "6b42460275aec178af0ba3845d5d93b11d786e8d",
-    "description": "Prism Dock 0.3.4 Windows x64 unsigned installer. Includes device authorization via the Windows gateway, local previews, model-specific reasoning, per-route token limits, the /context command and truncation notices. Install manually; no binary update feed.",
+    "description": "Prism Dock 0.3.5 Windows x64, unsigned. Preserves 0.3.4 site-only device authorization, previews, model-specific reasoning, per-route budgets and /context. Adds an independent Ed25519-signed release manifest; optional updates require user consent before download and SHA-256 verification before manual installation. Diagnostics test the selected proxy in isolation, requiring HTTP 204.",
     "files": [
       {
         "path": ".agents/notes/implemented/architecture/2026-07-20-routed-model-context-and-compaction-policy.i18n.yaml",
@@ -1433,15 +1461,15 @@
       },
       {
         "path": "apps/myarthub-desktop/README.i18n.yaml",
-        "sha256": "544a0e50b257c61fd2518f6f4f17a612c26bf80e046274b78b1c1a81a056fafb"
+        "sha256": "4f7afe4c81e5579f4e9decc89e66c810c8b815ef0e069f5d39933b80ed64462c"
       },
       {
         "path": "apps/myarthub-desktop/README.md",
-        "sha256": "14da31c4c6a1b999983384acc5d54a3be5873729374f63040aedfa77daa8eb13"
+        "sha256": "f7003f1d5fce5648890d29dd77dccb5a87118b0d5eaf2c1c6c203ad74fb3853f"
       },
       {
         "path": "apps/myarthub-desktop/README.zh.md",
-        "sha256": "ef20a668e89a00cb09fc4c0f0501e29b5d9dda649d28cb8fbf15fef2687dc720"
+        "sha256": "13a3fda552a873c5f6134e506e2b9473910f35c69053cd671350020ffcc90d43"
       },
       {
         "path": "apps/myarthub-desktop/electron-builder.config.mjs",
@@ -1449,7 +1477,7 @@
       },
       {
         "path": "apps/myarthub-desktop/package.json",
-        "sha256": "705e2c8c46ba7f584381f4366202fc9532ca2f332b9291c08759225bac787f90"
+        "sha256": "636f1df01612905ab4cea4830278667633041f2d71570c3ec8ac60ad34c1a29b"
       },
       {
         "path": "apps/myarthub-desktop/resources/icon.ico",
@@ -1509,15 +1537,15 @@
       },
       {
         "path": "apps/myarthub-desktop/src/client-ui.mjs",
-        "sha256": "4546f4d2ee0c32791a9d0d7047c54f9170385315131c5a46d3a6ad023934908f"
+        "sha256": "239ee3dcbba04058066e30f928aed69c7150b8cc8fb3221a54e86186b6b8dfde"
       },
       {
         "path": "apps/myarthub-desktop/src/client-update-config.mjs",
-        "sha256": "368bf8db8fb16a875e8c72f9ea98f9b86d7468f4ef212baf75d2f284bc5f6569"
+        "sha256": "d616ddb61e6c9af19246160411cc3329c3248651174ed1f99d2ad102c32df4cd"
       },
       {
         "path": "apps/myarthub-desktop/src/client.css",
-        "sha256": "5cf8a3a18384278b68018433f1997f0f7fd5539884f1ddc81c0bf7f29ef10e5f"
+        "sha256": "3a1c756f1c0306fe3b3477580bc2d3f691c8ed94b08971d14263b51c8a713673"
       },
       {
         "path": "apps/myarthub-desktop/src/config.mjs",
@@ -1549,7 +1577,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/main.mjs",
-        "sha256": "b9f21bb947bb78a15f7381ac1b5f988198a76328d7435510210a52edc6080de8"
+        "sha256": "d8dabcd4713ff571a24567f2769e7c0ce369a20b99fda9eb43e8c786cc44ae56"
       },
       {
         "path": "apps/myarthub-desktop/src/media-attachments.mjs",
@@ -1573,15 +1601,27 @@
       },
       {
         "path": "apps/myarthub-desktop/src/network-errors.mjs",
-        "sha256": "9567d59677e71f2c5f32b90acef894d2ce3b90f7acdc5a34439cbe1da72f9a1b"
+        "sha256": "d6485beb930e37469d1f7f66256519620783c09898bd8615b542e08bdc1a0acd"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/network-policy.mjs",
+        "sha256": "3d40cf3ed5199cbece047ade0c70f47744f46fe505fe8d54cfabcfc037c2cd35"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/network-preload.mjs",
+        "sha256": "f7d17f7eae3a88520d47390d7aff3c35b812f84b55dda490753aeeefbf94ab89"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/network-settings.mjs",
+        "sha256": "4559d6575cd91f62251fd12981b57bd3300ad8a709495c499f041893e874e461"
       },
       {
         "path": "apps/myarthub-desktop/src/network.html",
-        "sha256": "7ed906ca8abbcd9bd4b7d68048aceb838eb7777f2ebff0ce37c7e2dd09e64c97"
+        "sha256": "b7bdbe26b5ee8edd1abec03e5fc6ad33cf408628b97dc630c1c4221f76ea7f3a"
       },
       {
         "path": "apps/myarthub-desktop/src/network.mjs",
-        "sha256": "afab572c126f9e977bfcfc4d0f185a80547756632c727c600a054f07bf72981c"
+        "sha256": "62cbc230cd28bca1547d86995e31da92a29cea35580ac17544dd1f123510378a"
       },
       {
         "path": "apps/myarthub-desktop/src/persistent.mjs",
@@ -1593,7 +1633,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/preload-api.mjs",
-        "sha256": "857ccb5af314bcc77e0e6d3dab3e7faa96c749a098ba7b2e8e7b102cbcd2e49f"
+        "sha256": "ce544f7a00c5578015d79af5b1815e4c8b8d18ce312f106551d3c944d7943892"
       },
       {
         "path": "apps/myarthub-desktop/src/preload.mjs",
@@ -1630,6 +1670,10 @@
       {
         "path": "apps/myarthub-desktop/src/site-transport.mjs",
         "sha256": "446f9cdc0548021fbc0db145ec391007cd1ba0e88020b9ca5c161155e3cb968d"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/software-update.mjs",
+        "sha256": "d0db909960806f41375a241cc6af568b0ac40dc3ded5d74fda112e85e9ce336e"
       },
       {
         "path": "apps/myarthub-desktop/src/studio-confirm-preload.mjs",
@@ -1680,6 +1724,18 @@
         "sha256": "a73d3fff09505100696269d3e10da8b7b111f144d760fbe5079a981a1c6413dc"
       },
       {
+        "path": "apps/myarthub-desktop/src/update-release.mjs",
+        "sha256": "8eab58efce9b462f5174e8f5502eab257c5db0149752650e24da88420eab8825"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/update-storage.mjs",
+        "sha256": "b96dd69dd1b04d3828dd064b313dbd1d67a26e4545ce4b87685345838c2293f0"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/update-ui.mjs",
+        "sha256": "2886945e5d85c8e8cd57be6751e27fd11e4d29d4781a61922f77ccedcd5ce732"
+      },
+      {
         "path": "apps/myarthub-desktop/src/vault.mjs",
         "sha256": "dc47f7b9df05fa77844d242029337464df4a91a18f1ec264b929b97e396c742b"
       },
@@ -1698,6 +1754,10 @@
       {
         "path": "apps/myarthub-desktop/tests/client-gateway.test.mjs",
         "sha256": "ee92f3092df663da9df1125d4eb2c2f5a1b3fb996782dcee83847916d8876b64"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/client-update.test.mjs",
+        "sha256": "99e69349ff157d4013efcaf0d67e2e6bc956954b308aa07d397e06cfa15813eb"
       },
       {
         "path": "apps/myarthub-desktop/tests/fixtures/device-proof.mjs",
@@ -1732,8 +1792,16 @@
         "sha256": "f7e64b4130992f0c2656eb252efdd1056b9bf37f647801d7b68e497208aad807"
       },
       {
+        "path": "apps/myarthub-desktop/tests/network-probe.test.mjs",
+        "sha256": "762a22abddccc1fb3f4f168f531e8dfa9927b7be67b745643dc33e63cdb255c5"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/network-window.test.mjs",
+        "sha256": "e9c8ec422889da521063bea0fa880737539cd8c193050a33646a92daaf03fbed"
+      },
+      {
         "path": "apps/myarthub-desktop/tests/network.test.mjs",
-        "sha256": "7afc59e4f3d0c4aafa96a0e5e20e6c9e3ca6734f47454efe9849b4617ae5fdeb"
+        "sha256": "ff4fdc56a93fc67c6fe1e7e557434861c226d6f13e982cab8892c2a6c5491472"
       },
       {
         "path": "apps/myarthub-desktop/tests/official-integration.test.mjs",
@@ -1794,6 +1862,10 @@
       {
         "path": "apps/myarthub-desktop/tests/ui-image-card.test.mjs",
         "sha256": "956959b7aee6229ec678381d0563549b50378728cc924ee4acb409396ca42eb1"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/update-ui.test.mjs",
+        "sha256": "6924f914a051e70a7c8e8cfb97fdf38f32f1f574bad1b260d1aab9c531a2eae4"
       },
       {
         "path": "apps/web/tests/default-model.e2e.ts",

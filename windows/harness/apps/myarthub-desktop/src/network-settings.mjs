@@ -30,14 +30,20 @@ export class NetworkSettingsStore {
     const {password,...settings}=this.current
     return {...settings,hasPassword:!!password}
   }
+  /** Resolve a snapshot for a test or save. Only the same proxy and account can reuse a password. */
+  draft(input) {
+    const next=settings({optimization:this.current.optimization,...input})
+    if(next.mode==='manual' && input.keepPassword===true && input.password===undefined) {
+      if(this.current.mode!=='manual' || ['host','port','protocol','username'].some(k=>next[k]!==this.current[k])) {
+        throw new Error('代理地址或用户名已更改，请重新输入密码')
+      }
+      next.password=this.current.password
+    }
+    return next
+  }
   save(input) {
     const operation=this.tail.catch(()=>{}).then(async()=>{
-      let password=input?.password
-      if(input?.mode==='manual' && input.keepPassword && password===undefined) {
-        if(this.current.mode!=='manual' || ['host','port','protocol','username'].some(k=>String(input[k]??(k==='protocol'?'http':''))!==String(this.current[k]))) throw new Error('代理地址或用户名已更改，请重新输入密码')
-        password=this.current.password
-      }
-      const next=settings({optimization:this.current.optimization,...input,password})
+      const next=this.draft(input)
       const {password:secret,...plain}=next
       let protectedPassword
       if(secret) {

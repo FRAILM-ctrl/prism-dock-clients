@@ -7,7 +7,7 @@ export function validateSettings(input) {
   const protocol = input.protocol ?? 'http'
   const host = String(input.host ?? '').trim()
   const port = Number(input.port)
-  if (!['http','https'].includes(protocol) || !host || /[\s/@?#\\]/u.test(host) || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('手动代理需要有效的 HTTP/HTTPS 地址和端口')
+  if (!['http','https'].includes(protocol) || !host || /[\s/@?#\\,;=*]/u.test(host) || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('手动代理需要有效的 HTTP/HTTPS 地址和端口')
   let url
   try { url = new URL(`${protocol}://${host}:${port}`) } catch { throw new Error('代理主机地址无效') }
   if (url.hostname !== host.toLowerCase() || url.username || url.password) throw new Error('代理主机应单独填写，不包含协议、路径或认证信息')
@@ -53,5 +53,8 @@ export function proxyConfiguration(route) {
 }
 
 export function safeProxyDescription(value) {
-  return String(value).replace(/(https?:\/\/)[^\s/;]*@/giu, '$1')
+  // PAC output can contain userinfo without a URL scheme. Never forward the endpoints.
+  const routes = String(value).split(';').map(part => part.trim().split(/\s/u)[0].toUpperCase())
+  const known = routes.filter(route => ['DIRECT','PROXY','HTTP','HTTPS','SOCKS','SOCKS4','SOCKS5','QUIC'].includes(route))
+  return known.join(' → ')
 }

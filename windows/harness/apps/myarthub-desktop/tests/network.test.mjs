@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolveBusinessPolicy, routeFor, validateSettings } from '../src/network-policy.mjs'
+import { resolveBusinessPolicy, routeFor, validateSettings, safeProxyDescription } from '../src/network-policy.mjs'
 import { NetworkSettingsStore } from '../src/network-settings.mjs'
 import { gatewayHealth, networkFailure, responseFailure } from '../src/network-errors.mjs'
 import { resolveProxyWithDeadline } from '../src/chromium-fetch.mjs'
@@ -19,6 +19,28 @@ test('only the direct 204 response identifies a healthy Windows gateway', () => 
     assert.equal(result.ok, false)
     assert.equal(result.stage, 'gateway')
     assert.match(result.message, /专属网关/u)
+    assert.match(result.message, /204/u)
+    assert.doesNotMatch(result.message, /切换|更换|换个/u)
+  }
+})
+
+test('a web page calls for a network login or gateway route check, without rendering the page', () => {
+  for(const type of ['TEXT/HTML; charset=utf-8','application/xhtml+xml']) {
+    const result=gatewayHealth(new Response('<title>private-page</title>',{headers:{'content-type':type}}))
+    assert.equal(result.ok,false)
+    assert.match(result.message,/网页.*204.*网关路由/u)
+    assert.doesNotMatch(result.message,/private-page|切换/u)
+  }
+  assert.equal(gatewayHealth(new Response(null,{status:407})).stage,'proxy-auth')
+  assert.equal(gatewayHealth(new Response(null,{status:200})).ok,false)
+})
+
+test('proxy diagnostics retain route types only, including PAC fallback lists', () => {
+  assert.equal(safeProxyDescription('PROXY user:password@net.invalid:8888; HTTPS https://user:other@net.invalid:443; DIRECT'),'PROXY → HTTPS → DIRECT')
+  assert.equal(safeProxyDescription('https://user:password@net.invalid:443'),'')
+  assert.equal(safeProxyDescription('DIRECT'),'DIRECT')
+  for(const host of ['foo,bar','foo;bar','https=foo','*']) {
+    assert.throws(()=>validateSettings({mode:'manual',host,port:8080}))
   }
 })
 

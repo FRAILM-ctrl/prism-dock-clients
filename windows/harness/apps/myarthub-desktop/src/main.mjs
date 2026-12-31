@@ -1,5 +1,7 @@
 /** Prism Dock identity and product services run inside the upstream desktop carrier. */
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, safeStorage, shell, session } from 'electron'
+import { attachSoftwareUpdate, updateEnabled } from './software-update.mjs'
+import { manifestUrl } from './update-release.mjs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ProductNetwork } from './network.mjs'
@@ -68,7 +70,7 @@ ipcMain.handle('myarthub:network',async(event,input)=>{
   if(!ownsFrame(event,networkWindow,'network')) throw new Error('网络设置来源不受支持')
   if(input.action==='read') return network.state()
   if(input.action==='save') return network.save(input.value)
-  if(input.action==='detect') return network.detect()
+  if(input.action==='detect') return network.detect(input.value)
   throw new Error('网络操作不受支持')
 })
 
@@ -165,6 +167,7 @@ ipcMain.handle('myarthub:action', async (event, input) => {
   return services.action(input)
 })
 
+let softwareUpdate
 runDesktop({
   branding: { iconPath: join(resources, 'icon.png'), trayIconPath, localize: productLocale },
   beforeStart: prepareIdentity,
@@ -181,10 +184,15 @@ runDesktop({
   prepareProfile: (paths, resources) => services.prepareProfile(paths, resources),
   prepareHost: () => services.prepareHost(),
   onHostMessage: (message, send) => services.onHostMessage(message, send),
-  onHostStopping: () => services.onHostStopping(),
+  onHostStopping: async () => { await Promise.all([services.onHostStopping(), softwareUpdate?.stop()]) },
   onWindow: (window, controls) => {
     workspaceWindow = window
     services.onWindow(window, controls)
+    softwareUpdate = attachSoftwareUpdate({
+      window, dialog, shell, powerMonitor, root: app.getPath('userData'), current: app.getVersion(),
+      enabled: updateEnabled({ app, runtime: process, explicitProfile, fixture: globalThis.__MYARTHUB_FIXTURE_ORIGIN__ }),
+      openSession: () => network.newSession(network.route(manifestUrl)),
+    })
     window.setTitle('Prism Dock')
     window.on('page-title-updated', event => { event.preventDefault(); window.setTitle('Prism Dock') })
     const owner = loginWindow

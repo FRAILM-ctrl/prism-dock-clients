@@ -2,6 +2,8 @@
 import { ipcRenderer } from 'electron'
 
 const call = (action, value) => ipcRenderer.invoke('myarthub:action', { action, value })
+const updateChannel = 'prism:software-update'
+const updateAction = action => () => ipcRenderer.invoke(updateChannel, action)
 
 /** @returns {{state: Function, onState: Function}} Credential-free account projections and an owned subscription. */
 export function createStateApi() {
@@ -19,6 +21,19 @@ export function createStateApi() {
 export function createWorkspaceApi() {
   return Object.freeze({
     ...createStateApi(),
+    softwareUpdate: Object.freeze({
+      read: updateAction('read'),
+      check: updateAction('check'),
+      review: updateAction('review'),
+      later: updateAction('later'),
+      cancel: updateAction('cancel'),
+      reveal: updateAction('reveal'),
+      subscribe(listener) {
+        const handle = (_event, value) => listener(value)
+        ipcRenderer.on(updateChannel, handle)
+        return () => { ipcRenderer.off(updateChannel, handle) }
+      },
+    }),
     studio: input => call('studio', input?.operation === 'generate'
       ? { ...input, scheme: document.documentElement.style.colorScheme } : input),
     logout: () => call('logout'),

@@ -15,28 +15,138 @@ button[type=submit], button.primary { background:var(--accent); color:var(--acti
 #source,textarea {background:var(--paper);color:var(--ink);border-color:var(--line)}
 #notice,#result,p,small {color:var(--ink)}
 button.primary {color:var(--paper);background:var(--ink);border-color:var(--ink)}
+#source {padding:9px 12px;border:1px solid var(--line);white-space:pre-line;line-height:1.55}
+#result {font-size:13px;margin-top:8px}
+.row {grid-template-columns:minmax(0,1fr) 100px}
+fieldset {min-width:0}
+.actions {flex-wrap:wrap}
 </style></head><body>
-<main><h1>网络设置</h1><p>在公司网络中，可自动跟随 Windows 系统代理与 PAC，或填写公司提供的代理。登录前也可以设置。</p><div id="source" role="status">正在读取…</div>
-<form id="form"><label for="mode">连接方式</label><select id="mode"><option value="auto">自动（默认）</option><option value="manual">手动代理</option><option value="direct">直连</option></select>
+<main><h1>网络设置</h1><p>检测只使用本次选择，不保存设置，也不改变当前连接。</p><div id="source" role="status">正在读取…</div>
+<form id="form"><label for="mode">连接方式</label><select id="mode" disabled><option value="auto">自动（默认）</option><option value="manual">手动代理</option><option value="direct">直连</option></select>
 <p id="mode-note"></p><fieldset id="manual" hidden><label for="protocol">代理协议</label><select id="protocol"><option value="http">HTTP / CONNECT</option><option value="https">HTTPS / CONNECT</option></select><div class="row"><div><label for="host">代理主机</label><input id="host" placeholder="proxy.company.com" autocomplete="off" spellcheck="false"></div><div><label for="port">端口</label><input id="port" type="number" min="1" max="65535" value="8080"></div></div><label for="username">代理用户名（可选）</label><input id="username" autocomplete="off" spellcheck="false"><label for="password">代理密码（可选）</label><input id="password" type="password" autocomplete="new-password"><small id="password-note">密码通过本机系统保护存储保存。</small><label for="bypass">绕过列表（可选）</label><textarea id="bypass" placeholder="intranet.company.com, example.com:443" spellcheck="false"></textarea><small>逗号、空格或换行分隔；本机回环始终直连。不支持 SOCKS 或 CIDR。</small></fieldset>
 <section hidden aria-hidden="true">
 
 
 <input type="hidden" name="optimization" value="off">
 <div class="meter" aria-label="本次运行的模型请求体统计"><span>本次原始流量<b id="raw">—</b></span><span>实际上传<b id="sent">—</b></span><span>节省比例<b id="saved">—</b></span></div></section>
-<div class="actions"><button class="primary" id="save" type="submit">保存设置</button><button id="detect" type="button">检测当前连接</button></div></form><p>传输优化保存后对后续请求生效。修改代理需重启客户端。个人模型、联网工具及 HTTP MCP 使用内核自身代理规则。</p><div id="notice" role="status"></div><div id="result" role="status"></div></main>
+<div class="actions"><button class="primary" id="save" type="submit" disabled>保存设置</button><button id="detect" type="button" disabled>检测所选设置</button></div></form><p>更改代理后，请保存并完全退出 Prism Dock，再重新打开。个人模型、联网工具及 HTTP MCP 使用内核自身代理规则。</p><div id="notice" role="status"></div><div id="result" role="status"></div></main>
 <script>
-const $=id=>document.getElementById(id),api=window.myarthubNetwork,sources={environment:'环境变量',system:'Windows 系统代理 / PAC',manual:'手动代理',direct:'直连',invalid:'配置无效'};let loaded={},busy=false;
-function mode(){const m=$('mode').value;$('manual').hidden=m!=='manual';$('mode-note').textContent=m==='auto'?'显式代理环境变量优先；未配置时使用 Windows 系统代理 / PAC。':m==='direct'?'本客户端 Prism Dock 业务明确直连。':'请使用公司提供的 HTTP 或 HTTPS CONNECT 代理。'}
+const $=id=>document.getElementById(id),api=window.myarthubNetwork
+const modes={auto:'自动',manual:'手动代理',direct:'直连'}
+const sources={...modes,environment:'自动 · 环境变量',system:'自动 · Windows 系统代理 / PAC',invalid:'配置无效'}
+const notes={auto:'优先使用代理环境变量，未配置时跟随 Windows 系统代理 / PAC。',direct:'本次检测不使用系统代理或代理环境变量。',manual:'按下方代理和绕过列表检测。'}
+const identity=['protocol','host','port','username']
+let loaded,saving=false,detecting
+
+function controls(){
+ const locked=!loaded||saving
+ $('mode').disabled=locked
+ $('manual').hidden=$('mode').value!=='manual'
+ $('manual').disabled=locked||$('manual').hidden
+ $('save').disabled=locked
+ $('detect').disabled=locked||!!detecting
+}
+function sameEndpoint(){
+ return loaded.mode==='manual' && $('host').value.trim().toLowerCase()===loaded.host &&
+   Number($('port').value)===loaded.port && $('protocol').value===loaded.protocol
+}
+function canReusePassword(){
+ return !!loaded.hasPassword&&sameEndpoint()&&$('username').value===loaded.username
+}
+function describe(){
+ const mode=$('mode').value
+ $('mode-note').textContent='本次检测：'+modes[mode]+'。'+notes[mode]
+ const reuse=canReusePassword()
+ $('password').placeholder=reuse?'留空使用已保存的密码':''
+ let note='保存时，密码由本机系统保护存储加密。'
+ if(reuse) note='留空使用已保存的密码，填写新密码可替换。'
+ else if(loaded.hasPassword) note='代理或用户名已更改，不会使用原密码。如需认证，请重新输入。'
+ $('password-note').textContent=note
+ controls()
+}
+function draft(){
+ const mode=$('mode').value
+ if(mode!=='manual') return {mode}
+ const value={mode,protocol:$('protocol').value,host:$('host').value,port:Number($('port').value),username:$('username').value,bypass:$('bypass').value}
+ if($('password').value) value.password=$('password').value
+ else value.keepPassword=canReusePassword()
+ return value
+}
 function meter({raw=0,sent=0}={}){
  const fmt=n=>n>=1048576?(n/1048576).toFixed(2)+' MiB':n>=1024?(n/1024).toFixed(1)+' KiB':n+' B'
  $('raw').textContent=fmt(raw);$('sent').textContent=fmt(sent);$('saved').textContent=raw?((raw-sent)*100/raw).toFixed(1)+'%':'—'
 }
 
-function render(s){loaded=s;meter(s.traffic);$('form').elements.optimization.value='off';for(const id of ['mode','protocol','host','port','username','bypass'])if(s[id]!==undefined)$(id).value=s[id];$('password').value='';$('password').placeholder=s.hasPassword?'已保存；留空保留密码':'';$('password-note').textContent=s.hasPassword?'留空保留已保存密码；填写新密码可替换。更换主机或用户名时请重新填写。':'密码通过本机系统保护存储保存。';$('source').textContent='当前生效来源：'+sources[s.activeSource]+(s.pendingRestart?' · 设置已保存，等待重启':'');$('notice').textContent=s.configurationError||'';mode()}
-function pending(value){busy=value;$('save').disabled=value;$('detect').disabled=value}
-$('mode').addEventListener('change',mode);
-$('form').addEventListener('submit',async event=>{event.preventDefault();if(busy)return;pending(true);try{const value={optimization:$('form').elements.optimization.value,mode:$('mode').value,protocol:$('protocol').value,host:$('host').value,port:Number($('port').value),username:$('username').value,bypass:$('bypass').value};if($('password').value)value.password=$('password').value;else value.keepPassword=!!loaded.hasPassword;render(await api.save(value));$('notice').textContent='网络设置已保存。'+(loaded.pendingRestart?'代理设置将在重启后生效。':'')}catch(error){$('notice').textContent=error.message}finally{pending(false)}});
-$('detect').addEventListener('click',async()=>{if(busy)return;pending(true);$('result').textContent='正在检测 Prism Dock 站点连接…';try{const results=await api.detect();$('result').textContent=results.map(r=>(r.ok?'✓ ':'✕ ')+r.url+'\n来源：'+sources[r.source]+(r.proxy?' · '+r.proxy:'')+'\n阶段：'+r.stage+' · '+(r.status?'HTTP '+r.status+' · ':'')+r.elapsedMs+' ms'+(r.message?'\n'+r.message:'')).join('\n\n')}catch(error){$('result').textContent=error.message}finally{pending(false)}});
-api.read().then(render).catch(error=>{$('notice').textContent=error.message});
+function render(s){
+ loaded=s
+ meter(s.traffic)
+ $('form').reset()
+ for(const id of ['mode',...identity,'bypass']) if(s[id]!==undefined) $(id).value=s[id]
+ $('password').value=''
+ $('source').textContent='当前生效：'+sources[s.activeSource]+(s.pendingRestart?'\n已保存：'+modes[s.mode]+' · 重启后生效':'')
+ $('notice').textContent=s.configurationError||''
+ describe()
+}
+function invalidate(){
+ detecting=undefined
+ $('result').textContent=''
+}
+function edited(event){
+ if(!loaded||saving)return
+ invalidate()
+ if(identity.includes(event.target.id)||event.target.id==='mode') $('password').value=''
+ if(['protocol','host','port'].includes(event.target.id)&&!sameEndpoint()&&$('username').value===loaded.username) $('username').value=''
+ $('notice').textContent=loaded.configurationError||''
+ describe()
+}
+$('form').addEventListener('input',edited)
+$('form').addEventListener('change',edited)
+$('form').addEventListener('submit',async event=>{
+ event.preventDefault()
+ if(!loaded||saving)return
+ invalidate()
+ const value={...draft(),optimization:$('form').elements.optimization.value}
+ saving=true
+ controls()
+ $('notice').textContent='正在保存…'
+ try{
+   render(await api.save(value))
+   $('notice').textContent=loaded.pendingRestart?'已保存。请完全退出并重启 Prism Dock 后再使用新设置':'网络设置已保存'
+ }catch{
+   $('notice').textContent='保存失败，请检查代理信息和本机保护存储，确认后再保存'
+ }
+ finally{saving=false;controls()}
+})
+function report(results){
+ const [first]=results
+ const common=first.message&&results.every(r=>r.message===first.message)
+ const lines=['本次检测：'+sources[first.source]]
+ if(common) lines.push(first.message)
+ for(const r of results){
+   const route=r.proxy?' · '+r.proxy:''
+   const status=r.status?' · HTTP '+r.status:''
+   lines.push((r.ok?'✓ ':'✕ ')+new URL(r.url).hostname+route+status+' · '+r.elapsedMs+' ms')
+   if(!common&&r.message) lines.push(r.message)
+ }
+ return lines.join('\n')
+}
+$('detect').addEventListener('click',async()=>{
+ if(!loaded||saving||detecting)return
+ const token=Symbol(),value=draft()
+ detecting=token
+ controls()
+ $('result').textContent='正在检测：'+modes[value.mode]+'…'
+ try{
+   const results=await api.detect(value)
+   if(detecting===token) $('result').textContent=report(results)
+ }catch{
+   if(detecting===token){
+     const hints={auto:'请检查代理环境变量和 Windows 系统代理设置',manual:'请检查代理主机、端口、绕过列表和认证信息',direct:'请重新打开网络设置后再试'}
+     $('result').textContent=modes[value.mode]+'检测未完成。'+hints[value.mode]
+   }
+ }finally{
+   if(detecting===token){detecting=undefined;controls()}
+ }
+})
+api.read().then(render).catch(()=>{$('notice').textContent='无法读取网络设置，请重新打开此窗口'})
 </script></body></html>

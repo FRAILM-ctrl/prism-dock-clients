@@ -9,11 +9,25 @@ import { gatewayHealth, networkFailure } from './network-errors.mjs'
 
 import { sites } from './prism-site.mjs'
 const diagnosticTargets=sites.map(site=>site+'/client-gateway/windows/health')
+const proxyFields=['mode','protocol','host','port','username','password','bypass']
+
+async function releaseProbeSessions(sessions) {
+  const cleanup=[]
+  for(const jar of sessions) {
+    for(const action of ['closeAllConnections','clearAuthCache','clearStorageData']) {
+      cleanup.push(Promise.resolve().then(()=>jar[action]()))
+    }
+  }
+  const results=await Promise.allSettled(cleanup)
+  if(results.some(result=>result.status==='rejected')) throw networkFailure(null,'cleanup')
+}
+
 export class ProductNetwork {
+  #startupSettings
   constructor({directory,protection,sessions,environment,application}) {
     this.store=new NetworkSettingsStore(directory,protection);this.sessions=sessions;this.environment={...environment};this.application=application
     this.transfer=transferState()
-    this.routes=new Map();this.pendingRestart=false
+    this.routes=new Map()
     this.fetch=this.fetch.bind(this)
   }
   async initialize() {
@@ -24,16 +38,23 @@ export class ProductNetwork {
       const routes=new Set(['direct','system',...[this.active.policy?.httpProxy,this.active.policy?.httpsProxy].filter(Boolean)])
       for(const route of routes) this.routes.set(route,await this.newSession(route))
     } catch(error) { this.configurationError=error.message }
+    this.#startupSettings=this.store.current
     return this
+  }
+  get pendingRestart() {
+    if(this.configurationError) return this.store.current!==this.#startupSettings
+    return proxyFields.some(key=>this.#startupSettings[key]!==this.store.current[key])
   }
   credentials(route,info) {
     if(route==='direct'||route==='system'||!route) return undefined
     const url=new URL(route)
-    if(!info.isProxy||info.host.toLowerCase()!==url.hostname.replace(/^\[|\]$/gu,'').toLowerCase()||Number(info.port)!==Number(url.port||(url.protocol==='https:'?443:80))) return undefined
+    if(info.isProxy!==true||typeof info.host!=='string'||info.host.toLowerCase()!==url.hostname.replace(/^\[|\]$/gu,'').toLowerCase()||Number(info.port)!==Number(url.port||(url.protocol==='https:'?443:80))) return undefined
     return url.username||url.password?{username:decodeURIComponent(url.username),password:decodeURIComponent(url.password)}:undefined
   }
-  async newSession(route) {
+  async newSession(route, probeSessions) {
     const jar=this.sessions.fromPartition(`myarthub-network-${randomUUID()}`,{cache:false})
+    // Take ownership before setup so a failed setProxy is cleaned up too.
+    probeSessions?.add(jar)
     await jar.setProxy(proxyConfiguration(route))
     jar.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false))
     return jar
@@ -77,12 +98,9 @@ export class ProductNetwork {
   }
   state() {
     const {raw,sent,tasks,mode}=this.transfer
-    return {optimization:mode,traffic:{raw,sent,tasks},...this.store.projection(),activeSource:this.active?.source??'invalid',pendingRestart:this.pendingRestart,configurationError:this.configurationError} }
+    return {optimization:mode,traffic:{raw,sent,tasks},...this.store.projection(),activeSource:this.configurationError?'invalid':this.active.source,pendingRestart:this.pendingRestart,configurationError:this.configurationError} }
   async save(input) {
-    const signature=({optimization,...proxy})=>JSON.stringify(proxy)
-    const before=signature(this.store.current)
     await this.store.save(input)
-    this.pendingRestart ||= before!==signature(this.store.current)
     const mode=this.store.current.optimization??'auto'
     if(this.transfer.mode!==mode){
       this.transfer.mode=mode
@@ -90,19 +108,29 @@ export class ProductNetwork {
     }
     return this.state()
   }
-  async detect() {
-    return Promise.all(diagnosticTargets.map(async url=>{
-      const started=performance.now();let proxy
-      try {
-        const jar=this.sessionFor(url)
-        proxy=safeProxyDescription(await resolveProxyWithDeadline(jar,url))
-        const response=await this.fetch(url,{signal:AbortSignal.timeout(10_000),redirect:'error'})
-        await response.body?.cancel()
-        return {url,source:this.active.source,proxy,status:response.status,...gatewayHealth(response),elapsedMs:Math.round(performance.now()-started)}
-      } catch(error) {
-        const safe=this.configurationError?{message:this.configurationError,kind:'configuration'}:networkFailure(error)
-        return {url,source:this.active?.source??'invalid',proxy,ok:false,stage:safe.kind,message:safe.message,elapsedMs:Math.round(performance.now()-started)}
-      }
-    }))
+  /** One in-memory partition per draft route, shared only within this click. */
+  async detect(input) {
+    const policy=resolveBusinessPolicy(this.store.draft(input),this.environment)
+    const sessions=new Set(),routes=new Map()
+    try {
+      return await Promise.all(diagnosticTargets.map(async url=>{
+        const started=performance.now()
+        let proxy
+        try {
+          const route=routeFor(policy,url)
+          if(!routes.has(route)) routes.set(route,this.newSession(route,sessions))
+          const jar=await routes.get(route)
+          proxy=safeProxyDescription(await resolveProxyWithDeadline(jar,url))
+          const response=await chromiumFetch(net,jar,url,{signal:AbortSignal.timeout(10_000),redirect:'error'},info=>this.credentials(route,info))
+          await response.body?.cancel()
+          return {url,source:policy.source,proxy,status:response.status,...gatewayHealth(response),elapsedMs:Math.round(performance.now()-started)}
+        } catch(error) {
+          const safe=networkFailure(error)
+          return {url,source:policy.source,proxy,ok:false,stage:safe.kind,message:safe.message,elapsedMs:Math.round(performance.now()-started)}
+        }
+      }))
+    } finally {
+      await releaseProbeSessions(sessions)
+    }
   }
 }

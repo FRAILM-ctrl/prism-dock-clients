@@ -1,6 +1,7 @@
 import { Studio, StudioIcon } from './studio-view.mjs'
 import { showModelEditor } from './model-editor.mjs'
 import { installTokenMenu } from './token-limit-dialog.mjs'
+import { installSoftwareUpdate } from './update-ui.mjs'
 /** Distribution UI uses the original DSH slots, theme service and layout controller. */
 import { createElement as h, useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { Menu, Tooltip, IconDownloadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -8,7 +9,7 @@ import { brandTokens } from './theme.mjs'
 import { replyImageAssets } from './reply-images.mjs'
 import { IMAGE_BATCH_LIMIT_NOTICE } from './image-batch-input.mjs'
 import styles from './client.css'
-export const inject = ['slots', 'locale', 'layout', 'theme']
+export const inject = ['slots', 'locale', 'layout', 'theme', 'sessions']
 const namespace = 'myarthub'
 const copy = {
   zh: { account: 'Prism Dock 账号', models: '更新模型配置', recommended: '恢复官方推荐', logout: '退出登录', images: '图像', videos: '视频', canvas: '素材库', opening: '正在打开默认浏览器…', opened: '已在默认浏览器打开', openFailed: '默认浏览器打开失败，请稍后重试', back: '返回对话', retry: '重试', light: '切换为米白色', dark: '切换为黑色', version: '官方模型配置', seconds: '秒', elapsed: '耗时', waiting: '已等待', 'image.pending': '正在处理生图请求', 'image.failed': '生图未完成，请核对原任务', 'image.result': 'Prism Dock 生图结果', 'image.alt': '生成图片', 'image.saved': '正在读取原任务与图片…', 'image.video': '打开视频工作台', 'image.canvas': '打开作品库', 'image.retry': '查询原任务', 'image.query.failed': '原操作查询失败，请稍后重试', 'image.upload.retry': '查询原上传', 'image.save': '保存到本地', 'image.save.pending': '正在保存图片', 'image.save.saved': '图片已保存', 'image.save.cancelled': '已取消保存', 'image.save.failed': '图片保存失败', 'stage.accepted': '已接收', 'stage.submitting': '正在提交', 'stage.submitted': '已提交', 'stage.queued': '排队中', 'stage.running': '生成中', 'stage.copying': '保存素材中', 'stage.succeeded': '已完成', 'stage.failed': '未完成', 'stage.unknown': '结果待确认，未重新生成', 'stage.upload-unknown': '上传结果待确认，尚未提交编辑', 'stage.uploaded': '原图已上传，编辑尚未提交', 'stage.not-submitted': '图片任务尚未提交' },
@@ -59,6 +60,7 @@ export function apply(ctx) {
   const update = value => { snapshot = value; for (const listener of listeners) listener() }
   const useNative = () => useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener) }, () => snapshot)
   installTokenMenu(ctx, api, useNative)
+  installSoftwareUpdate(ctx, api?.softwareUpdate)
   const run = action => Promise.resolve().then(action).catch(error => update({ ...snapshot, notice: error.message }))
   const navigate = (path, assetId, sessionId) => {
     const key = JSON.stringify([path, assetId, sessionId])

@@ -8,7 +8,7 @@ export function assertStableClientVersion(version) {
   return version
 }
 
-/** Do not publish or inherit a feed until there is a signed Prism Dock release. */
+/** Keep electron-updater disabled. Product prompts use a separate signed manifest. */
 export function myArtHubUpdateConfiguration(version) {
   const preview=/^0\.1\.13-beta\.[1-9]\d*$/u.test(version)
   if(!preview) assertStableClientVersion(version)

@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Prism Dock keeps chat, local DSH tools, image and video generation, and the library in one desktop workspace. Windows 0.3.4 uses DSH 0.3.0-rc.1 and Electron 44.11.5, pinned in [source-lock.json](source-lock.json).
+Prism Dock keeps chat, local DSH tools, image and video generation, and the library in one desktop workspace. Windows 0.3.5 adds optional software update prompts. It uses DSH 0.3.0-rc.1 and Electron 44.11.5, pinned in [source-lock.json](source-lock.json).
 
 Install this unsigned update manually after exiting Prism Dock. Run the connection test in Network settings to check each site's Windows gateway without signing in. The test only runs on request and expects HTTP 204, not a web page. A successful check does not verify account access or billing.
 
@@ -87,7 +87,11 @@ The older `ui-release-proof.mjs`, `startup-fault-proof.mjs` and `installed-ui-pr
 
 <a id="maintain-the-distribution"></a>
 ## Maintain the distribution
-The account menu refreshes the model list from `/v1/models` for the current credential. The server determines access, availability and pricing. Unsigned Prism Dock builds have no binary update feed and do not inherit the upstream mandatory update policy.
+In Windows x64 releases, open **General → Version and updates** to see the installed Prism Dock version or check at any time. Both sign-in modes also check after the workspace opens and on resume, with at least six hours between automatic attempts. Only the public Windows manifest on `download.shenqivip.com` is checked. The client sends no account credentials, device IDs or cookies and ignores upstream update feeds and mandatory policies.
+
+Review the version, size and notes, then confirm the download or choose **Later**. Prism Dock verifies the Ed25519 manifest signature, exact byte count and SHA-256 digest. Under **Installation options**, choose **Show in folder** to locate the unsigned installer. Save your work, quit from the tray and run it manually. Prism Dock never launches the installer or quits for you.
+
+The account menu refreshes the model list from `/v1/models` for the current credential. The server determines access, availability and pricing.
 Administrators publish declarative model configuration through the existing desktop configuration page. Users apply a compatible publication from the account menu. The client checks schema, version and checksum and retains a usable local release when an update fails. Server authorization, supply and pricing remain authoritative.
 
 Start every upgrade from the pinned official kernel, desktop main/preload/Host, native integration and builder/installer. Keep only MyArtHub account/protected credentials, model relay/defaults, image billing/receipts and branding in the product layer, using a plugin or a narrowly typed generic distribution hook. Do not maintain another workspace shell or dependency installer template. Record every upstream patch and refresh the complete difference inventory before packaging, then wait for the user's instruction. See [AGENTS.md](AGENTS.md).

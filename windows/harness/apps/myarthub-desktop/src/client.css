@@ -1,5 +1,29 @@
 .mah-account{width:100%;min-width:0;display:flex;align-items:center;gap:8px;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer;text-align:left}.mah-account:hover{background:var(--dsw-alias-bg-layer-2)}.mah-account span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mah-account-note{max-width:230px;font-size:11px;padding:4px 12px;color:var(--dsw-alias-label-secondary);line-height:1.5}.mah-card{padding:16px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}.mah-card p{margin:8px 0;color:var(--dsw-alias-label-secondary);font-size:13px}.mah-card img{display:block;max-width:100%;max-height:520px;border-radius:8px;margin:12px 0;object-fit:contain}.mah-actions{display:flex;flex-wrap:wrap;gap:8px}.mah-button{font:inherit;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);padding:7px 12px;cursor:pointer}.mah-button:disabled{opacity:.5;cursor:default}.mah-portal{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary)}.mah-portal-header{display:flex;gap:12px;align-items:center;flex-shrink:0;min-height:52px;padding:8px 18px;border-bottom:1px solid var(--dsw-alias-border-l2)}.mah-portal-header strong{flex:1}.mah-portal-body{flex:1;min-height:1px;padding:24px;color:var(--dsw-alias-label-secondary)}.mah-brand{letter-spacing:-.04em;font-weight:750}.mah-brand-mark{display:grid;place-items:center;width:100%;height:100%;font-weight:800;font-size:12px;border:1px solid currentColor;border-radius:4px}
 .mah-actions{align-items:center}.mah-icon-button{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;flex:0 0 36px}.mah-save-feedback{overflow-wrap:anywhere}
+.mah-update {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 1.5;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+.mah-update-notice {
+  position: absolute;
+  top: calc(var(--dsh-frame-top-clearance, 40px) + 16px);
+  right: 16px;
+  width: min(352px, 100% - 32px);
+  box-sizing: border-box;
+  box-shadow: 0 8px 32px #0002;
+  max-height: calc(100% - var(--dsh-frame-top-clearance, 40px) - 32px);
+  overflow: auto;
+}
+.mah-update-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.mah-update progress { width: 100%; height: 6px; }
+.mah-update .mah-actions { justify-content: flex-end; }
+.mah-update small, .mah-update-notes { color: var(--dsw-alias-label-secondary); font-size: inherit; }
+.mah-update-notes { white-space: pre-wrap; max-height: 9em; overflow-y: auto; }
 .mah-billing-dock {
   display: inline-flex;
   flex-wrap: wrap;

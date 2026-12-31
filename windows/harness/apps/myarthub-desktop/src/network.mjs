@@ -79,6 +79,27 @@ export class ProductNetwork {
     }
     catch(error) { throw networkFailure(error) }
   }
+  /** Separate nonpersistent partition; authenticate only the configured proxy, never the file server. */
+  async createUpdateSession(manifest) {
+    const origin = new URL(manifest).origin
+    const route = this.route(manifest)
+    const jar = await this.newSession(route)
+    return {
+      fetch: (input, options) => {
+        const url = new URL(input)
+        if (url.protocol !== 'https:' || url.origin !== origin || url.username || url.password || url.hash || url.search ||
+            options?.method !== 'GET' || options.redirect !== 'error' || options.credentials !== 'omit') {
+          throw new DOMException('Invalid update request', 'DataError')
+        }
+        // session.fetch with credentials:omit would also disable proxy authentication.
+        // Do not forward caller headers, body, cookies or any account-related state.
+        return chromiumFetch(net, jar, url, {
+          method: 'GET', redirect: 'error', signal: options.signal,
+          headers: { 'cache-control': 'no-store' }, useSessionCookies: false,
+        }, info => this.credentials(route, info))
+      },
+    }
+  }
   async createUploadSession(origin) {
     if(this.configurationError) throw new Error(this.configurationError)
     // All upload redirects are gated by image-upload to this exact origin.

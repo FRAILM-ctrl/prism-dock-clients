@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 import { EventEmitter } from 'node:events'
 import { setImmediate } from 'node:timers/promises'
@@ -11,34 +11,96 @@ import vm from 'node:vm'
 import { build } from 'esbuild'
 import { resolveAccountContext } from '../src/account-paths.mjs'
 import { imageQuotaDay } from '../src/image-ledger.mjs'
+import * as workflow from '../src/image-workflow.mjs'
+import { saveOwnedImage } from '../src/image-save.mjs'
+import { siteIdentity, sites } from '../src/prism-site.mjs'
+import { productIdentity } from '../src/product-identity.mjs'
+import { validateRelease } from '../src/config.mjs'
+import metadata from '../package.json' with { type: 'json' }
 
 const dependency = createRequire(import.meta.url)
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
-async function fixture({ recovery = false, blockWrite = false, approval = false, onlineConfig = false, clientVersion = '0.1.9' } = {}) {
-  const directory = await fs.mkdtemp(join(tmpdir(), 'myarthub-services-drain-'))
-  const context = resolveAccountContext(directory, 'fixture-account')
+const catalog = { data: [
+  { id: 'gpt-4o', supported_endpoint_types: ['openai'] },
+  { id: 'gpt-image-2', supported_endpoint_types: ['image-generation'] },
+] }
+const modelPath = '/client-gateway/windows/v1/models'
+function workspace() {
+  const parent = new EventEmitter()
+  parent.isDestroyed = () => false
+  parent.webContents = Object.assign(new EventEmitter(), { isDestroyed: () => false, send() {} })
+  return parent
+}
+
+class ReviewWindow extends EventEmitter {
+  visible = false
+  destroyed = false
+  webContents = Object.assign(new EventEmitter(), {
+    ipc: new EventEmitter(), setWindowOpenHandler() {},
+    send: (channel, summary) => {
+      assert.equal(channel, 'pd-studio:summary')
+      this.summary = summary
+    },
+  })
+  async loadFile(path) {
+    this.webContents.mainFrame = { url: pathToFileURL(path).href }
+    this.review('ready')
+  }
+  review(action) {
+    const sender = this.webContents
+    sender.ipc.emit('pd-studio:review', { sender, senderFrame: sender.mainFrame }, action)
+  }
+  show() { this.visible = true }
+  isVisible() { return this.visible }
+  isDestroyed() { return this.destroyed }
+  destroy() { this.destroyed = true; this.visible = false; this.emit('closed') }
+}
+
+const official = JSON.parse(await fs.readFile(new URL('../resources/official-models.json', import.meta.url), 'utf8'))
+const compiled = await build({
+  entryPoints: [fileURLToPath(new URL('../src/services.mjs', import.meta.url))],
+  bundle: true, write: false, packages: 'external', platform: 'node', format: 'cjs', logLevel: 'silent',
+  plugins: [{
+    name: 'services-external-fixtures',
+    setup(builder) {
+      builder.onLoad({ filter: /[/\\]plugin\.mjs$/ }, () => ({ contents: 'export function providerProfiles() { return new Map() }', loader: 'js' }))
+      builder.onLoad({ filter: /[/\\]broker\.mjs$/ }, () => ({ contents: 'export async function createBroker() { return globalThis.fixtureBroker }', loader: 'js' }))
+      builder.onResolve({ filter: /^\.\/image-(workflow|save)\.mjs$/ }, ({ path }) => ({ path, external: true }))
+    },
+  }],
+})
+
+async function fixture(t, { recovery, approval = false, cached = false, legacySave = false, pending = false } = {}) {
+  const temp = await fs.mkdtempDisposable(join(tmpdir(), 'prism-services-'))
+  t.after(() => temp.remove())
+  const directory = temp.path
+  const account = siteIdentity(sites[0], 'sk-local-service-fixture')
+  const context = resolveAccountContext(directory, account.account.id)
   const operations = join(context.directory, 'operations')
   await fs.mkdir(operations, { recursive: true })
-  const record = { operationId: 'original-operation', accountId: 'fixture-account', sessionId: 'fixture-session',
-    taskId: 'original-task', createdAt: '2026-10-19T00:00:00Z', phase: 'task-settled',
-    state: recovery ? 'queued' : 'succeeded', assetIds: ['original-asset'] }
+  const record = { operationId: 'original-operation', accountId: account.account.id, sessionId: 'fixture-session',
+    taskId: 'original-task', createdAt: '2026-10-19T00:00:00Z',
+    ...(recovery || pending ? { phase: 'task-pending', state: 'queued' }
+      : { phase: 'task-settled', state: 'succeeded', assetIds: ['original-asset'] }) }
   const filename = join(operations, 'a'.repeat(64) + '.json')
   await fs.writeFile(filename, JSON.stringify(record))
   const writing = Promise.withResolvers(), release = Promise.withResolvers(), dialogOpened = Promise.withResolvers(), dialogResult = Promise.withResolvers()
   const approvalOpened = Promise.withResolvers(), approvalResult = Promise.withResolvers(), approvalAborted = Promise.withResolvers()
-  const events = [], requests = []
-  const official = JSON.parse(await fs.readFile(join(root, 'apps/myarthub-desktop/resources/official-models.json'), 'utf8'))
+  const events = [], requests = [], legacyRequests = []
+  const review = Promise.withResolvers()
+  const configFile = join(context.directory, 'official-models.json')
+  if (cached || approval) await fs.writeFile(configFile, JSON.stringify(official))
   if (approval) {
     const day = imageQuotaDay()
-    await fs.writeFile(join(context.directory, 'image-quota-v1.json'), JSON.stringify({ version: 1, accountId: 'fixture-account', migrationDay: day,
+    await fs.writeFile(join(context.directory, 'image-quota-v1.json'), JSON.stringify({ version: 1, accountId: account.account.id, migrationDay: day,
       days: { [day]: { allowance: 100, entries: { previous: { batchId: 'previous', status: 'succeeded', assetIds: Array.from({ length: 100 }, (_, index) => 'spent-' + index) } } } } }))
   }
   let blocked = false
   const files = {
     ...fs,
     writeFile: async (file, ...args) => {
-      if (blockWrite && !blocked && String(file).startsWith(operations + sep) && String(file).endsWith('.new')) {
+      if (recovery && !blocked && file === filename + '.new') {
         blocked = true; writing.resolve(); await release.promise
       }
       return fs.writeFile(file, ...args)
@@ -48,39 +110,72 @@ async function fixture({ recovery = false, blockWrite = false, approval = false,
       if (String(to).startsWith(operations + sep)) events.push('receipt-committed')
     },
   }
-  const task = () => Response.json({ task: { id: 'original-task', state: 'succeeded', assets: [], completedAt: '2026-10-19T00:01:00Z' } })
-  const transport = async (url, options = {}) => {
-    requests.push({ path: url.pathname, search: url.search, method: options.method ?? 'GET' })
-    if (onlineConfig && url.pathname === '/api/desktop/model-config') {
-      // Production accepts a stable numeric API version, even for preview binaries.
-      if (!/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(url.searchParams.get('clientVersion') ?? '')) return Response.json({ error: 'invalid clientVersion' }, { status: 400 })
-      return Response.json({ release: { ...official, version: official.version + 1 } })
-    }
-    if (approval && url.pathname === '/api/desktop/quotes') return Response.json({ quote: { id: 'fixture-quote', maximumCny: '0.20', parameters: JSON.parse(options.body).parameters } })
-    if (url.pathname.startsWith('/api/desktop/tasks/')) return task()
-    if (url.pathname.startsWith('/api/desktop/assets/')) return new Response(Buffer.from('89504e470d0a1a0a', 'hex'), { headers: { 'content-type': 'image/png' } })
-    if (url.pathname === '/api/desktop/logout') return Response.json({})
-    throw new Error('Fixture is offline; no real service calls are allowed')
+  const transport = async (input, options) => {
+    const url = new URL(input)
+    requests.push({ path: url.pathname, method: options.method })
+    assert.equal(url.origin, account.origin)
+    assert.equal(url.search, '')
+    assert.equal(options.redirect, 'error')
+    assert.equal(options.headers.authorization, 'Bearer ' + account.credential)
+    assert.equal(options.method, 'GET')
+    if (url.pathname === modelPath) return Response.json(catalog)
+    throw new Error('Unexpected gateway request')
   }
-  const compiled = await build({
-    entryPoints: [fileURLToPath(new URL('../src/services.mjs', import.meta.url))],
-    bundle: true, write: false, packages: 'external', platform: 'node', format: 'cjs', logLevel: 'silent',
-    plugins: [{
-      name: 'services-external-fixtures',
-      setup(builder) {
-        builder.onLoad({ filter: /[/\\]plugin\.mjs$/ }, () => ({ contents: 'export function providerProfiles() { return new Map() }', loader: 'js' }))
-        builder.onLoad({ filter: /[/\\]broker\.mjs$/ }, () => ({ contents: 'export async function createBroker() { return globalThis.fixtureBroker }', loader: 'js' }))
-      },
-    }],
-  })
+
+  // Prism only forwards /v1/. Supply historical replies to the legacy workflow
+  // itself, leaving the service's gateway checks and shutdown ownership intact.
+  const background = Promise.withResolvers()
+  const legacyRequest = async (path, options = {}) => {
+    const method = options.method ?? 'GET'
+    legacyRequests.push({ path, method })
+    if (approval && path === '/api/desktop/quotes' && method === 'POST') {
+      return Response.json({ quote: { id: 'fixture-quote', maximumCny: '0.20', parameters: JSON.parse(options.body).parameters } })
+    }
+    if (recovery && path === '/api/desktop/tasks/by-operation/original-operation' && method === 'GET') {
+      return Response.json({ task: { id: 'original-task', state: 'succeeded', assets: [{ id: 'original-asset' }] } })
+    }
+    throw new Error('Unexpected legacy image request')
+  }
+  const legacyWorkflow = {
+    ...workflow,
+    recoverImageRecords(records, deps) {
+      const source = recovery === 'background-recovery' ? { ...deps, request: legacyRequest } : deps
+      const job = workflow.recoverImageRecords(records, source)
+      background.resolve(job)
+      return job
+    },
+    recoverImageRecord(record, deps) {
+      return workflow.recoverImageRecord(record, recovery ? { ...deps, request: legacyRequest } : deps)
+    },
+    runImageOperation(value, human, deps) {
+      return workflow.runImageOperation(value, human, { ...deps, request: legacyRequest })
+    },
+  }
   const module = { exports: {} }
   const sandbox = {
     module, exports: module.exports,
     require: name => {
       if (name === 'node:fs/promises') return files
-      if (name === 'undici') return { fetch: transport, Agent: class {} }
+      if (name === './image-workflow.mjs') return recovery || approval ? legacyWorkflow : workflow
+      if (name === './image-save.mjs') return {
+        saveOwnedImage(value, deps) {
+          if (!legacySave) return saveOwnedImage(value, deps)
+          return saveOwnedImage(value, { ...deps, read: async id => {
+            assert.equal(id, 'original-asset')
+            return new Response(Buffer.from('89504e470d0a1a0a', 'hex'), { headers: { 'content-type': 'image/png' } })
+          } })
+        },
+      }
+      if (name === 'undici') return { fetch: () => assert.fail('Unexpected direct fetch'), Agent: class {} }
       if (name === 'electron') return {
-        app: { isPackaged: false, getPath: () => directory },
+        app: {
+          isPackaged: false, getPath: () => directory, getAppPath: () => directory,
+          getVersion: () => cached ? metadata.version + '-beta.1' : metadata.version,
+        },
+        BrowserWindow: class extends ReviewWindow {
+          show() { super.show(); review.resolve(this) }
+          destroy() { events.push('review-closed'); super.destroy() }
+        },
         dialog: {
           showSaveDialog: async () => { dialogOpened.resolve(); return dialogResult.promise },
           showMessageBox: (_window, options) => {
@@ -98,31 +193,45 @@ async function fixture({ recovery = false, blockWrite = false, approval = false,
       previewUrl: id => 'http://127.0.0.1:1/assets/' + id,
       addImage: () => { throw new Error('No asset download is required') },
       close: async () => { events.push('broker-closed') } },
-    Buffer, URL, process: Object.assign(Object.create(process), {resourcesPath: process.cwd()}), console, AbortController, AbortSignal, Response, TextDecoder,
+    Buffer, URL, process: { resourcesPath: directory, env: {}, platform: process.platform }, console, AbortController, AbortSignal, Response, Headers, TextDecoder,
     setTimeout, clearTimeout, setInterval, clearInterval, structuredClone,
   }
   vm.runInNewContext(compiled.outputFiles[0].text, sandbox, { filename: 'services-fixture.cjs' })
   const services = await module.exports.createMyArtHubServices({
-    account: { account: { id: 'fixture-account' }, credential: 'mahd_fixture-not-real' },
-    vault: { clear: async () => { events.push('vault-cleared') } }, origin: 'https://myarthub.test', version: clientVersion, root,
+    account, origin: account.origin, root,
+    vault: { clear: async () => { events.push('vault-cleared') } },
     network: {fetch:transport,createUploadSession:()=>{throw new Error('No upload is expected')}},
   })
   await services.prepareHost()
-  return { services, filename, writing, release, dialogOpened, dialogResult, approvalOpened, approvalResult, approvalAborted, events, requests, directory, official }
+  if (recovery && recovery !== 'background-recovery') {
+    // Let the normal, blocked startup lookup finish before testing an explicit card read.
+    const [outcome] = await background.promise
+    assert.equal(outcome.status, 'rejected')
+    assert.match(outcome.reason.message, /Prism Dock 网站/)
+  }
+  return { services, filename, writing, release, dialogOpened, dialogResult, approvalOpened, approvalResult, approvalAborted,
+    events, requests, legacyRequests, directory, configFile, review }
 }
 
-test('preview binary loads cached official models and negotiates the production API with its stable compatibility version', async () => {
-  const f = await fixture({ onlineConfig: true, clientVersion: '0.3.3-beta.1' })
+test('a preview loads cached models offline and persists the stable compatibility version on gateway refresh', async t => {
+  const f = await fixture(t, { cached: true })
   try {
-    assert.equal(f.services.state().configVersion, f.official.version + 1)
-    const request = f.requests.find(item => item.path === '/api/desktop/model-config')
-    assert.equal(new URLSearchParams(request.search).get('clientVersion'), '0.3.3')
-    assert.match(f.services.state().notice, /已应用/)
+    assert.equal(f.services.state().configVersion, official.version)
+    assert.deepEqual(f.requests, [])
+    const state = await f.services.action({ action: 'update-models' })
+    assert.equal(state.configVersion, official.version + 1)
+    assert.match(state.notice, /已读取 1 个站点模型/)
+    assert.deepEqual(f.requests, [{ path: modelPath, method: 'GET' }])
+    const saved = validateRelease(JSON.parse(await fs.readFile(f.configFile, 'utf8')), productIdentity.apiCompatibilityVersion)
+    assert.equal(saved.version, state.configVersion)
+    assert.match(saved.minimumClientVersion, /^\d+\.\d+\.\d+$/)
+    assert.equal(saved.minimumClientVersion, productIdentity.apiCompatibilityVersion)
+    assert.equal(saved.content.defaults.text, 'gpt-4o')
   } finally { await f.services.onHostStopping() }
 })
 
-test('settled card reads do not query, rewrite receipts or fetch historical content', async () => {
-  const f = await fixture()
+test('settled card reads do not query, rewrite receipts or fetch historical content', async t => {
+  const f = await fixture(t)
   try {
     for (const action of ['image-task', 'image-operation']) {
       const result = await f.services.action({ action, value: {
@@ -131,55 +240,113 @@ test('settled card reads do not query, rewrite receipts or fetch historical cont
       assert.equal(result.state, 'succeeded')
       assert.ok(result.images[0].url.endsWith('/original-asset'))
     }
-    assert.equal(f.requests.some(item => /\/(tasks|assets)\//.test(item.path)), false)
+    assert.deepEqual(f.requests, [{ path: modelPath, method: 'GET' }])
     assert.equal(f.events.includes('receipt-committed'), false)
   } finally { await f.services.onHostStopping() }
 })
 
+test('a pending legacy card cannot issue a non-v1 gateway request or resubmit the task', async t => {
+  const f = await fixture(t, { pending: true })
+  try {
+    for (const action of ['image-task', 'image-operation']) {
+      await assert.rejects(f.services.action({ action, value: {
+        sessionId: 'fixture-session', taskId: 'original-task', operationId: 'original-operation',
+      } }), /Prism Dock 网站/)
+    }
+  } finally { await f.services.onHostStopping() }
+  assert.deepEqual(f.requests, [{ path: modelPath, method: 'GET' }])
+  assert.equal(JSON.parse(await fs.readFile(f.filename, 'utf8')).state, 'queued')
+  assert.deepEqual(f.events, ['broker-closed'])
+})
+
 for (const route of ['background-recovery', 'image-task', 'image-operation']) {
-  test(`stopping waits for the ${route} receipt commit before closing the broker`, { timeout: 10000 }, async () => {
-    const f = await fixture({ recovery: true, blockWrite: true })
+  test(`stopping waits for the legacy ${route} receipt commit before closing the broker`, { timeout: 10000 }, async t => {
+    const f = await fixture(t, { recovery: route })
     let operation
     if (route !== 'background-recovery') {
       operation = f.services.action({ action: route, value: route === 'image-task'
         ? { sessionId: 'fixture-session', taskId: 'original-task' }
-        : { sessionId: 'fixture-session', operationId: 'original-operation' } }).catch(() => {})
+        : { sessionId: 'fixture-session', operationId: 'original-operation' } })
     }
-    await f.writing.promise
+    if (operation) await Promise.race([f.writing.promise, operation])
+    else await f.writing.promise
     const stopping = f.services.onHostStopping()
     try {
       await setImmediate()
       assert.equal(f.events.includes('broker-closed'), false, 'broker must remain owned until the existing receipt write finishes')
     } finally {
       f.release.resolve()
-      await Promise.all([stopping, operation])
+      await Promise.all([stopping, operation && assert.rejects(operation, /取消|变化|abort/i)])
     }
-    assert.ok(f.events.indexOf('receipt-committed') < f.events.indexOf('broker-closed'))
-    assert.equal(JSON.parse(await fs.readFile(f.filename, 'utf8')).taskId, 'original-task')
+    assert.deepEqual(f.legacyRequests, [{ path: '/api/desktop/tasks/by-operation/original-operation', method: 'GET' }])
+    assert.deepEqual(f.requests, [{ path: modelPath, method: 'GET' }])
+    assert.ok(f.events.includes('receipt-committed'))
+    assert.equal(f.events.at(-1), 'broker-closed')
+    const saved = JSON.parse(await fs.readFile(f.filename, 'utf8'))
+    assert.equal(saved.taskId, 'original-task')
+    assert.equal(saved.state, 'succeeded')
+    assert.deepEqual(saved.assetIds, ['original-asset'])
   })
 }
 
-test('stopping waits for an open native Save dialog and prevents a file write after it returns', { timeout: 10000 }, async () => {
-  const f = await fixture()
-  const selected = join(f.directory, 'must-not-be-written.png')
-  const saving = f.services.action({ action: 'save-image', value: { sessionId: 'fixture-session', assetId: 'original-asset' } })
-  const saved = saving.catch(error => error.message)
-  await f.dialogOpened.promise
-  const stopping = f.services.onHostStopping()
-  try {
-    await setImmediate()
-    assert.equal(f.events.includes('broker-closed'), false)
-  } finally {
-    f.dialogResult.resolve({ canceled: false, filePath: selected })
-    await stopping
-  }
-  assert.match(await saved, /取消|变化/)
-  await assert.rejects(fs.stat(selected), { code: 'ENOENT' })
-})
+for (const action of ['studio', 'save-image']) {
+  test(`stopping drains the ${action} Save dialog and prevents a late file write`, { timeout: 10000 }, async t => {
+    const f = await fixture(t, { legacySave: action === 'save-image' })
+    const selected = join(f.directory, 'must-not-be-written.png')
+    let value = { sessionId: 'fixture-session', assetId: 'original-asset' }
+    if (action === 'studio') {
+      const library = join(f.services.context.directory, 'studio-v1')
+      const id = '12345678-1234-4567-89ab-123456789abc'
+      await fs.mkdir(library)
+      await fs.writeFile(join(library, id + '.json'), JSON.stringify({
+        id, kind: 'image', model: 'gpt-image-2', prompt: 'Blue', status: 'done', assets: ['image/png'],
+      }))
+      await fs.writeFile(join(library, id + '.png'), Buffer.from('89504e470d0a1a0a', 'hex'))
+      value = { operation: 'save', id }
+    }
+    const saving = f.services.action({ action, value })
+    await Promise.race([f.dialogOpened.promise, saving])
+    const stopping = f.services.onHostStopping()
+    try {
+      await setImmediate()
+      assert.equal(f.events.includes('broker-closed'), false)
+    } finally {
+      f.dialogResult.resolve({ canceled: false, filePath: selected })
+      await Promise.all([stopping, assert.rejects(saving, action === 'studio' ? { name: 'AbortError' } : /取消|变化/)])
+    }
+    assert.equal(f.events.at(-1), 'broker-closed')
+    await assert.rejects(fs.stat(selected), { code: 'ENOENT' })
+  })
+}
+
+for (const route of ['cancel', 'host-stop']) {
+  test(`studio ${route} closes the review without submitting a paid request`, { timeout: 10000 }, async t => {
+    const f = await fixture(t)
+    f.services.onWindow(workspace(), {})
+    const studio = value => f.services.action({ action: 'studio', value })
+    const models = await studio({ operation: 'models' })
+    assert.equal(models.image[0].id, 'gpt-image-2')
+    const generating = studio({ operation: 'generate', kind: 'image', model: 'gpt-image-2', prompt: 'Blue', scheme: 'light' })
+    let stopping
+    try {
+      const popup = await Promise.race([f.review.promise, generating])
+      assert.equal(popup.isVisible(), true)
+      assert.equal(popup.summary.model, 'gpt-image-2')
+      assert.equal(popup.summary.prompt, 'Blue')
+      if (route === 'cancel') popup.review('cancel')
+      else stopping = f.services.onHostStopping()
+      assert.equal((await generating).status, 'cancelled')
+      assert.equal(popup.isDestroyed(), true)
+      popup.review('approve')
+    } finally { await (stopping ?? f.services.onHostStopping()) }
+    assert.deepEqual(f.events, ['review-closed', 'broker-closed'])
+    assert.deepEqual(f.requests, [{ path: modelPath, method: 'GET' }])
+  })
+}
 
 for (const route of ['cancel-image', 'host-stop']) {
-  test(`${route} aborts native image approval and teardown drains its original dialog promise`, { timeout: 10000 }, async () => {
-    const f = await fixture({ approval: true })
+  test(`${route} aborts legacy image approval and teardown drains its original dialog promise`, { timeout: 10000 }, async t => {
+    const f = await fixture(t, { approval: true })
     const send = async (requestId, action, value) => {
       const result = Promise.withResolvers()
       assert.equal(f.services.onHostMessage({ type: 'myarthub-request', requestId, action, value }, reply => result.resolve(reply)), true)
@@ -189,7 +356,8 @@ for (const route of ['cancel-image', 'host-stop']) {
     const generating = send('generation', 'generate-image', { sessionId: 'fixture-session', userMessageId: 'new-human', callId: 'new-call', prompt: 'A blue square' })
     let stopping
     try {
-      const options = await f.approvalOpened.promise
+      const options = await Promise.race([f.approvalOpened.promise, generating])
+      assert.ok(options.signal, options.error ?? 'Missing approval')
       assert.equal(options.signal.aborted, false)
       assert.match(options.message + options.detail, /100/)
       if (route === 'cancel-image') {
@@ -202,22 +370,23 @@ for (const route of ['cancel-image', 'host-stop']) {
       stopping ??= f.services.onHostStopping()
       await setImmediate()
       assert.equal(f.events.includes('broker-closed'), false, 'raw native dialog completion remains owned after abort-racing generation has settled')
-      assert.equal(f.requests.filter(request => request.path === '/api/desktop/tasks' && request.method === 'POST').length, 0)
-      assert.equal(f.requests.filter(request => request.path === '/api/desktop/quotes').length, 1)
+      assert.deepEqual(f.legacyRequests, [{ path: '/api/desktop/quotes', method: 'POST' }])
     } finally {
       f.approvalResult.resolve({ response: 0 })
       await (stopping ?? f.services.onHostStopping())
     }
-    assert.ok(f.events.indexOf('approval-aborted') < f.events.indexOf('broker-closed'))
-    assert.equal(f.requests.filter(request => request.path === '/api/desktop/tasks' && request.method === 'POST').length, 0)
+    assert.ok(f.events.includes('approval-aborted'))
+    assert.equal(f.events.at(-1), 'broker-closed')
+    assert.deepEqual(f.legacyRequests, [{ path: '/api/desktop/quotes', method: 'POST' }])
+    assert.deepEqual(f.requests, [])
   })
 }
 
-test('logout restarts through the official lifecycle without waiting on its own renderer action', { timeout: 10000 }, async () => {
-  const f = await fixture()
-  const window = new EventEmitter()
-  window.webContents = new EventEmitter()
-  f.services.onWindow(window, { restart: async operation => { await f.services.onHostStopping(); await operation() } })
-  await f.services.action({ action: 'logout' })
+test('logout restarts through the official lifecycle without waiting on its own renderer action', { timeout: 10000 }, async t => {
+  const f = await fixture(t)
+  f.services.onWindow(workspace(), { restart: async operation => { await f.services.onHostStopping(); await operation() } })
+  const state = await f.services.action({ action: 'logout' })
+  assert.equal(state.account, null)
+  assert.deepEqual(f.requests, [{ path: modelPath, method: 'GET' }])
   assert.deepEqual(f.events.filter(event => ['broker-closed', 'vault-cleared'].includes(event)), ['broker-closed', 'vault-cleared'])
 })

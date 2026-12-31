@@ -4,11 +4,14 @@ import { mkdtemp, readFile, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createBroker } from '../src/broker.mjs'
+import { gatewayFetch } from '../src/client-gateway.mjs'
+import { siteIdentity, sites } from '../src/prism-site.mjs'
 import { AccountVault } from '../src/vault.mjs'
 import { mergeProfile, ensureOwnedPluginLink } from '../src/profile.mjs'
 import { checksum, OfficialConfigStore, validateRelease } from '../src/config.mjs'
 
-const credential = 'mahd_' + 'a'.repeat(43)
+const credential = 'sk-' + 'a'.repeat(16)
+const account = siteIdentity(sites[0], credential)
 const content = { schemaVersion: 1, minimumClientVersion: '0.1.0', defaults: { text: 'fixture-text', image: 'fixture-image' }, models: [
   { publicId: 'fixture-text', name: 'Text', kind: 'text', protocol: 'responses', capabilities: { tools: true, vision: false }, adapter: { contextWindow: 8192, maxOutputTokens: 256 } },
   { publicId: 'fixture-image', name: 'Image', kind: 'image', adapter: { imageEdit: true, sizes: ['1024x1024'], qualities: ['auto'] } },
@@ -16,9 +19,9 @@ const content = { schemaVersion: 1, minimumClientVersion: '0.1.0', defaults: { t
 const release = { version: 1, schemaVersion: 1, minimumClientVersion: '0.1.0', content, checksum: checksum(content), note: 'Synthetic fixture' }
 test('local broker preserves raw SSE and sends the desktop credential only to the fixed origin', async () => {
   const calls = []
-  const broker = await createBroker('https://myarthub.test', { credential }, async (url, init) => {
+  const broker = await createBroker(account.origin, account, gatewayFetch(account, async (url, init) => {
     calls.push({ url: String(url), init }); return new Response('data: {"extension":1}\r\n\r\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream', 'set-cookie': 'private=supplier' } })
-  })
+  }))
   try {
     for (const path of ['/v1/../api/me', '/v1/images/generations', '/v1/responses?url=https://third.test'])
       assert.equal((await fetch(broker.origin + path, { method: 'POST' })).status, 403)
@@ -27,7 +30,7 @@ test('local broker preserves raw SSE and sends the desktop credential only to th
       headers: { authorization: 'Bearer ' + broker.access, 'x-myarthub-epoch': broker.epoch, 'content-type': 'application/json' } })
     assert.equal(await response.text(), 'data: {"extension":1}\r\n\r\ndata: [DONE]\n\n')
     assert.equal(response.headers.get('set-cookie'), null)
-    assert.equal(calls.length, 1); assert.equal(calls[0].url, 'https://myarthub.test/api/desktop/v1/responses')
+    assert.equal(calls.length, 1); assert.equal(calls[0].url, account.origin + '/client-gateway/windows/v1/responses')
     assert.equal(calls[0].init.body.toString(), raw); assert.equal(calls[0].init.headers.authorization, 'Bearer ' + credential)
     assert.equal(calls[0].init.redirect, 'error')
     assert.equal((await fetch(broker.origin + '/v1/responses', { method: 'POST', headers: { authorization: 'Bearer ' + broker.access, 'x-myarthub-epoch': 'other-account' } })).status, 403)
@@ -37,13 +40,13 @@ test('local broker preserves raw SSE and sends the desktop credential only to th
 test('Gemini SDK local authentication relays generation and streaming with native usage', async () => {
   const calls = []
   const usage = '{"usageMetadata":{"cachedContentTokenCount":4096}}'
-  const broker = await createBroker('https://myarthub.test', { credential }, async (url, init) => {
+  const broker = await createBroker(account.origin, account, gatewayFetch(account, async (url, init) => {
     calls.push({ url: String(url), init })
-    const stream = url.search === '?alt=sse'
+    const stream = new URL(url).search === '?alt=sse'
     return new Response(stream ? `data: ${usage}\n\n` : usage, {
       headers: { 'content-type': stream ? 'text/event-stream' : 'application/json', 'x-oneapi-request-id': 'fixture-id' },
     })
-  })
+  }))
   try {
     const base = '/v1beta/models/gemini-4-argon-cursor:'
     const raw = '{ "contents": [{"role":"user","parts":[{"text":"hello"}]}] }'
@@ -53,7 +56,7 @@ test('Gemini SDK local authentication relays generation and streaming with nativ
       assert.equal(response.status, 200)
       assert.equal(response.headers.get('x-oneapi-request-id'), 'fixture-id')
       assert.equal(await response.text(), action.startsWith('stream') ? `data: ${usage}\n\n` : usage)
-      assert.equal(calls.at(-1).url, 'https://myarthub.test/api/desktop' + base + action)
+      assert.equal(calls.at(-1).url, account.origin + '/client-gateway/windows' + base + action)
       assert.equal(calls.at(-1).init.body.toString(), raw)
       assert.equal(calls.at(-1).init.headers.authorization, 'Bearer ' + credential)
       assert.equal(calls.at(-1).init.headers['x-goog-api-key'], undefined)
@@ -161,7 +164,7 @@ test('protected storage keeps the credential out of ordinary files and refuses u
   const root = await mkdtemp(join(tmpdir(), 'myarthub-vault-'))
   const protection = { isEncryptionAvailable: () => true, encryptString: value => Buffer.from(value).map(byte => byte ^ 0x55), decryptString: bytes => Buffer.from(bytes).map(byte => byte ^ 0x55).toString() }
   const vault = new AccountVault(join(root, 'account.enc'), protection)
-  const value = { credential, account: { id: 'fixture-account' }, expiresAt: '2099-01-01T00:00:00Z' }
+  const value = siteIdentity(sites[0], credential, 31, 4070908800000)
   await vault.save(value); assert.deepEqual(await vault.load(), value)
   assert.equal((await readFile(vault.filename)).includes(Buffer.from(credential)), false)
   protection.isEncryptionAvailable = () => false

@@ -4,14 +4,17 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createBroker } from '../src/broker.mjs'
+import { gatewayFetch } from '../src/client-gateway.mjs'
+import { siteIdentity, sites } from '../src/prism-site.mjs'
 import { inferenceRoute, desktopFailure } from '../src/inference-route.mjs'
 import { ImageReceipts } from '../src/image-receipts.mjs'
 
 test('Messages beta requests preserve raw bytes and protocol headers, while arbitrary queries are refused', async () => {
   const calls = []
-  const broker = await createBroker('https://myarthub.test', { credential: 'mahd_' + 'a'.repeat(43) }, async (url, init) => {
+  const account = siteIdentity(sites[0], 'sk-' + 'a'.repeat(16))
+  const broker = await createBroker(account.origin, account, gatewayFetch(account, async (url, init) => {
     calls.push({ url: String(url), init }); return new Response('event: message_stop\ndata: {"type":"message_stop"}\n\n', { headers: { 'content-type': 'text/event-stream' } })
-  })
+  }))
   const headers = { 'x-api-key': broker.access, 'x-myarthub-epoch': broker.epoch, 'anthropic-beta': 'fixture-extension', 'anthropic-version': '2023-06-01' }
   try {
     for (const path of ['/v1/messages?beta=false', '/v1/messages?beta=true&beta=true', '/v1/messages?url=https://third.test', '/v1/v1/messages?beta=true']) {
@@ -22,7 +25,8 @@ test('Messages beta requests preserve raw bytes and protocol headers, while arbi
     const body = '{ "model":"fixture", "thinking":{"type":"adaptive"}, "extension":{"raw":1} }'
     const response = await fetch(broker.origin + '/v1/messages?beta=true', { method: 'POST', headers, body })
     assert.equal(response.status, 200); assert.match(await response.text(), /message_stop/)
-    assert.equal(calls.length, 1); assert.equal(calls[0].url, 'https://myarthub.test/api/desktop/v1/messages?beta=true')
+    assert.equal(calls.length, 1); assert.equal(calls[0].url, account.origin + '/client-gateway/windows/v1/messages?beta=true')
+    assert.equal(calls[0].init.headers.authorization, 'Bearer ' + account.credential)
     assert.equal(calls[0].init.body.toString(), body); assert.equal(calls[0].init.headers['anthropic-beta'], 'fixture-extension')
     assert.equal(calls[0].init.headers['x-api-key'], undefined)
   } finally { await broker.close() }

@@ -42,7 +42,11 @@ import { uploadImage } from '../../src/image-upload.mjs'
 import { DesktopUpdateHttpExecutor } from '../../../desktop/src/updates/electron-updater/http-executor.ts'
 import { CancellationToken } from 'builder-util-runtime'
 
-const directory=process.argv[2]
+const directory=process.argv.at(-1)
+// In the isolated fixture, surface asynchronous failures as test results, not GUI dialogs.
+function reportFailure(error) { console.error(error); app.exit(1) }
+process.on('uncaughtException', reportFailure)
+process.on('unhandledRejection', reportFailure)
 app.disableHardwareAcceleration();app.setPath('userData',join(directory,'electron-profile'))
 const deadline=setTimeout(()=>app.exit(2),75_000)
 const proof={cases:[],paidCalls:0,onlySyntheticServices:true}
@@ -53,6 +57,18 @@ let uploads=0,tasks=0,streamClosed=false,proxyRequests=0,authChallenges=0
 const image=Buffer.from('89504e470d0a1a0a0000000d49484452','hex')
 const wire=async(req,res)=>{
   const path=new URL(req.url,origin).pathname
+  if(path==='/update-manifest'||path==='/update-file') {
+    assert.equal(req.method,'GET')
+    assert.equal(req.headers.authorization,undefined)
+    assert.equal(req.headers['proxy-authorization'],undefined)
+    assert.equal(req.headers.cookie,undefined)
+    assert.equal(req.headers.referer,undefined)
+    assert.equal(req.headers.dpop,undefined)
+    assert.equal(req.headers['cache-control'],'no-store')
+    res.setHeader('set-cookie','fixture_update=never_send; Secure; HttpOnly; Path=/')
+    res.end(path);return
+  }
+  if(path==='/update-redirect') {res.writeHead(302,{location:'/update-file'});res.end();return}
   if(path==='/api/desktop/exchange') {
     assert.equal(req.method,'POST');req.resume()
     res.setHeader('content-type','application/json');res.end(JSON.stringify({user_id:7,client_id:inspectProof(req.headers.dpop).id,expires_at:1900000000}));return
@@ -67,7 +83,7 @@ const wire=async(req,res)=>{
   if(path==='/api/desktop/tasks'&&req.method==='POST') {tasks++;res.end(JSON.stringify({task:{id:'original-task',state:'succeeded',assets:[{id:'fixture-asset'}]}}));return}
   if(path==='/api/desktop/tasks/original-task') {res.end(JSON.stringify({task:{id:'original-task',state:'succeeded'}}));return}
   if(path.endsWith('/content')) {res.setHeader('content-type','image/png');res.end(image);return}
-  if(['/api/desktop/v1/responses','/api/desktop/v1/chat/completions','/api/desktop/v1/messages','/slow-stream'].includes(path)) {
+  if(['/v1/responses','/v1/chat/completions','/v1/messages','/slow-stream'].includes(path)) {
     res.writeHead(200,{'content-type':'text/event-stream'});res.write('data: {"fixture":"first"}\n\n')
     const timer=setInterval(()=>res.write('data: {"fixture":"next"}\n\n'),20)
     if(path!=='/slow-stream') setTimeout(()=>{clearInterval(timer);res.end('data: [DONE]\n\n')},50)
@@ -102,8 +118,14 @@ async function run(){
     upstream.on('error',()=>res.destroy());req.pipe(upstream)
   })
   proxy.on('connect',(req,socket,head)=>{
+    // Chromium may ask the partition for a background component update. Refuse it
+    // locally before proxy authentication; never tunnel to any public upstream.
+    if(req.url==='redirector.gvt1.com:443') {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+      return
+    }
     if(!authenticate(req,socket))return
-    assert.ok(req.url.startsWith(fixtureHost+':')||req.url.startsWith('models.desktop.test.invalid:'))
+    assert.ok(req.url===fixtureHost+':443'||req.url==='models.desktop.test.invalid:443')
     const upstream=connect(tls,'127.0.0.1',()=>{socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');if(head.length)upstream.write(head);socket.pipe(upstream);upstream.pipe(socket)})
     sockets.add(upstream);upstream.once('close',()=>sockets.delete(upstream));upstream.on('error',()=>socket.destroy());socket.on('error',()=>upstream.destroy())
   })
@@ -157,6 +179,15 @@ async function run(){
   const authenticated=await make(null,{HTTPS_PROXY:`http://operator:fixture-password@127.0.0.1:${port}`})
   assert.equal((await authenticated.fetch(origin,{signal:AbortSignal.timeout(6000)})).status,200);assert.ok(authChallenges>0);proof.cases.push('authenticated HTTP CONNECT proxy')
   await exerciseLogin(authenticated.fetch)
+  const updates=await authenticated.createUpdateSession(origin+'/update-manifest')
+  const options={method:'GET',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(5000),headers:{authorization:'fixture'}}
+  for(const path of ['/update-manifest','/update-file']) {
+    const response=await updates.fetch(origin+path,options)
+    assert.equal(response.status,200);assert.equal(await response.text(),path)
+  }
+  await assert.rejects(updates.fetch(origin+'/update-redirect',options))
+  assert.throws(()=>updates.fetch('https://other.test.invalid/update-file',options))
+  proof.cases.push('authenticated proxy preserves anonymous, redirect-free update requests')
   const authenticatedUpload=await uploadImage({uploadKey:'authenticated-original',operationId:'authenticated-original',reference:{mediaType:'image/png'},data:image},{origin,assertCurrent(){},createSession:()=>authenticated.createUploadSession(origin),request:path=>authenticated.fetch(origin+path)})
   assert.equal(authenticatedUpload.assetId,'fixture-asset');assert.equal(uploads,2);proof.cases.push('authenticated proxy login and isolated Cookie upload')
   const wrongAuth=await make(null,{HTTPS_PROXY:`http://operator:wrong@127.0.0.1:${port}`})

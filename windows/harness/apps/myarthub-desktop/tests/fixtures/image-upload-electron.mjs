@@ -1,7 +1,7 @@
 import { app, session } from 'electron'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -9,7 +9,7 @@ import { uploadImage } from '../../src/image-upload.mjs'
 
 async function run() {
 app.disableHardwareAcceleration()
-app.setPath('userData', await mkdtemp(join(tmpdir(), 'myarthub-upload-electron-')))
+app.setPath('userData', mkdtempSync(join(tmpdir(), 'myarthub-upload-electron-')))
 await app.whenReady()
 let mode = 'valid', posts = 0, receipts = 0, unsafe = 0, canvas = 0
 const jars = []

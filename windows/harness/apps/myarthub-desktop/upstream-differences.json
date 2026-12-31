@@ -259,6 +259,10 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/download-site/archived-origins.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/download-site/build.mjs",
       "kind": "product-extension"
     },
@@ -1472,6 +1476,14 @@
         "sha256": "13a3fda552a873c5f6134e506e2b9473910f35c69053cd671350020ffcc90d43"
       },
       {
+        "path": "apps/myarthub-desktop/download-site/archived-origins.mjs",
+        "sha256": "f15e38b21a29b0184298e1c9a39f1746a4129730a2d88af65427607bb681b713"
+      },
+      {
+        "path": "apps/myarthub-desktop/download-site/worker.mjs",
+        "sha256": "d276e20d686a3d4635148c33fd214baef7ad11ebe3e2f295a5af50452080ff8e"
+      },
+      {
         "path": "apps/myarthub-desktop/electron-builder.config.mjs",
         "sha256": "f2b83b903b568e3fe77c8ad3248d1770dd51dedae2242416d49e1c685d100db4"
       },
@@ -1510,6 +1522,10 @@
       {
         "path": "apps/myarthub-desktop/scripts/prepare-bundled-remote.mjs",
         "sha256": "c49ad473a7c6283ff0336b471532640dea585136d27862d7846fd7ab60fb6791"
+      },
+      {
+        "path": "apps/myarthub-desktop/scripts/prepare-client-update.mjs",
+        "sha256": "1bb34e7dc087ed0d6a637c8d5559e173462f1cee7a0a6f4574dcc805f0b5fd91"
       },
       {
         "path": "apps/myarthub-desktop/src/account-paths.mjs",
@@ -1577,7 +1593,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/main.mjs",
-        "sha256": "d8dabcd4713ff571a24567f2769e7c0ce369a20b99fda9eb43e8c786cc44ae56"
+        "sha256": "04bad30075cc5a50b567b5328d1b26a8d6251851039720e0c92d078a1e8563a1"
       },
       {
         "path": "apps/myarthub-desktop/src/media-attachments.mjs",
@@ -1621,7 +1637,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/network.mjs",
-        "sha256": "62cbc230cd28bca1547d86995e31da92a29cea35580ac17544dd1f123510378a"
+        "sha256": "8dbe1de4e3f5fd80cf8e1627d881e6caec86ce4204222bc4fea339351a670a0e"
       },
       {
         "path": "apps/myarthub-desktop/src/persistent.mjs",
@@ -1764,8 +1780,12 @@
         "sha256": "d094960c17fab3771c313d09f872c8820aa3de9a0114980deb24f0b2bca34b43"
       },
       {
+        "path": "apps/myarthub-desktop/tests/fixtures/image-upload-electron.mjs",
+        "sha256": "63b15d20dc216bde21ad47b5ddb38bb070e10849f44976cfef7b8ac0836b01d9"
+      },
+      {
         "path": "apps/myarthub-desktop/tests/fixtures/network-electron.mjs",
-        "sha256": "faffbe98b1020e29a491afe7146c8a692f253544f540f46d11f93203bbf2473c"
+        "sha256": "4b6a5f23277cd78ed00cd7f9b259865323956588292a2856046de13228170c6d"
       },
       {
         "path": "apps/myarthub-desktop/tests/inference-limits.test.mjs",
@@ -1773,7 +1793,7 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/login-controller.test.mjs",
-        "sha256": "60b6b7f16e598c62a00aa189f70b843f8277dab664c0f25d01c102776575e4b7"
+        "sha256": "94286fa4fed30b4d30c9e088838567305c4cd05ab40646402c96b624cf92fbf9"
       },
       {
         "path": "apps/myarthub-desktop/tests/login-return.test.mjs",
@@ -1781,7 +1801,7 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/login-window-lifetime.test.mjs",
-        "sha256": "db42a18dfabc1d0c87442e401e5255b18cb8b391a489d02ddddf41021af7d6ef"
+        "sha256": "fd746c931ceb5784e896859204bd354ad43ec39f6f65c20cacfaa6430db1ea61"
       },
       {
         "path": "apps/myarthub-desktop/tests/model-efforts.test.mjs",
@@ -1790,6 +1810,10 @@
       {
         "path": "apps/myarthub-desktop/tests/model-media.test.mjs",
         "sha256": "f7e64b4130992f0c2656eb252efdd1056b9bf37f647801d7b68e497208aad807"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/network-electron.test.mjs",
+        "sha256": "f82b6826ea74cb57b68a0e57e906f161a8958abed9418f15789afcc5a937c35c"
       },
       {
         "path": "apps/myarthub-desktop/tests/network-probe.test.mjs",
@@ -1832,8 +1856,24 @@
         "sha256": "346c9623db42826b29140b3523fc96df3c37c8bc123d617ab5dfe2fa6c0531f4"
       },
       {
+        "path": "apps/myarthub-desktop/tests/release.test.mjs",
+        "sha256": "fb077406ab1a96baa59d5c372c5f00bea794c879eabf4d80cbd8ac67e5198d48"
+      },
+      {
         "path": "apps/myarthub-desktop/tests/routed-model-id.test.mjs",
         "sha256": "1cb43f5fe948d0d29b8ff9ec25f4123ef6da8b4f9e2b258fbc9dbf8c4775f9f2"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/security.test.mjs",
+        "sha256": "ff3e9994ea1b87b9f3d20f800eb114cad1b9a52f30ddbaf46aa5e3580a1939bb"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/service-lifecycle.test.mjs",
+        "sha256": "c5a2143b2dcd89357026040189a8009d2e6fe1dd2dff6268ae3b3405bf574b57"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/sign-in.test.mjs",
+        "sha256": "f2079fe8a89245c264e63ae58f3b27d8886353c044428d3951f732a62748e655"
       },
       {
         "path": "apps/myarthub-desktop/tests/studio.test.mjs",
@@ -1865,7 +1905,7 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/update-ui.test.mjs",
-        "sha256": "6924f914a051e70a7c8e8cfb97fdf38f32f1f574bad1b260d1aab9c531a2eae4"
+        "sha256": "6fa6ad0f40731cad2c0b03c509df7acc03c7f4451bd7dfadd9489e09d6d3eaf1"
       },
       {
         "path": "apps/web/tests/default-model.e2e.ts",

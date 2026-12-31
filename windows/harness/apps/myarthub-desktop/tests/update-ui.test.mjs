@@ -49,9 +49,9 @@ for (const mode of ['site', 'key']) {
       './network.mjs': { ProductNetwork: class {
         async initialize() { return this }
         fetch() { assert.fail('updates cannot use the account transport') }
-        route(url) { routed.push(url); return 'direct' }
-        async newSession(route) {
-          assert.equal(route, 'direct')
+        async createUpdateSession(manifest) {
+          routed.push(manifest)
+          assert.equal(manifest, release.manifestUrl)
           return { fetch: async (url, init) => { requests.push([url, init]); return new Response('invalid') } }
         }
       } },

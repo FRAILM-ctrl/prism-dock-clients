@@ -19,7 +19,7 @@ test('real Chromium qualifies proxy-only business requests and updater downloads
   const bootstrap=join(directory,'bootstrap.mjs')
   await writeFile(bootstrap,`import {app} from 'electron';import {pathToFileURL} from 'node:url';await import(pathToFileURL(${JSON.stringify(entry)}).href).catch(error=>{console.error(error);app.exit(1)});`)
   const env={...process.env};delete env.ELECTRON_RUN_AS_NODE
-  const child=spawn(require('electron'),[bootstrap,directory],{env,windowsHide:true,stdio:['ignore','pipe','pipe']})
+  const child=spawn(require('electron'),['--disable-background-networking','--disable-component-update',bootstrap,directory],{env,windowsHide:true,stdio:['ignore','pipe','pipe']})
   let output='';child.stdout.on('data',c=>output+=c);child.stderr.on('data',c=>output+=c)
   const timer=setTimeout(()=>child.kill(),80000)
   try{const code=await new Promise((resolve,reject)=>{child.once('exit',resolve);child.once('error',reject)});assert.equal(code,0,output+'\nEvidence: '+directory);const proof=JSON.parse(await readFile(join(directory,'result.json'),'utf8'));assert.equal(proof.passed,true);assert.equal(proof.paidCalls,0);console.log('Network evidence: '+directory)}finally{clearTimeout(timer)}

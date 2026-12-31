@@ -191,7 +191,7 @@ runDesktop({
     softwareUpdate = attachSoftwareUpdate({
       window, dialog, shell, powerMonitor, root: app.getPath('userData'), current: app.getVersion(),
       enabled: updateEnabled({ app, runtime: process, explicitProfile, fixture: globalThis.__MYARTHUB_FIXTURE_ORIGIN__ }),
-      openSession: () => network.newSession(network.route(manifestUrl)),
+      openSession: () => network.createUpdateSession(manifestUrl),
     })
     window.setTitle('Prism Dock')
     window.on('page-title-updated', event => { event.preventDefault(); window.setTitle('Prism Dock') })

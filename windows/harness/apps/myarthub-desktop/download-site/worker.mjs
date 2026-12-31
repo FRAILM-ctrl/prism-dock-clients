@@ -1,6 +1,7 @@
 /** Render desktop and mobile downloads from their independent client update feeds. */
 import { parse } from 'yaml'
-import { assertStableClientVersion, MYARTHUB_DOWNLOAD_ORIGIN } from '../src/client-update-config.mjs'
+import { assertStableClientVersion } from '../src/client-update-config.mjs'
+import { MYARTHUB_DOWNLOAD_ORIGIN } from './archived-origins.mjs'
 
 const sourceCommit = typeof __MYARTHUB_SITE_COMMIT__ === 'string' ? __MYARTHUB_SITE_COMMIT__ : 'preview'
 const feedKey = 'updates/win-x64/latest.yml'

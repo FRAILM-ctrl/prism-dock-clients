@@ -5,7 +5,8 @@ import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { assertStableClientVersion, MYARTHUB_DOWNLOAD_ORIGIN, MYARTHUB_UPDATE_REPOSITORY } from '../src/client-update-config.mjs'
+import { assertStableClientVersion } from '../src/client-update-config.mjs'
+import { MYARTHUB_DOWNLOAD_ORIGIN, MYARTHUB_UPDATE_REPOSITORY } from '../download-site/archived-origins.mjs'
 
 /**
  * Hash an existing installer and bind its download URL to the stable product version.

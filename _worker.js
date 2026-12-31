@@ -25,16 +25,30 @@ nav{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}.get{display:in
 <p>${notice}</p>
 <nav><a class="get" href="/windows/${windowsInstaller}">下载安装包 · 370 MiB</a>
 <a href="/windows/${windowsSource}">下载源码</a><a href="/windows/0.3.4/SHA256SUMS.txt">校验文件</a></nav>
-<p><small>安装包未签名，由 GitHub 分发。请核对文件后手动安装，旧版本不会自动更新。</small></p>
+<p><small>安装包未签名，正在同步到 Cloudflare R2。请核对文件后手动安装，旧版本不会自动更新。</small></p>
 <section><strong>在输入框设置上下文</strong>
 <p>输入 <code>/</code> 选择「上下文长度」，接着输入 <code>128k</code> 并发送。也可直接输入 <code>/context 128k</code>。新对话会沿用此值。指令在本机执行，不调用模型。</p>
 <p>不设置时按当前线路可识别的上限使用。思考强度只显示该模型支持的档位。</p></section>
 <section><small>安装包 SHA-256</small><br><code>75ee39d182763bbcb77a87e609039f5838e4869c99d9b847a7d47fb6baaf8bbd</code></section>
 </main></body></html>`;
 }
-// Pin the R2 multipart digest (64 MiB chunks) as well as upload metadata.
+// All objects carry the expected release SHA-256 in their metadata.
+// Older installers have pinned 64 MiB multipart ETags. New single-part
+// objects also require the SHA-256 verified by R2 on write.
 // HTTP resume validators use the whole-file SHA-256, independent of chunking.
 const releases = new Map([
+  ['/windows/Prism-Dock-0.3.4-windows-x64-unsigned.exe', {
+    type: 'application/octet-stream', size: 387991080,
+    sha: '75ee39d182763bbcb77a87e609039f5838e4869c99d9b847a7d47fb6baaf8bbd',
+  }],
+  ['/windows/Prism-Dock-0.3.4-Windows-source.zip', {
+    type: 'application/zip', size: 73167197,
+    sha: '96afb57cc09dd18d3cb36982f7ca7d93468fe143a1ec6b7db4c8a0280ff11bf0',
+  }],
+  ['/windows/0.3.4/SHA256SUMS.txt', {
+    type: 'text/plain; charset=utf-8', size: 210,
+    sha: '921b9bb91f821f516d4aba5367b68a02292cac9e5fbd6aacbb0ff79bc571d752',
+  }],
   ['/android/Prism-Dock-0.7.8-arm64.apk', {
     type: 'application/vnd.android.package-archive', size: 375919790,
     multipart: '386c2f6a672d8fb7c76ef70e259137df-6',
@@ -46,6 +60,13 @@ const releases = new Map([
     sha: 'ec03fceda5547c85c435f7f57319dba8662e57faee97433121c06c3e0deb728d',
   }],
 ]);
+
+function matchesDigest(file, release) {
+  if (release.multipart) return file.etag === release.multipart;
+  const sum = file.checksums?.sha256;
+  return sum?.byteLength === 32 &&
+    Array.from(new Uint8Array(sum), b => b.toString(16).padStart(2, '0')).join('') === release.sha;
+}
 
 function reject(status, headers = {}) {
   return new Response(null, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
@@ -60,6 +81,33 @@ function readRange(value, size) {
   const last = left && right ? Math.min(size - 1, Number(right)) : size - 1;
   if (offset > last) return null;
   return { offset, length: last - offset + 1 };
+}
+
+// Temporary read-through for the three pinned public release files only.
+// Source, key, size and digest come from the deploy, never from a client.
+async function populate(bucket, key, release) {
+  const name = key.split('/').pop();
+  const response = await fetch(windowsRelease + name, {
+    headers: { 'User-Agent': 'Prism-Dock-Release/0.3.4', 'Accept-Encoding': 'identity' },
+    redirect: 'manual',
+  });
+  const url = response.headers.get('Location');
+  await response.body?.cancel();
+  if (response.status !== 302 || !url || new URL(url).origin !== 'https://release-assets.githubusercontent.com') {
+    return 'source-' + response.status;
+  }
+  const asset = await fetch(url, { headers: { 'Accept-Encoding': 'identity' }, redirect: 'manual' });
+  if (asset.status !== 200 || !asset.body || asset.headers.get('Content-Length') !== String(release.size)) {
+    await asset.body?.cancel();
+    return 'asset-' + asset.status;
+  }
+  await bucket.put(key, asset.body, {
+    onlyIf: new Headers({ 'If-None-Match': '*' }),
+    httpMetadata: { contentType: release.type, contentDisposition: 'attachment; filename="' + name + '"' },
+    customMetadata: { 'source-sha256': release.sha },
+    sha256: release.sha,
+  });
+  return 'ready';
 }
 
 export default {
@@ -78,9 +126,6 @@ export default {
         'X-Content-Type-Options': 'nosniff',
       }});
     }
-    if (url.pathname === '/windows/' + windowsInstaller) return Response.redirect(windowsRelease + windowsInstaller, 302);
-    if (url.pathname === '/windows/' + windowsSource) return Response.redirect(windowsRelease + windowsSource, 302);
-    if (url.pathname === '/windows/0.3.4/SHA256SUMS.txt') return Response.redirect(windowsRelease + 'SHA256SUMS.txt', 302);
     if (url.pathname === '/android/PrismDock-Android-0.7.9-arm64.apk') {
       return Response.redirect('https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.7.9-gw18/PrismDock-Android-0.7.9-arm64.apk', 302);
     }
@@ -107,9 +152,20 @@ export default {
     }
     const key = url.pathname.slice(1);
     try {
+      if (!release.multipart && !await env.DOWNLOADS.head(key)) {
+        let state = 'cold';
+        if (!head) {
+          try { state = await populate(env.DOWNLOADS, key, release); }
+          catch { state = 'unavailable'; }
+        }
+        // Keep the existing public prerelease link while the cache warms.
+        if (state !== 'ready') return reject(302, {
+          Location: windowsRelease + key.split('/').pop(), 'X-Release-Cache': state,
+        });
+      }
       const file = head ? await env.DOWNLOADS.head(key) : await env.DOWNLOADS.get(key, range ? { range } : {});
       if (!file) return reject(404);
-      if (file.size !== release.size || file.etag !== release.multipart ||
+      if (file.size !== release.size || !matchesDigest(file, release) ||
           file.customMetadata?.['source-sha256']?.toLowerCase() !== release.sha ||
           (range && (file.range?.offset !== range.offset || file.range?.length !== range.length))) {
         await file.body?.cancel();

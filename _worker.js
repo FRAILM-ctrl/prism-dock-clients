@@ -122,37 +122,6 @@ const updates = new Map([
   ['/updates/v1/android-arm64.json', "{\"payload\":\"eyJidWlsZCI6MjYsIm5vdGVzIjoi5o6l5YWl5a6i5oi356uv5LiT5bGe572R5YWz5LiO562-5ZCN5pu05paw5o-Q56S677yM56Gu6K6k5ZCO5omN5LiL6L295a6J6KOF5YyF44CC6aqM6K-B5paH5Lu244CB5bqU55So5qCH6K-G5ZKM562-5ZCN5ZCO77yM55Sx57O757uf56Gu6K6k5a6J6KOF44CC5rK_55So5pen54mI562-5ZCN77yM5Y-v6KaG55uW5Y2H57qn44CCIiwicGxhdGZvcm0iOiJhbmRyb2lkLWFybTY0Iiwic2NoZW1hIjoxLCJzaGEyNTYiOiJlOGVkNzVkOGI2YmE4NjI2MWJlNDQ4ZDMyMjUzNDQwNTMwYjhjMmQzZTgzMmMxODI1NWNlMzFlYWI1MTE2NmMxIiwic2l6ZSI6MzA0MTk3NjU4LCJ1cmwiOiJodHRwczovL2Rvd25sb2FkLnNoZW5xaXZpcC5jb20vYW5kcm9pZC9QcmlzbS1Eb2NrLTAuNy4xMC1hcm02NC5hcGsiLCJ2ZXJzaW9uIjoiMC43LjEwIn0\",\"signature\":\"dFSKqBv9m8NXkP9_cwmQSDzS-BwewOoxawppLleOBKwVZfuZNbRVNeAxxp7G6WD066Am2gJ1knEF7DD4qizYBQ\"}\n"],
 ]);
 
-// One-time cache fill, restricted to immutable Windows 0.3.6 assets.
-const releaseSources = new Map([
-  ['/windows/0.3.6/SHA256SUMS.txt', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.6-windows/SHA256SUMS.txt'],
-  ['/windows/Prism-Dock-0.3.6-Windows-source.zip', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.6-windows/Prism-Dock-0.3.6-Windows-source.zip'],
-  ['/windows/Prism-Dock-0.3.6-windows-x64-unsigned.exe', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.6-windows/Prism-Dock-0.3.6-windows-x64-unsigned.exe'],
-]);
-async function populate(bucket, key, release) {
-  const name = key.split('/').pop();
-  const response = await fetch(releaseSources.get("/" + key), {
-    headers: { 'User-Agent': 'Prism-Dock-Release/25', 'Accept-Encoding': 'identity' },
-    redirect: 'manual',
-  });
-  const url = response.headers.get('Location');
-  await response.body?.cancel();
-  if (response.status !== 302 || !url || new URL(url).origin !== 'https://release-assets.githubusercontent.com') {
-    return 'source-' + response.status;
-  }
-  const asset = await fetch(url, { headers: { 'Accept-Encoding': 'identity' }, redirect: 'manual' });
-  if (asset.status !== 200 || !asset.body || asset.headers.get('Content-Length') !== String(release.size)) {
-    await asset.body?.cancel();
-    return 'asset-' + asset.status;
-  }
-  await bucket.put(key, asset.body, {
-    onlyIf: new Headers({ 'If-None-Match': '*' }),
-    httpMetadata: { contentType: release.type, contentDisposition: 'attachment; filename="' + name + '"' },
-    customMetadata: { 'source-sha256': release.sha },
-    sha256: release.sha,
-  });
-  return 'ready';
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -205,11 +174,6 @@ export default {
     }
     const key = url.pathname.slice(1);
     try {
-      if (!head && wanted === 'bytes=0-127' && releaseSources.has(url.pathname) &&
-          !await env.DOWNLOADS.head(key)) {
-        const state = await populate(env.DOWNLOADS, key, release);
-        if (state !== 'ready') return reject(503, { 'X-Release-Cache': state });
-      }
       const file = head ? await env.DOWNLOADS.head(key) : await env.DOWNLOADS.get(key, range ? { range } : {});
       if (!file) return reject(404);
       if (file.size !== release.size || !matchesDigest(file, release) ||

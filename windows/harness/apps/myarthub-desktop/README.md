@@ -10,6 +10,8 @@ English | [中文](README.zh.md)
 
 Prism Dock keeps chat, local DSH tools, usage, image and video generation, and the library in one workspace. Windows 0.3.6 uses DSH 0.4.1-alpha.1 and Electron 44.11.5, pinned in [source-lock.json](source-lock.json). It keeps the opt-in update flow introduced in Windows 0.3.5.
 
+On supported sites, confirming the same account in the browser renews the original device grant. Signing out locks the local session first, then requests deactivation. An offline sign-out remains pending until retried. Older sites support ordinary login but cannot confirm deactivation or renew the grant. Disable the old device on the website before explicitly approving a new login. Personal keys are not revoked.
+
 Run the connection test in Network settings to check each site's Windows gateway without signing in. The test only runs on request and expects HTTP 204, not a web page. A successful check does not verify account access or billing.
 
 ## Table of Contents
@@ -30,7 +32,7 @@ Recording starts with this feature; historical chats are not parsed. Actual retr
 
 Network settings are available before login and from account/general settings. Automatic mode prefers explicit proxy environment variables, then Windows system proxy/PAC; manual HTTP/HTTPS CONNECT and direct modes are available. Settings take effect after restart, and proxy passwords use OS-protected storage. Site requests and isolated uploads share the Chromium policy. Personal providers, tools, MCP and subprocesses retain upstream environment-proxy behavior and do not automatically inherit system PAC.
 
-Select a site, then authorize in the system browser or use your own site API key. Both modes use the dedicated /client-gateway/windows ingress, without a public fallback. Browser authorization binds a local device key protected by the OS. The website lists client usage and revocation, never an exportable client API key. After upgrading a legacy account, sign in again and revoke the old key on the website if no longer used. Quitting preserves sign-in; signing out clears this computer's credential after the Host stops. The corresponding gateway must be enabled before connecting.
+Select a site, then authorize in the system browser or use your own site API key. Both modes use the dedicated /client-gateway/windows ingress, without a public fallback. Browser authorization binds a local device key protected by the OS. The website lists client usage and revocation, never an exportable client API key. Existing device logins remain valid; older logins without a device identity require new consent. Quitting preserves sign-in. Signing out clears the active login after the Host stops; the protected dormant device identity cannot sign in by itself. The corresponding gateway must be enabled before connecting.
 
 The local browser receipt follows the browser color scheme and removes the query immediately. It reports success only after the client confirms the account, loads a usable catalog and saves the grant. It attempts to close a new success tab; existing history, expanded help and non-success outcomes keep the tab open. Use Alt + Tab to return to the app.
 

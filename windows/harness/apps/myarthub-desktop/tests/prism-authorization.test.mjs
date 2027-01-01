@@ -155,3 +155,29 @@ test('the renewal page waits for a matching account, a working catalog and a suc
     assert.equal(f.account.credential, identity(ok ? 'new' : 'old').credential)
   }
 })
+
+test('a late catalog rejection for the same device does not open a second consent', async () => {
+  const {createDevice,deviceId} = await import('../src/client-gateway.mjs')
+  const device = createDevice()
+  const account = siteIdentity(origin, deviceId(device), 7, 500000, device)
+  const delayed = Promise.withResolvers()
+  let n=0
+  const f = setup({ account, authorize:()=>({...account, expiresAt: 600000}),
+    respond:()=> ++n===1 ? delayed.promise : n===2 ? new Response(null,{status:401}) : Response.json(rows) })
+  const late = f.send(models)
+  assert.equal((await f.send(models)).status, 200)
+  delayed.resolve(new Response(null,{status:401}))
+  assert.equal((await late).status, 401)
+  assert.equal(f.prompts.length,1)
+  assert.equal(f.stored.length,1)
+  assert.equal(account.expiresAt,600000)
+})
+test('an existing device grant cannot be replaced on recovery', async () => {
+  const {createDevice,deviceId} = await import('../src/client-gateway.mjs')
+  const device = createDevice()
+  const account = siteIdentity(origin, deviceId(device), 7, 500000, device)
+  const f=setup({account})
+  assert.equal((await f.send(models)).status,401)
+  assert.equal(f.stored.length,0)
+  assert.equal(account.credential,deviceId(device))
+})

@@ -108,13 +108,13 @@ const fetch = createSiteTransport({
   getWindow: () => window,
   async authorize(signal, browser) {
     const options = { type: 'question', title: 'Prism Dock', message: '站点授权需要更新',
-      detail: '请在浏览器中使用原账号确认授权，当前对话会保留。已提交的请求不会自动重发。',
+      detail: '请在浏览器使用原账号确认，以续期此设备的授权。旧站点不支持续期时会保留原登录。不会新建密钥或重发已提交的请求。',
       buttons: ['去浏览器授权', '稍后'], defaultId: 0, cancelId: 1, signal }
     const result = await (window && !window.isDestroyed()
       ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options))
     signal.throwIfAborted()
     if (result.response !== 0) return null
-    return signIn(origin, undefined, { fetch: network.fetch, openExternal: url => shell.openExternal(url), signal, browser })
+    return signIn(origin, undefined, { renewAccount: initialAccount, fetch: network.fetch, openExternal: url => shell.openExternal(url), signal, browser })
   },
 })
 const billing = new ConversationBilling(join(accountDirectory, 'conversation-billing-v1.json'), initialAccount.account.id, async () => {
@@ -502,9 +502,14 @@ async function logout() {
   if (!controls) throw new Error('工作区尚未就绪')
   await controls.restart(async () => {
     // The official lifecycle has already confirmed and stopped the old Host before credentials change.
-    await vault.clear()
+    if (account?.devicePrivate) {
+      const confirmed = await vault.suspend(account, network.fetch)
+      notice = confirmed ? '已退出，原客户端授权已停用' : '本机已退出，网站尚未确认停用'
+    } else {
+      await vault.clear()
+      notice = '本机已退出，个人 API 密钥保持不变'
+    }
     account = undefined
-    notice = '本机已退出，密钥可在网站撤销'
   })
 }
 let actions = Promise.resolve()

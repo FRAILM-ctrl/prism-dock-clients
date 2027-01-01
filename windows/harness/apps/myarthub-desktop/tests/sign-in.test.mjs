@@ -66,6 +66,10 @@ function authorization(t, { grant = code, status = 200, legacy = false } = {}) {
       consent = { url, state, challenge, response, replayStatus: callback(state, code).status }
     },
     async fetch(url, options) {
+      if (url.endsWith('/resolve')) {
+        calls.push('resolve')
+        return Response.json({ user_id: 7, code: 'Y'.repeat(43) })
+      }
       calls.push('exchange')
       const proof = inspectProof(options.headers.dpop)
       exchange = { url, options, proof }
@@ -139,3 +143,108 @@ for (const [reason, response, message] of [
     assert.ok(f.closed)
   })
 }
+
+test('a fresh browser consent proves the original device, not a replacement', async t => {
+  const { createDevice } = await import('../src/client-gateway.mjs')
+  const original = createDevice()
+  const account = siteIdentity(origin, deviceId(original), 7, 5, original)
+  const first = authorization(t)
+  const next = await signIn(origin, undefined, { ...first.options, renewAccount: account })
+  assert.equal(next.credential, account.credential)
+  assert.ok(next.devicePrivate === account.devicePrivate)
+  assert.ok(first.calls.includes('resolve'))
+  assert.equal(JSON.parse(first.exchange.options.body).code, 'Y'.repeat(43))
+  assert.equal(JSON.parse(first.exchange.options.body).renew, true)
+  assert.ok(!first.exchange.options.body.includes(account.devicePrivate))
+})
+test('invalid device context cannot silently become a new enrollment', async t => {
+  const {options,calls} = authorization(t)
+  const original = siteIdentity(origin, 'sk-legacy-account', 7)
+  await assert.rejects(signIn(origin, undefined, { ...options, renewAccount:original }))
+  assert.equal(calls.length, 0)
+})
+
+for (const uid of [7, 8]) test('after logout only the same approved user resumes a parked device: ' + uid, async t => {
+  const f = authorization(t)
+  const { createDevice } = await import('../src/client-gateway.mjs')
+  const devicePrivate = createDevice()
+  const previous = siteIdentity(origin, deviceId(devicePrivate), 7, undefined, devicePrivate)
+  const sent = []
+  const continuation = 'D'.repeat(43)
+  const fetch = async (url, options) => {
+    const proof = inspectProof(options.headers.dpop)
+    assert.equal(proof.htu, url)
+    assert.equal(proof.htm, 'POST')
+    assert.equal(options.redirect, 'error')
+    assert.equal(options.body.includes(devicePrivate), false)
+    const body = JSON.parse(options.body)
+    sent.push(url)
+    if (url.endsWith('/resolve')) {
+      assert.equal(body.code, code)
+      assert.equal(body.renew, undefined)
+      assert.notEqual(proof.id, previous.credential)
+      return Response.json({ code: continuation, user_id: uid })
+    }
+    assert.equal(body.code, continuation)
+    assert.equal(body.renew, uid === 7 ? true : undefined)
+    assert.equal(proof.id === previous.credential, uid === 7)
+    return Response.json({ user_id: uid, client_id: proof.id, expires_at: 2000000000 })
+  }
+  const next = await signIn(origin, undefined, { ...f.options, fetch, dormant: [previous] })
+  assert.equal(next.userId, uid)
+  assert.equal(next.devicePrivate === devicePrivate, uid === 7)
+  assert.deepEqual(sent, ['resolve', 'exchange'].map(a => origin + '/client-gateway/windows/api/desktop/' + a))
+})
+
+test('failed account selection never silently issues another key', async t => {
+  const f = authorization(t)
+  const { createDevice } = await import('../src/client-gateway.mjs')
+  const devicePrivate = createDevice()
+  const parked = siteIdentity(origin, deviceId(devicePrivate), 7, undefined, devicePrivate)
+  const calls = []
+  const fetch = async url => { calls.push(url); return new Response(null, { status: 404 }) }
+  await assert.rejects(signIn(origin, undefined, { ...f.options, fetch, dormant: [parked] }), /核对原设备/)
+  assert.deepEqual(calls, [origin + '/client-gateway/windows/api/desktop/resolve'])
+})
+
+const oldRoute = () => new Response('404 page not found\n', {
+  status: 404, headers: { 'cache-control': 'private, no-store', 'content-type': 'text/plain; charset=utf-8' },
+})
+
+test('an older site cannot mistake renewal for enrollment; a different account cannot renew either', async t => {
+  const { createDevice } = await import('../src/client-gateway.mjs')
+  const old = createDevice()
+  const original = siteIdentity(origin, deviceId(old), 7, 5, old)
+  for (const response of [oldRoute(), Response.json({ user_id: 8, code: 'Y'.repeat(43) })]) {
+    const f = authorization(t)
+    const calls = []
+    const fetch = async url => { calls.push(url); return response }
+    await assert.rejects(signIn(origin, undefined, { ...f.options, fetch, renewAccount: original,
+      confirmLegacy: async () => assert.fail('an active renewal cannot create a new device') }), /站点|账号/)
+    assert.deepEqual(calls, [origin + '/client-gateway/windows/api/desktop/resolve'])
+  }
+})
+
+test('old-site sign-in after manual disable needs an explicit choice and a fresh browser grant, not a generic 404', async t => {
+  const { createDevice } = await import('../src/client-gateway.mjs')
+  const old = createDevice()
+  const dormant = [siteIdentity(origin, deviceId(old), 7, undefined, old)]
+  for (const choice of [false, true]) {
+    const f = authorization(t)
+    const calls = []
+    const fetch = async (url, options) => {
+      calls.push(url.split('/').pop())
+      if (url.endsWith('/resolve')) return oldRoute()
+      assert.equal(JSON.parse(options.body).renew, undefined)
+      return f.options.fetch(url, options)
+    }
+    const task = signIn(origin, undefined, { ...f.options, fetch, dormant, confirmLegacy: async site => {
+      assert.equal(site, origin)
+      calls.push('manual')
+      return choice
+    } })
+    if (!choice) await assert.rejects(task, /原设备/)
+    else assert.notEqual((await task).credential, dormant[0].credential)
+    assert.deepEqual(calls, choice ? ['resolve', 'manual', 'exchange'] : ['resolve', 'manual'])
+  }
+})

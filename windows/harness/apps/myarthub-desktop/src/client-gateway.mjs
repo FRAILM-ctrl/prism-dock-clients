@@ -36,10 +36,33 @@ function proof(secret, method, url, access) {
 }
 
 /** Exchange a loopback code for an account and device binding, never an sk- key. */
-export function exchangeDevice(origin, secret, options, transport) {
-  const url = new URL(siteOrigin(origin) + prefix + '/api/desktop/exchange')
+export function exchangeDevice(origin, secret, options, transport, action = 'exchange') {
+  if (!['exchange', 'resolve', 'deactivate'].includes(action)) throw new Error('无效的设备操作')
+  const url = new URL(siteOrigin(origin) + prefix + '/api/desktop/' + action)
   return transport(url.href, { ...options, method: 'POST', redirect: 'error',
     headers: { 'content-type': 'application/json', dpop: proof(secret, 'POST', url) } })
+}
+
+// The old dedicated gateway returns Go's plain 404 for unsupported device
+// operations. This is only a reason to offer an explicit manual choice, not
+// evidence of a successful logout. Never accept a generic proxy/HTML error.
+export async function legacyDeviceRoute(response) {
+  if (response.status !== 404 || !/^text\/plain(?:;|$)/i.test(response.headers?.get('content-type') ?? '') ||
+      !/\bno-store\b/i.test(response.headers.get('cache-control') ?? '') || !response.body) {
+    await response.body?.cancel()
+    return false
+  }
+  const reader = response.body.getReader()
+  const expected = Buffer.from('404 page not found\n')
+  let pos = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return pos === expected.length
+      if (pos + value.length > expected.length || !expected.subarray(pos, pos + value.length).equals(value)) return false
+      pos += value.length
+    }
+  } finally { await reader.cancel().catch(() => {}) }
 }
 
 /** Bind the original native provider path to the selected website and this device. */

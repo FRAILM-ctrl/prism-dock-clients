@@ -946,6 +946,10 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/tests/device-logout.test.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/tests/download-homepage.test.mjs",
       "kind": "product-extension"
     },
@@ -1732,7 +1736,7 @@
   ],
   "prismDock": {
     "base": "6b42460275aec178af0ba3845d5d93b11d786e8d",
-    "description": "Prism Dock Windows 0.3.6 x64. Pinned DSH 0.4.1-alpha.1 with account-scoped local usage, compact workspace navigation, model budgets and /context, previews, media recovery, the dedicated gateway and consent-based update checks.",
+    "description": "Prism Dock Windows 0.3.6 x64. Pinned DSH 0.4.1-alpha.1 with account-scoped local usage, compact workspace navigation, model budgets and /context, previews, media recovery, same-device renewal with explicit browser consent, sign-out deactivation on supported sites, the dedicated gateway and consent-based update checks.",
     "files": [
       {
         "path": ".gitignore",
@@ -1860,15 +1864,15 @@
       },
       {
         "path": "apps/myarthub-desktop/README.i18n.yaml",
-        "sha256": "7bbc65289d8031d9049ae54be847047efddc6ae1eb3cba5b578fa3dc0a60dde4"
+        "sha256": "e5ac8c2a654410e88f73c750d9c04d172669620b5edd88763d3f79110273acb5"
       },
       {
         "path": "apps/myarthub-desktop/README.md",
-        "sha256": "db4e26ce514564fc64bc53d5f0933c6632563c283e0a5b2d0fb745d5cae6fbea"
+        "sha256": "a1afed4716e74218d9c83b9bb2c2dc15087deeb07d9b55307750d582aac527be"
       },
       {
         "path": "apps/myarthub-desktop/README.zh.md",
-        "sha256": "a9696a7f417cfe7a46551b05d9a206923c375168f4b726362755dd4828ff65bb"
+        "sha256": "7e42ed5a26de1188c6d9592022328532815ebaa886a29965e7e52edb00f02ed8"
       },
       {
         "path": "apps/myarthub-desktop/UPDATES.md",
@@ -1980,7 +1984,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/client-gateway.mjs",
-        "sha256": "1e696f6b4a715b9b5084ff2699f7a5fe053fadc8460efcd237e96f1d1c5b6ee6"
+        "sha256": "3f0723603411acb193d9815581be604ec0953e02ecbe69bae5b08313150cece4"
       },
       {
         "path": "apps/myarthub-desktop/src/client-ui.mjs",
@@ -2040,7 +2044,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/main.mjs",
-        "sha256": "cae5d812d2d845494429a28138c04c4c38b28d4d2eafe130f2c0d73bc3aafe9e"
+        "sha256": "af125bcaad884aacc93756d68a50639c115effcf42e1bcbe5e71de9185653a3a"
       },
       {
         "path": "apps/myarthub-desktop/src/media-attachments.mjs",
@@ -2128,15 +2132,15 @@
       },
       {
         "path": "apps/myarthub-desktop/src/services.mjs",
-        "sha256": "85af01e8aeb48d81df9b35e524a0747de8c8611829ef8be6e8a8678b63e1e311"
+        "sha256": "ca71996cfed1432d6a51223b16fe0390f4fb33f2a4bcf1d6b0451a5ec5c7153e"
       },
       {
         "path": "apps/myarthub-desktop/src/sign-in.mjs",
-        "sha256": "97756b075f39790677c4dfd8a28a4943188e30d90f2020d406495ab3a8e7b633"
+        "sha256": "ce43de8e009b3514134249ea845df7efaaf460e85062e7517971b32ae0b5cd0e"
       },
       {
         "path": "apps/myarthub-desktop/src/site-transport.mjs",
-        "sha256": "248286ba59389155dae1c4123aa27d7d257ab0be7166373cb167916da2eed920"
+        "sha256": "84bd78435015160cc4658b383b0f509ea47d4ab92f9485aa61ee9cabc9645489"
       },
       {
         "path": "apps/myarthub-desktop/src/software-update.mjs",
@@ -2256,7 +2260,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/vault.mjs",
-        "sha256": "dc47f7b9df05fa77844d242029337464df4a91a18f1ec264b929b97e396c742b"
+        "sha256": "15baf22e2100f56bdb4b9d1952325855f7d89cc5ca0d39bd924867eaebdb3212"
       },
       {
         "path": "apps/myarthub-desktop/src/video-input.mjs",
@@ -2285,6 +2289,10 @@
       {
         "path": "apps/myarthub-desktop/tests/default-model.test.mjs",
         "sha256": "1a3ae789852bd89ff6a3f9048523a26f82098b8ec704bc8c27915d1fc4a73f28"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/device-logout.test.mjs",
+        "sha256": "fe722bb56c25b4176bb44cc93f5789dadcf0943d41291f0f3800611938fe7e96"
       },
       {
         "path": "apps/myarthub-desktop/tests/fixtures/device-proof.mjs",
@@ -2376,11 +2384,11 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/prism-adapter.test.mjs",
-        "sha256": "a2480f13497bb5860389af133ec1714e5c5cd3737f82b8da76af77091938a6c4"
+        "sha256": "41a820d40b774de1feaa9be66e0e8dee30a65a7c624f82c8e32ec755099ca419"
       },
       {
         "path": "apps/myarthub-desktop/tests/prism-authorization.test.mjs",
-        "sha256": "8599188aa4b1eb4f990e2605707384edd56269d295d7dd64cebab17c6f38d893"
+        "sha256": "15b749b2099ce53abe2af62bd7a5b875d47bfdaef0015930bd11c102785d5df7"
       },
       {
         "path": "apps/myarthub-desktop/tests/prism-video.test.mjs",
@@ -2404,11 +2412,11 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/service-lifecycle.test.mjs",
-        "sha256": "07cadab97b7eb5b10ad8ba7943163e81041805df2ae8054dc8d47108352349b7"
+        "sha256": "5b2fe09a01994ef08831bb09f5faf120a9fdfb05317c7b6806b6a277fd818560"
       },
       {
         "path": "apps/myarthub-desktop/tests/sign-in.test.mjs",
-        "sha256": "f2079fe8a89245c264e63ae58f3b27d8886353c044428d3951f732a62748e655"
+        "sha256": "48140947845e4c5b0804fd5ba372e03e0c38e4d906268c7728757204e4240478"
       },
       {
         "path": "apps/myarthub-desktop/tests/software-update.test.mjs",

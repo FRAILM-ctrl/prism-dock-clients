@@ -12,7 +12,7 @@ import { fetchLoginCatalog } from './prism-catalog.mjs'
 import { runDesktop } from '../../desktop/src/main.ts'
 import { welcomeWindowOptions } from '../../desktop/src/welcome-window.ts'
 import { resolveDesktopLocale } from '../../desktop/src/locale.ts'
-import { AccountVault } from './vault.mjs'
+import { AccountVault, pendingNotice } from './vault.mjs'
 import { createLoginReturn } from './login-return.mjs'
 import { signIn } from './sign-in.mjs'
 import { createMyArtHubServices } from './services.mjs'
@@ -120,7 +120,10 @@ async function prepareIdentity() {
   const fetch=network.fetch
   const vault = new AccountVault(join(app.getPath('userData'), 'account.enc'), safeStorage)
   let account, catalog, studioPayload
-  try { account = await vault.load() } catch { loginNotice = '无法读取本机授权，请重新登录' }
+  try {
+    account = await vault.load()
+    if (!account && !await vault.finishSignOut(fetch)) loginNotice = pendingNotice
+  } catch { loginNotice = '无法读取本机授权，请检查系统保护存储' }
   if (account?.userId && !account.devicePrivate) {
     account = null
     loginNotice = '客户端授权已升级，请用浏览器重新登录。可在网站撤销旧版桌面密钥。'
@@ -171,8 +174,32 @@ async function prepareIdentity() {
         loginPending = new AbortController()
         const { signal } = loginPending
         const browser = createLoginReturn(() => loginWindow === owner ? owner : undefined)
+        let next
         try {
-          const next = await signIn(input.value?.origin, input.value?.key, { fetch, openExternal: url => shell.openExternal(url), signal, browser })
+          // Never acknowledge a legacy logout in the background. The native
+          // choice is scoped to this login attempt and this exact origin.
+          let acknowledged
+          const confirmLegacy = async origin => {
+            assertLoginOwner()
+            signal.throwIfAborted()
+            if (acknowledged === origin) return true
+            const result = await dialog.showMessageBox(owner, {
+              type: 'warning', title: 'Prism Dock', message: '站点暂不支持同设备续期与退出停用',
+              detail: new URL(origin).hostname + ' 暂时无法确认旧授权已停用。请先到网页停用原 Windows 客户端授权。继续网页登录可能会新建授权，不会自动续期。',
+              buttons: ['取消', '打开网页', '已在网页停用，继续'], defaultId: 0, cancelId: 0, signal,
+            })
+            assertLoginOwner()
+            signal.throwIfAborted()
+            if (result.response === 1) await shell.openExternal(origin + '/keys')
+            if (result.response !== 2) return false
+            acknowledged = origin
+            return true
+          }
+          if (!await vault.finishSignOut(fetch, signal, confirmLegacy)) throw new Error(pendingNotice)
+          const dormant = input.value?.key === undefined ? await vault.dormant(input.value?.origin) : []
+          if (previous?.devicePrivate && previous.origin === input.value?.origin) dormant.push(previous)
+          signal.throwIfAborted()
+          next = await signIn(input.value?.origin, input.value?.key, { fetch, openExternal: url => shell.openExternal(url), signal, browser, dormant, confirmLegacy })
           catalog = await fetchLoginCatalog(next, gatewayFetch(next, fetch), signal, async () => {
             assertLoginOwner()
             const prompt = async (message, detail, buttons) => {
@@ -199,7 +226,7 @@ async function prepareIdentity() {
           await vault.save(next)
           if (signal.aborted) {
             if (previous) await vault.save(previous)
-            else await vault.clear()
+            else if (!next.devicePrivate) await vault.clear()
             throw new Error('已取消登录')
           }
           assertLoginOwner()
@@ -209,6 +236,9 @@ async function prepareIdentity() {
           return { account: next.account }
         } catch (error) {
           browser.finish(signal.aborted ? 'cancelled' : 'failed')
+          // A verified exchange may have completed before the user cancels
+          // the model-list step. Do not leave that grant running unattended.
+          if (next?.devicePrivate && next.devicePrivate !== previous?.devicePrivate) await vault.cancelLogin(next, fetch)
           throw error
         } finally { loginPending = undefined }
       }

@@ -15,7 +15,7 @@ import { providerProfiles } from '../src/plugin.mjs'
 import { supportsPersistent } from '../src/persistent.mjs'
 import { parsedConfig } from '../src/model-overrides.mjs'
 import { AccountVault } from '../src/vault.mjs'
-import { mkdtemp, readFile, rmdir } from 'node:fs/promises'
+import { mkdtemp, readFile, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -136,8 +136,19 @@ test('protected login storage revalidates site on reload and clears only this va
     await vault.save(fake)
     assert.ok(!(await readFile(path)).includes(key))
     assert.deepEqual(await vault.load(),fake)
-    await vault.save({...fake,origin:'https://example.invalid'})
-    await assert.rejects(vault.load(),/站点/)
+    const invalid = { ...fake, origin: 'https://example.invalid' }
+    const original = await readFile(path)
+    await assert.rejects(vault.save(invalid), /站点/)
+    assert.deepEqual(await readFile(path), original)
+    // A malformed legacy record must fail even if it predates save-time validation.
+    const malformed = protection.encryptString(JSON.stringify(invalid))
+    try {
+      await writeFile(path, malformed)
+      await assert.rejects(vault.load(), /站点/)
+      await assert.rejects(vault.save(fake), /站点/)
+      assert.deepEqual(await readFile(path), malformed)
+    } finally { await writeFile(path, original) }
+    assert.deepEqual(await vault.load(), fake)
     await vault.clear()
     assert.equal(await vault.load(),null)
   } finally { await vault.clear(); await rmdir(dir) }

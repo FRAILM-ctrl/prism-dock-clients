@@ -32,7 +32,7 @@ const unavailable = '暂时无法确认站点授权，请检查网络后重试�
 
 export function createSiteTransport({ account, transport, vault, authorize, getWindow, lifetime, track, notify, now = Date.now }) {
   const origin = siteOrigin(account.origin)
-  let pending, retryAfter = 0, lastResult, checkedUntil = 0
+  let revision = 0, pending, retryAfter = 0, lastResult, checkedUntil = 0
   const models = origin + '/v1/models'
 
   const send = gatewayFetch(account, transport)
@@ -72,6 +72,9 @@ export function createSiteTransport({ account, transport, vault, authorize, getW
     if (next.origin !== origin || next.userId !== account.userId || next.account.id !== account.account.id) {
       return { message: '浏览器中的账号不一致，请使用原账号重新授权。' }
     }
+    if (account.devicePrivate && (next.devicePrivate !== account.devicePrivate || next.credential !== previous)) {
+      return { message: '设备不一致，未替换原授权。' }
+    }
     const response = await catalog(next.credential, signal, next)
     if (!response.ok) {
       await response.body?.cancel()
@@ -90,6 +93,7 @@ export function createSiteTransport({ account, transport, vault, authorize, getW
     account.credential = next.credential
     account.devicePrivate = next.devicePrivate
     account.expiresAt = next.expiresAt
+    revision++
     checkedUntil = 0
     return { renewed: true, payload }
   }
@@ -99,7 +103,8 @@ export function createSiteTransport({ account, transport, vault, authorize, getW
     if (pending) return pending
     if (now() < retryAfter && (!knownRejected || !lastResult?.valid)) return Promise.resolve(lastResult)
     const task = Promise.resolve().then(() => recover(previous, knownRejected, signal))
-      .catch(() => ({ message: unavailable }))
+      .catch(error => ({ message: error?.code === 'PRISM_RENEW_UNAVAILABLE'
+        ? '当前站点暂不支持续期。请稍后再试，或在网页停用旧授权后退出并重新登录。' : unavailable }))
       .then(result => {
         if (!signal.aborted) {
           lastResult = result.renewed ? undefined : result
@@ -129,7 +134,7 @@ export function createSiteTransport({ account, transport, vault, authorize, getW
       caller.throwIfAborted()
       if (result.message) return rejected(result.message)
       if (listing && result.payload) return Response.json(result.payload)
-      if (key !== account.credential) {
+      if (result.renewed || key !== account.credential) {
         const headers = new Headers(options.headers)
         if (url.pathname === '/v1/files' || headers.has('x-prism-video-file')) {
           return rejected('站点授权已更新，请重新确认视频。未自动重传。')
@@ -139,8 +144,15 @@ export function createSiteTransport({ account, transport, vault, authorize, getW
         options = { ...options, headers: Object.fromEntries(headers) }
       }
     }
+    // The public device ID stays the same across renewals. A delayed 401
+    // from the previous grant must not trigger another consent or replay a POST.
+    const sentRevision = revision
     const response = listing ? await catalog(key, caller) : await send(input, { ...options, signal: caller })
     if (response.status !== 401 || caller.aborted) return response
+    if (sentRevision !== revision) {
+      await response.body?.cancel().catch(() => {})
+      return rejected(restored)
+    }
     let result
     try {
       result = await waitForResult(confirm(key, listing, signal), caller)

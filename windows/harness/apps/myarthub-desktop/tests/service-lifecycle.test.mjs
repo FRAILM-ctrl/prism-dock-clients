@@ -15,6 +15,9 @@ import * as workflow from '../src/image-workflow.mjs'
 import { saveOwnedImage } from '../src/image-save.mjs'
 import { siteIdentity, sites } from '../src/prism-site.mjs'
 import { productIdentity } from '../src/product-identity.mjs'
+import { createDevice, deviceId } from '../src/client-gateway.mjs'
+import { AccountVault } from '../src/vault.mjs'
+import { inspectProof } from './fixtures/device-proof.mjs'
 import { validateRelease } from '../src/config.mjs'
 import metadata from '../package.json' with { type: 'json' }
 
@@ -72,11 +75,25 @@ const compiled = await build({
 })
 
 async function fixture(t, { recovery, approval = false, cached = false, legacySave = false, pending = false,
-  readModels, onCatalogUnavailable, brokenCache = false, initialFiles = {} } = {}) {
+  readModels, onCatalogUnavailable, brokenCache = false, initialFiles = {}, deviceExit } = {}) {
   const temp = await fs.mkdtempDisposable(join(tmpdir(), 'prism-services-'))
   t.after(() => temp.remove())
   const directory = temp.path
-  const account = siteIdentity(sites[0], 'sk-local-service-fixture')
+  const device = deviceExit && createDevice()
+  const account = device
+    ? siteIdentity(sites[0], deviceId(device), 35, Date.now() + 600_000_000, device)
+    : siteIdentity(sites[0], 'sk-local-service-fixture')
+  const protection = new Map()
+  const vault = device && new AccountVault(join(directory, 'test-only.enc'), {
+    isEncryptionAvailable: () => true,
+    encryptString(text) {
+      const id = String(protection.size)
+      protection.set(id, text)
+      return Buffer.from(id)
+    },
+    decryptString: value => protection.get(value.toString()),
+  })
+  if (vault) await vault.save(account)
   const context = resolveAccountContext(directory, account.account.id)
   const operations = join(context.directory, 'operations')
   await fs.mkdir(operations, { recursive: true })
@@ -119,7 +136,21 @@ async function fixture(t, { recovery, approval = false, cached = false, legacySa
     assert.equal(url.origin, account.origin)
     assert.equal(url.search, '')
     assert.equal(options.redirect, 'error')
-    assert.equal(options.headers.authorization, 'Bearer ' + account.credential)
+    if (device) {
+      const signature = inspectProof(options.headers.dpop)
+      assert.equal(signature.id, account.credential)
+      assert.equal(signature.htu, url.href)
+      assert.equal(signature.htm, options.method)
+      if (url.pathname === '/client-gateway/windows/api/desktop/deactivate') {
+        assert.equal(options.method, 'POST')
+        assert.equal(options.headers.authorization, undefined)
+        assert.equal(await vault.load(), null)
+        events.push('deactivate')
+        if (deviceExit === 'offline') throw new Error('offline')
+        return new Response(null, { status: 204 })
+      }
+      assert.equal(options.headers.authorization, 'DPoP ' + account.credential)
+    } else assert.equal(options.headers.authorization, 'Bearer ' + account.credential)
     assert.equal(options.method, 'GET')
     if (url.pathname === modelPath) return readModels ? readModels(options.signal) : Response.json(catalog)
     throw new Error('Unexpected gateway request')
@@ -204,7 +235,7 @@ async function fixture(t, { recovery, approval = false, cached = false, legacySa
   vm.runInNewContext(compiled.outputFiles[0].text, sandbox, { filename: 'services-fixture.cjs' })
   const services = await module.exports.createMyArtHubServices({
     account, origin: account.origin, root, onCatalogUnavailable,
-    vault: { clear: async () => { events.push('vault-cleared') } },
+    vault: vault || { clear: async () => { events.push('vault-cleared') } },
     network: {fetch:transport,createUploadSession:()=>{throw new Error('No upload is expected')}},
   })
   if (!services) return { services, requests, events, configFile }
@@ -216,7 +247,7 @@ async function fixture(t, { recovery, approval = false, cached = false, legacySa
     assert.match(outcome.reason.message, /Prism Dock 网站/)
   }
   return { services, filename, writing, release, dialogOpened, dialogResult, approvalOpened, approvalResult, approvalAborted,
-    events, requests, legacyRequests, directory, configFile, review }
+    events, requests, legacyRequests, directory, configFile, review, vault, account }
 }
 
 test('a preview loads cached models offline and persists the stable compatibility version on gateway refresh', async t => {
@@ -549,3 +580,27 @@ test('logout restarts through the official lifecycle without waiting on its own 
   assert.deepEqual(f.requests, [{ path: modelPath, method: 'GET' }])
   assert.deepEqual(f.events.filter(event => ['broker-closed', 'vault-cleared'].includes(event)), ['broker-closed', 'vault-cleared'])
 })
+
+for (const deviceExit of ['ok', 'offline']) {
+  test('signed logout stops the Host, locks locally and waits for website deactivation: ' + deviceExit, { timeout: 10000 }, async t => {
+    const f = await fixture(t, { deviceExit })
+    f.services.onWindow(workspace(), { restart: async operation => { await f.services.onHostStopping(); await operation() } })
+    const first = f.services.action({ action: 'logout' })
+    const second = assert.rejects(f.services.action({ action: 'logout' }), /停止|登录/)
+    const state = await first
+    await second
+    assert.equal(state.account, null)
+    assert.equal(await f.vault.load(), null)
+    assert.deepEqual(f.events.filter(name => ['broker-closed', 'deactivate'].includes(name)), ['broker-closed', 'deactivate'])
+    assert.equal(f.requests.filter(r => r.method === 'POST').length, 1)
+    if (deviceExit === 'offline') {
+      assert.match(state.notice, /尚未确认/)
+      await assert.rejects(f.vault.dormant(f.account.origin), /尚未确认/)
+    } else {
+      assert.match(state.notice, /已停用/)
+      const stored = await f.vault.dormant(f.account.origin)
+      assert.equal(stored.length, 1)
+      assert.equal(stored[0].credential, f.account.credential)
+    }
+  })
+}

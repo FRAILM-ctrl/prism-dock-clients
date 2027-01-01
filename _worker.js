@@ -1,12 +1,12 @@
 // Pages advanced mode. Only these immutable releases are public, never the bucket.
 const origin = 'https://download.shenqivip.com';
-const windowsInstaller = 'Prism-Dock-0.3.5-windows-x64-unsigned.exe';
-const windowsSource = 'Prism-Dock-0.3.5-Windows-source.zip';
+const windowsInstaller = 'Prism-Dock-0.3.6-windows-x64-unsigned.exe';
+const windowsSource = 'Prism-Dock-0.3.6-Windows-source.zip';
 function windowsPage() {
   const notice = '使用系统浏览器授权，设备用量可在网站查看。也可手动填写自己的网站 API Key。';
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Prism Dock · Windows 0.3.5</title>
+<title>Prism Dock · Windows 0.3.6</title>
 <style>
 *{box-sizing:border-box}body{margin:0 auto;padding:10vh 24px 32px;max-width:42rem;background:#f7f3e8;color:#181714;font:16px/1.7 system-ui,sans-serif}
 h1{font-size:clamp(28px,6vw,42px);line-height:1.2;margin:16px 0}main{padding:24px 0}section{border-top:1px solid #ccc6b6;margin-top:24px;padding-top:16px}
@@ -16,17 +16,19 @@ nav{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}.get{display:in
 </style></head>
 <body><a href="https://shenqivip.com/client">← 全部客户端</a><main>
 <small>PRISM DOCK　/　WINDOWS x64</small>
-<h1>Prism Dock 0.3.5</h1>
+<h1>Prism Dock 0.3.6</h1>
 <p>${notice}</p>
-<nav><a class="get" href="/windows/${windowsInstaller}">下载安装包 · 370 MiB</a>
-<a href="/windows/${windowsSource}">下载源码</a><a href="/windows/0.3.5/SHA256SUMS.txt">校验文件</a></nav>
-<p><small>安装包未签名，由本站通过 Cloudflare R2 分发，支持断点续传。请先核对文件再手动安装。旧版本需要手动升级一次。</small></p>
+<nav><a class="get" href="/windows/${windowsInstaller}">下载安装包 · 372 MiB</a>
+<a href="/windows/${windowsSource}">下载源码</a><a href="/windows/0.3.6/SHA256SUMS.txt">校验文件</a></nav>
+<p><small>安装包未签名，由本站通过 Cloudflare R2 分发，支持断点续传。请先核对文件再手动安装。0.3.5 可在应用内检查更新；更早版本请手动安装。</small></p>
+<section><strong>本机用量和设备授权</strong>
+<p>可按模型、日期查看输入、输出和缓存用量。支持在浏览器确认后续期原设备授权，退出时请求网站停用。若提示尚未确认，可到网站手动停用。</p></section>
 <section><strong>更新由你决定</strong>
-<p>从此版开始，客户端会定期检查已签名的更新清单。发现新版时先提示，确认后才下载并校验 SHA-256，不会自动运行安装包。</p></section>
+<p>从 0.3.5 起，客户端会定期检查已签名的更新清单。发现新版时先提示，确认后才下载并校验 SHA-256，不会自动运行安装包。</p></section>
 <section><strong>在输入框设置上下文</strong>
 <p>输入 <code>/</code> 选择「上下文长度」，接着输入 <code>128k</code> 并发送。也可直接输入 <code>/context 128k</code>。新对话会沿用此值。指令在本机执行，不调用模型。</p>
 <p>不设置时按当前线路可识别的上限使用。思考强度只显示该模型支持的档位。</p></section>
-<section><small>安装包 SHA-256</small><br><code>c6836f55acccc187618adcf7dd2f28dc503e8f1fadcc40cd4ba22e989a3ae781</code></section>
+<section><small>安装包 SHA-256</small><br><code>d8839ac67f3e60586742351b6f0eb20b75e6664783b1b4fd7c58ce7b5cb5d004</code></section>
 </main></body></html>`;
 }
 // All objects carry the expected release SHA-256 in their metadata.
@@ -118,7 +120,7 @@ function readRange(value, size) {
 
 // Independent, signed public release manifests. No client identifier or account is required.
 const updates = new Map([
-  ['/updates/v1/windows-x64.json', "{\"payload\":\"eyJidWlsZCI6MzA1LCJub3RlcyI6IuS_ruWkjee9kee7nOiviuaWreS4juaJgOmAieS7o-eQhuS4jeS4gOiHtOeahOmXrumimO-8jOaOpeWFpeS4k-Wxnue9keWFs-WSjOetvuWQjeabtOaWsOaPkOekuuOAguehruiupOWQjuaJjeS4i-i9ve-8jOagoemqjOWQjueUseS9oOaJi-WKqOWuieijheOAgldpbmRvd3Mg5a6J6KOF56iL5bqP5pyq562-5ZCN44CCIiwicGxhdGZvcm0iOiJ3aW5kb3dzLXg2NCIsInNjaGVtYSI6MSwic2hhMjU2IjoiYzY4MzZmNTVhY2NjYzE4NzYxOGFkY2Y3ZGQyZjI4ZGM1MDNlOGYxZmFkY2M0MGNkNGJhMjJlOTg5YTNhZTc4MSIsInNpemUiOjM4ODAwNDIxMiwidXJsIjoiaHR0cHM6Ly9kb3dubG9hZC5zaGVucWl2aXAuY29tL3dpbmRvd3MvUHJpc20tRG9jay0wLjMuNS13aW5kb3dzLXg2NC11bnNpZ25lZC5leGUiLCJ2ZXJzaW9uIjoiMC4zLjUifQ\",\"signature\":\"cFr95DsYZ54HSUH1Xu8Ah61ihmV-hzk46V2cRMMc7BisA3Ip5fbOlG6AyCCwjoqRosAka9RWcerFVyVIB1DgBg\"}\n"],
+  ['/updates/v1/windows-x64.json', "{\"payload\":\"eyJidWlsZCI6MzA2LCJub3RlcyI6IuaWsOWinuacrOacuueUqOmHj-e7n-iuoe-8jOWIhuW8gOaYvuekuui-k-WFpeWSjOi-k-WHuu-8m-eyvueugOS-p-agj--8jOWQiOW5tiBEU0ggMC40LjEtYWxwaGEuMeOAguaUr-aMgeWQjOS4gOiuvuWkh-e7j-a1j-iniOWZqOehruiupOe7reacn--8m-mAgOWHuuWFiOmUgeWumuacrOacuuW5tuivt-axgue9keermeWBnOeUqO-8jOaWree9keaXtuS_neeVmeW-heehruiupOeKtuaAgeOAguaXp-ermemcgOWcqOe9kemhteaJi-WKqOWBnOeUqOOAguehruiupOWQjuaJjeS4i-i9veW5tuaguOWvuSBTSEEtMjU277yM5a6J6KOF56iL5bqP5pyq5L2cIFdpbmRvd3Mg5Y-R5biD6ICF562-5ZCN44CCIiwicGxhdGZvcm0iOiJ3aW5kb3dzLXg2NCIsInNjaGVtYSI6MSwic2hhMjU2IjoiZDg4MzlhYzY3ZjNlNjA1ODY3NDIzNTFiNmYwZWIyMGI3NWU2NjY0NzgzYjFiNGZkN2M1OGNlN2I1Y2I1ZDAwNCIsInNpemUiOjM5MDU1MTkyMSwidXJsIjoiaHR0cHM6Ly9kb3dubG9hZC5zaGVucWl2aXAuY29tL3dpbmRvd3MvUHJpc20tRG9jay0wLjMuNi13aW5kb3dzLXg2NC11bnNpZ25lZC5leGUiLCJ2ZXJzaW9uIjoiMC4zLjYifQ\",\"signature\":\"4ZRS_2E0KnuqvmK0rBBa0-OnbsZFHjLnzKvUmT_-0WuF8EZ4_v7p2c4s5M9BLY0RAyRX2eaZLE3Bv59s_ufkCw\"}\n"],
   ['/updates/v1/android-arm64.json', "{\"payload\":\"eyJidWlsZCI6MjYsIm5vdGVzIjoi5o6l5YWl5a6i5oi356uv5LiT5bGe572R5YWz5LiO562-5ZCN5pu05paw5o-Q56S677yM56Gu6K6k5ZCO5omN5LiL6L295a6J6KOF5YyF44CC6aqM6K-B5paH5Lu244CB5bqU55So5qCH6K-G5ZKM562-5ZCN5ZCO77yM55Sx57O757uf56Gu6K6k5a6J6KOF44CC5rK_55So5pen54mI562-5ZCN77yM5Y-v6KaG55uW5Y2H57qn44CCIiwicGxhdGZvcm0iOiJhbmRyb2lkLWFybTY0Iiwic2NoZW1hIjoxLCJzaGEyNTYiOiJlOGVkNzVkOGI2YmE4NjI2MWJlNDQ4ZDMyMjUzNDQwNTMwYjhjMmQzZTgzMmMxODI1NWNlMzFlYWI1MTE2NmMxIiwic2l6ZSI6MzA0MTk3NjU4LCJ1cmwiOiJodHRwczovL2Rvd25sb2FkLnNoZW5xaXZpcC5jb20vYW5kcm9pZC9QcmlzbS1Eb2NrLTAuNy4xMC1hcm02NC5hcGsiLCJ2ZXJzaW9uIjoiMC43LjEwIn0\",\"signature\":\"dFSKqBv9m8NXkP9_cwmQSDzS-BwewOoxawppLleOBKwVZfuZNbRVNeAxxp7G6WD066Am2gJ1knEF7DD4qizYBQ\"}\n"],
 ]);
 

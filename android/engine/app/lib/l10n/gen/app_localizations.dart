@@ -54726,6 +54726,24 @@ abstract class L10n {
   /// **'检查更新'**
   String get updateCheck;
 
+  /// No description provided for @prismActivityTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名安装统计'**
+  String get prismActivityTitle;
+
+  /// No description provided for @prismActivityHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'帮助了解各版本的安装与活跃情况，不关联账号'**
+  String get prismActivityHint;
+
+  /// No description provided for @prismActivityDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅在使用应用时，最多每 4 小时发送一次随机安装标识的摘要、版本和平台。不使用硬件指纹，不上传账号、密钥、聊天或文件。此设置对本机安装生效，可随时关闭。'**
+  String get prismActivityDetails;
+
   /// No description provided for @prismUpdateInterval.
   ///
   /// In zh, this message translates to:

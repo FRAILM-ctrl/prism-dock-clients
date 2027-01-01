@@ -2,7 +2,13 @@
 
 Public release repository for the Prism Dock mobile and Windows client deliverables.
 
-## Releases
+## Android 0.7.11
+
+[Android ARM64 installer, source and SHA-256 checksums](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.7.11-android) · [说明](android/engine/PRISM.md)
+
+Anonymous installation statistics are opt-in, off by default and independent of update checks. This release keeps the same Android application ID and legacy signing certificate as 0.7.10. The signed update manifest is separate from APK signing. Back up your files and update without uninstalling.
+
+## Earlier releases
 
 - [Android 0.7.8 (ARM64)](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.7.8)
 - [Windows 0.3.3 UI13 (x64)](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.3-ui13)

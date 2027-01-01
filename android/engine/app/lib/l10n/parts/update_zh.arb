@@ -1,5 +1,8 @@
 {
   "updateCheck": "检查更新",
+  "prismActivityTitle": "匿名安装统计",
+  "prismActivityHint": "帮助了解各版本的安装与活跃情况，不关联账号",
+  "prismActivityDetails": "仅在使用应用时，最多每 4 小时发送一次随机安装标识的摘要、版本和平台。不使用硬件指纹，不上传账号、密钥、聊天或文件。此设置对本机安装生效，可随时关闭。",
   "prismUpdateInterval": "启动或回到前台时检查，至少间隔 6 小时",
   "prismUpdateDownload": "确认下载",
   "prismUpdatePermission": "请在系统设置中允许 Prism Dock 安装未知应用。返回后，再点一次安装。",

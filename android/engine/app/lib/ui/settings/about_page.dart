@@ -15,6 +15,7 @@ import '../../state/easter_egg_state.dart';
 import '../../state/prism_update.dart';
 import '../../state/star_prompt.dart' show starLinkOpenerProvider;
 import '../../state/update_state.dart';
+import '../prism/activity.dart';
 import '../prism/update.dart';
 import '../shell/brand_mark.dart';
 import '../shell/page_frame.dart';
@@ -54,7 +55,11 @@ class AboutPage extends ConsumerWidget {
               spot: Spots.version,
               value: Text(version, style: AppType.tabular(theme.textTheme.bodyMedium!)),
             ),
-            if (ref.watch(operatingSystemProvider) == 'android') const PrismUpdateTiles() else const AppUpdateTiles(),
+            if (ref.watch(operatingSystemProvider) == 'android') ...[
+              const PrismUpdateTiles(),
+              const PrismActivityTile(),
+            ] else
+              const AppUpdateTiles(),
             SettingsTile(
               key: const ValueKey('settings-star'),
               spot: Spots.star,

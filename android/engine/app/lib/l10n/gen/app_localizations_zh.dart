@@ -29825,6 +29825,15 @@ class L10nZh extends L10n {
   String get updateCheck => '检查更新';
 
   @override
+  String get prismActivityTitle => '匿名安装统计';
+
+  @override
+  String get prismActivityHint => '帮助了解各版本的安装与活跃情况，不关联账号';
+
+  @override
+  String get prismActivityDetails => '仅在使用应用时，最多每 4 小时发送一次随机安装标识的摘要、版本和平台。不使用硬件指纹，不上传账号、密钥、聊天或文件。此设置对本机安装生效，可随时关闭。';
+
+  @override
   String get prismUpdateInterval => '启动或回到前台时检查，至少间隔 6 小时';
 
   @override

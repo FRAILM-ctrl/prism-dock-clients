@@ -29,6 +29,7 @@ import '../../usage/usage_stats.dart';
 import '../common/usage_privacy_notice.dart';
 import '../onboarding/onboarding_flow.dart';
 import '../onboarding/setup_progress.dart';
+import '../prism/activity.dart';
 import '../prism/update.dart';
 import '../remote/remote_screen.dart';
 import '../theme/theme.dart';
@@ -471,7 +472,9 @@ class _RootGateState extends ConsumerState<RootGate> {
         // install from before usage statistics is told about them there, once.
         final home = widget.home ?? const ModeHome();
         child = UsageUpgradeNotice(
-          child: ref.watch(operatingSystemProvider) == 'android' ? PrismUpdateHost(child: home) : home,
+          child: ref.watch(operatingSystemProvider) == 'android'
+              ? PrismActivityHost(child: PrismUpdateHost(child: home))
+              : home,
         );
       }
     }

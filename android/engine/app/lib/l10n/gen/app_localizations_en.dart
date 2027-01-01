@@ -31392,6 +31392,16 @@ class L10nEn extends L10n {
   String get updateCheck => 'Check for updates';
 
   @override
+  String get prismActivityTitle => 'Anonymous installation statistics';
+
+  @override
+  String get prismActivityHint => 'Help measure app version adoption and activity, independent of your account';
+
+  @override
+  String get prismActivityDetails =>
+      'While the app is visible, send a random installation digest, version and platform at most every four hours. No hardware fingerprint, account, keys, chats or files. Applies to this installation. You can turn it off at any time.';
+
+  @override
   String get prismUpdateInterval => 'On launch or resume, at least 6 hours apart';
 
   @override

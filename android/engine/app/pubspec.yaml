@@ -18,7 +18,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # of the product and file versions while build-number is used as the build suffix.
 #
 # Prism Dock uses a monotonic Android versionCode shared with its signed feed.
-version: 0.7.10+26
+version: 0.7.11+27
 
 environment:
   sdk: ^3.13.4

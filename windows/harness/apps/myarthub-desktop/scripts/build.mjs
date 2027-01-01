@@ -2,6 +2,7 @@
 import { build } from 'esbuild'
 import { mkdir, copyFile, cp, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { buildBrowserFactory } from './build-client.mjs'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const official = fileURLToPath(new URL('../../desktop', import.meta.url))
 const manifest = JSON.parse(await readFile(root + '/package.json', 'utf8'))
@@ -32,10 +33,10 @@ for (const entry of ['plugin', 'default-model']) await build({ entryPoints: [roo
   } }] })
 await copyFile(root + '/src/index.html', root + '/lib/index.html')
 await copyFile(root + '/src/transfer-worker.cjs', root + '/lib/transfer-worker.cjs')
+await build({ entryPoints: [root + '/src/usage-worker.mjs'], outfile: root + '/lib/usage-worker.mjs',
+  bundle: true, platform: 'node', target: 'node24', format: 'esm' })
 await copyFile(root + '/src/network.html', root + '/lib/network.html')
-await build({ entryPoints: [root + '/src/client.mjs'], outfile: root + '/lib/client.js', bundle: true, platform: 'browser', format: 'cjs', external: ['react', '@deepseek-ai/dsh-client-ui-primitives'], loader: { '.css': 'text' },
-  banner: { js: 'window.__ModuleLoader__.load({id:"@myarthub/desktop-plugin",factory:(require)=>{var module={exports:{}};var exports=module.exports;' },
-  footer: { js: 'return module.exports;}});' } })
+await buildBrowserFactory(root + '/lib')
 const plugin = root + '/../../packages/myarthub/client/lib'
 await mkdir(plugin, { recursive: true })
 for (const name of ['plugin.mjs', 'default-model.mjs', 'client.js']) await copyFile(root + '/lib/' + name, plugin + '/' + name)

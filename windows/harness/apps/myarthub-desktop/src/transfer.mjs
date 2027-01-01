@@ -15,6 +15,11 @@ export function createTransfer(transport, state, endpoint, credential) {
   let instance = id(), worker, closed = false, pendingBytes = 0, generation = 0
   const activeScopes = new Set()
   const pending = new Map(), failures = {delta:0,zstd:0}, pause = {delta:0,zstd:0}
+  function acknowledge(key, next) {
+    if (!key) return
+    try { worker?.postMessage({ ack:true, key, ...next }) }
+    catch { reset() } // Drop the unusable delta cache, never repeat a delivered request.
+  }
   function reset() {
     generation++
     const old = worker
@@ -109,14 +114,14 @@ export function createTransfer(transport, state, endpoint, credential) {
       if(response.status===409 && reason && (reason==='delta'?base:zipped)) {
         fail(reason)
         await response.body?.cancel().catch(()=>{})
-        try { if(key)worker?.postMessage({ack:true,key}) } catch {}
+        acknowledge(key)
         return await post(url,body,{...options.headers,'x-mah-fallback':wire})
       }
       if(response.ok && startGeneration===generation){
         if(base)failures.delta=0
         if(zipped)failures.zstd=0
         const v=response.headers.get('x-mah-base')
-        if(key)try { worker?.postMessage({ack:true,key,version:v,data:version.test(v??'')?body:undefined}) } catch {}
+        acknowledge(key, {version:v,data:version.test(v??'')?body:undefined})
       }
       return response
     } finally {

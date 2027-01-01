@@ -113,7 +113,10 @@ export class ConversationBilling {
         await writeFile(this.filename + '.new', JSON.stringify(value), { mode: 0o600 })
         await rename(this.filename + '.new', this.filename)
         this.savedRevision = revision
-      } catch { /* Keep in-memory amounts available and retry on the next update. */ }
+      } catch {
+        // Do not advance savedRevision; the next update retries the full snapshot.
+        console.warn('Unable to save local conversation receipts')
+      }
     })
   }
 

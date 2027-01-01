@@ -1,9 +1,12 @@
 import { mkdir, readFile, writeFile, readdir, copyFile, rename, stat, unlink } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { catalogModelId } from './inference-route.mjs'
 import { siteVideoRoute, studioFields, studioOptions } from './studio-options.mjs'
+import { mediaUsage } from './usage-meter.mjs'
+import { reportUsage } from './usage-observer.mjs'
 
 const mediaKinds = new Set(['image', 'video'])
 const validId = /^[0-9a-f-]{36}$/
@@ -47,9 +50,21 @@ async function bytes(response, limit) {
   return Buffer.concat(parts)
 }
 
+// Use the desktop's existing decoder, never a provider MIME hint or a filename.
+// Load it before submitting an image request so an unavailable codec cannot cost a generation.
+function imageDecoder() {
+  const manifest = process.resourcesPath && !process.defaultApp
+    ? join(process.resourcesPath, 'app.asar.unpacked', 'dsh', 'package.json')
+    : new URL('../../desktop/package.json', import.meta.url)
+  try { return createRequire(manifest)('sharp') }
+  catch { throw new Error('无法加载图片解码器，未提交生成请求。') }
+}
+
+// libpng can finish decoding pixels without reading the final IEND chunk.
+const pngEnd = Buffer.from('0000000049454e44ae426082', 'hex')
 function detect(data, kind) {
   if (kind === 'image') {
-    if (data.subarray(0,8).toString('hex') === '89504e470d0a1a0a') return 'image/png'
+    if (data.subarray(0,8).toString('hex') === '89504e470d0a1a0a' && data.includes(pngEnd)) return 'image/png'
     if (data.subarray(0,3).toString('hex') === 'ffd8ff') return 'image/jpeg'
     if (data.toString('ascii',0,4) === 'RIFF' && data.toString('ascii',8,12) === 'WEBP') return 'image/webp'
   } else {
@@ -60,9 +75,9 @@ function detect(data, kind) {
 }
 
 /** Each workspace service owns one account directory and its active request lifetime. */
-export function createStudio({ directory, request, confirm, saveAs, download, origin, signal, onChange }) {
+export function createStudio({ directory, request, confirm, saveAs, download, origin, signal, onChange, recordUsage }) {
   const root = join(directory,'studio-v1')
-  let catalog, loading, submitting = false
+  let catalog, loading, sharp, submitting = false
   const running = new Set()
   const file = (id, suffix) => join(root, id + '.' + suffix)
   const assetFile = (id, ext, index) => file(id, index === 0 ? ext : index + '.' + ext)
@@ -119,11 +134,12 @@ export function createStudio({ directory, request, confirm, saveAs, download, or
     const rows = []
     for (const name of names) {
       if (!name.endsWith('.json')) continue
-      try { rows.push(await entry(name.slice(0,-5))) } catch { /* One damaged receipt cannot hide other work. */ }
+      try { rows.push(await entry(name.slice(0,-5))) } catch (_damaged) { /* One damaged receipt cannot hide other work. */ }
     }
     return rows.sort((a,b)=>b.time-a.time)
   }
   async function readAsset(item, body, state) {
+    if (item.task && pendingStates.includes(state)) return null
     if (typeof body?.b64_json === 'string') return Buffer.from(body.b64_json,'base64')
     const link = body?.url ?? body?.video_url ?? body?.output?.url
     if (typeof link === 'string' && link) {
@@ -146,10 +162,10 @@ export function createStudio({ directory, request, confirm, saveAs, download, or
     if (item.task && ['completed','success','succeeded','done'].includes(state)) {
       return bytes(await request('/v1/videos/'+encodeURIComponent(item.task)+'/content',{signal:AbortSignal.timeout(180000)}),contentLimit)
     }
-    if (item.task && (!state || pendingStates.includes(state))) return null
+    if (item.task && !state) return null
     throw new Error('接口没有返回可读取的素材。')
   }
-  async function settle(item, response) {
+  async function settle(item, response, metrics) {
     let parts, state
     const type = response.headers.get('content-type') ?? ''
     if (/^(image|video)\//.test(type)) parts = [await bytes(response,contentLimit)]
@@ -157,11 +173,20 @@ export function createStudio({ directory, request, confirm, saveAs, download, or
       const result = JSON.parse((await bytes(response,64*1024*1024)).toString())
       parts = Array.isArray(result.data) ? result.data : [result.data ?? result]
       const body = parts[0]
-      state = String((item.kind==='video' ? body?.status : undefined) ?? result.status ?? '').toLowerCase()
-      if (result.error || result.success === false || ['failed','error','cancelled','canceled','expired'].includes(state)) {
+      const statusOwner = item.kind === 'video' && body?.status != null ? body : result
+      state = String(statusOwner.status ?? '').toLowerCase()
+      // A nested output can have its own asset ID. Match the ID on the task status.
+      const taskId = result.task_id ?? body?.task_id ?? statusOwner.id
+      const failed = ['failed','error','cancelled','canceled','expired'].includes(state)
+      const rejected = result.error || result.success === false
+      if (item.task && ((taskId != null && taskId !== item.task) || (rejected && !failed))) {
+        throw new Error('无法确认原视频任务的状态。')
+      }
+      if (recordUsage && result.usage) Object.assign(metrics, mediaUsage(result.usage))
+      if (rejected || failed) {
         item.status = 'failed'; await record(item);return item
       }
-      const id = result.task_id ?? body?.task_id ?? body?.id ?? result.id
+      const id = taskId ?? body?.id ?? result.id
       if (item.kind==='video' && !item.task && typeof id==='string' && /^[A-Za-z0-9._:-]{1,256}$/.test(id) && !['.','..'].includes(id)) {
         item.task = id; item.status='pending';await record(item)
       }
@@ -176,6 +201,12 @@ export function createStudio({ directory, request, confirm, saveAs, download, or
         alive()
         if (data === null) { item.status='pending'; await record(item); return item }
         const mime = detect(data,item.kind)
+        if (item.kind === 'image') {
+          // Decode all rows into a small throwaway raster. Only the original bytes enter the library.
+          await sharp(data, { failOn: 'warning', limitInputPixels: 64_000_000, animated: true })
+            .resize(1, 1, { fit: 'fill' }).raw().toBuffer()
+          alive()
+        }
         await writeFile(assetFile(item.id,extensions[mime],item.assets.length),data,{mode:0o600})
         item.assets.push(mime)
       } catch (error) {
@@ -194,19 +225,32 @@ export function createStudio({ directory, request, confirm, saveAs, download, or
   async function perform(item, dispatch) {
     if (running.has(item.id)) throw new Error('任务正在处理。')
     running.add(item.id)
+    const metrics = { id: item.id, at: item.time, kind: item.kind, model: item.model,
+      update: item.status !== 'sending', http: null }
     let started = false
     try {
       alive();await record(item);alive()
       started = true
       const response = await dispatch()
-      return await settle(item,response)
+      metrics.http = response.status
+      return await settle(item,response,metrics)
     } catch (error) {
       if (!started) throw error
+      if (Number.isInteger(error.status)) metrics.http = error.status
       item.status = item.assets?.length ? 'partial' : item.task ? 'pending' : 'unknown'
       try { await record(item) }
       catch { throw new Error('任务已提交，但无法保存本机记录。请先核对站点任务或账单，避免重复生成。') }
       throw new Error(item.task ? '暂时无法读取结果，已保留任务。可稍后查询。' : '结果未确认，请核实站点任务或账单，避免重复生成。')
-    } finally { running.delete(item.id) }
+    } finally {
+      running.delete(item.id)
+      if (started && recordUsage) {
+        // A task poll updates the original submission; downloads and retries of
+        // status checks are never additional generation requests.
+        const states = { done: 'ok', pending: 'pending', failed: 'failed', partial: 'incomplete' }
+        const status = states[item.status] ?? (metrics.http >= 400 ? 'failed' : 'incomplete')
+        void reportUsage(recordUsage, () => ({ ...metrics, status, elapsedMs: Math.max(0, Date.now() - item.time) }))
+      }
+    }
   }
   async function submit(input) {
     if (submitting) throw new Error('已有创作任务正在提交。')
@@ -216,6 +260,7 @@ export function createStudio({ directory, request, confirm, saveAs, download, or
     if (!selected) throw new Error(denied)
     if (!prompt || prompt.length > 6000) throw new Error('请输入 1 至 6000 字的创作内容。')
     const options = studioOptions(selected.fields, input.options)
+    if (kind === 'image') sharp ??= imageDecoder()
     submitting = true
     try {
       if (!await confirm({kind,model,prompt,options},input.scheme)) return {status:'cancelled'}
@@ -251,5 +296,5 @@ export function createStudio({ directory, request, confirm, saveAs, download, or
     }
     throw new Error('不支持的素材操作。')
   }
-  return { action, seed }
+  return { action, seed, hasActiveTask: () => submitting || running.size > 0 }
 }

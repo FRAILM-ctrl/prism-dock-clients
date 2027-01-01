@@ -119,17 +119,29 @@ addEventListener('load',()=>{if(document.body.dataset.result==='waiting')showRes
 export function createLoginReturn(getWindow) {
   let response, nonce, timer, signal, finished = false
   const cancel = () => finish('cancelled')
+  function focusOwner() {
+    const owner = getWindow?.()
+    if (!owner || owner.isDestroyed()) return
+    if (owner.isMinimized()) owner.restore()
+    owner.show()
+    owner.focus()
+  }
   function begin(res, lifetime) {
     if (response || finished) return
     response = res
     signal = lifetime
     nonce = randomBytes(18).toString('base64')
-    res.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
-      'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
-    })
-    res.write(waitingPage(nonce))
+    // The one-time callback has already been accepted. A browser closing its
+    // tab now must not unwind the login or cause a second exchange.
+    res.once?.('error', () => res.destroy())
+    try {
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
+      })
+      res.write(waitingPage(nonce))
+    } catch { res.destroy() }
     timer = setTimeout(() => finish('unknown'), 180000)
     timer.unref()
     signal.addEventListener('abort', cancel, { once: true })
@@ -142,17 +154,13 @@ export function createLoginReturn(getWindow) {
     signal.removeEventListener('abort', cancel)
     const result = ['success', 'failed', 'cancelled'].includes(status) ? status : 'unknown'
     if (!response.destroyed && !response.writableEnded) {
-      response.end(`<script nonce="${nonce}">showResult('${result}')</script></body></html>`)
+      try { response.end(`<script nonce="${nonce}">showResult('${result}')</script></body></html>`) }
+      catch { response.destroy() }
     }
     response = undefined
     if (signal.aborted || result === 'unknown') return
-    try {
-      const owner = getWindow?.()
-      if (!owner || owner.isDestroyed()) return
-      if (owner.isMinimized()) owner.restore()
-      owner.show()
-      owner.focus()
-    } catch { /* The OS may already be destroying the login window. */ }
+    try { focusOwner() }
+    catch (_closing) { /* The OS may already be destroying the login window. */ }
   }
   return { begin, finish }
 }

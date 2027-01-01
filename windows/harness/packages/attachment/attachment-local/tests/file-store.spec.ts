@@ -61,6 +61,24 @@ describe('fileLeafName', () => {
     expect(fileLeafName('com10.txt')).toBe('com10.txt')
   })
 
+  it('reserves the last extension within 255 UTF-8 bytes and keeps the stored name stable', () => {
+    const exact = '片'.repeat(83) + 'ab.MP4'
+    expect(Buffer.byteLength(exact)).toBe(255)
+    expect(fileLeafName(exact)).toBe(exact)
+    expect(fileLeafName('片'.repeat(84) + '.mp4')).toBe('片'.repeat(83) + '.mp4')
+    expect(fileLeafName('🎥'.repeat(63) + '.mov')).toBe('🎥'.repeat(62) + '.mov')
+    expect(fileLeafName('x'.repeat(252) + '.tar.gz')).toBe('x'.repeat(252) + '.gz')
+    expect(fileLeafName('x'.repeat(260) + '.画')).toBe('x'.repeat(251) + '.画')
+    expect(fileLeafName('clip.' + 'z'.repeat(260))).toBe('clip.' + 'z'.repeat(250))
+    expect(fileLeafName('片.' + 'x'.repeat(253))).toBe('_.' + 'x'.repeat(253))
+    expect(fileLeafName('片'.repeat(83) + '  尾.webm')).toBe('片'.repeat(83) + '.webm')
+    for (const name of ['画'.repeat(84) + '　尾', 'CONx.' + 'x'.repeat(251)]) {
+      const leaf = fileLeafName(name)
+      expect(Buffer.byteLength(leaf)).toBeLessThanOrEqual(255)
+      expect(fileLeafName(leaf)).toBe(leaf)
+    }
+  })
+
   it('falls back to a stable name for absent, empty, and dot-only inputs', () => {
     expect(fileLeafName(undefined)).toBe('file')
     expect(fileLeafName('')).toBe('file')
@@ -150,6 +168,18 @@ describe('saveFileVerbatim', () => {
 })
 
 describe('saveFileStreamVerbatim', () => {
+  it('keeps a usable extension and one alias across repeated stream and byte uploads', async () => {
+    const root = await makeRoot()
+    const name = '片'.repeat(84) + '.MP4'
+    const data = Uint8Array.of(9, 8, 7)
+    const ref = await saveFileStreamVerbatim(root, {
+      name, data: (async function* () { yield data })(),
+    })
+    expect(ref.name).toBe('片'.repeat(83) + '.MP4')
+    expect(await saveFileVerbatim(root, { name, data })).toEqual(ref)
+    expect(await readStream(readFileStreamVerbatim(root, ref))).toEqual(data)
+  })
+
   it('stores ordered chunks without materializing one aggregate byte array', async () => {
     const root = await makeRoot()
     const ref = await saveFileStreamVerbatim(root, {

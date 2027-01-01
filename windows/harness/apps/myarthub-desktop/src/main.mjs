@@ -16,12 +16,22 @@ import { AccountVault } from './vault.mjs'
 import { createLoginReturn } from './login-return.mjs'
 import { signIn } from './sign-in.mjs'
 import { createMyArtHubServices } from './services.mjs'
+import { resolveAccountContext } from './account-paths.mjs'
+import { ensureProductProfile, recoverProductProfile } from './profile.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const files = fileURLToPath(new URL('.', import.meta.url))
 const loginDocument = pathToFileURL(join(files, 'index.html')).href
 const networkDocument = pathToFileURL(join(files, 'network.html')).href
 let loginWindow, workspaceWindow, networkWindow, network, services, signingIn, loginNotice = ''
+let startingAccountId
+
+// DSH can request profile recovery before the account services finish starting.
+function accountContext() {
+  if (services) return services.context
+  if (!startingAccountId) throw new Error('请先登录 Prism Dock，再恢复工作区')
+  return resolveAccountContext(app.getPath('userData'), startingAccountId)
+}
 
 app.setName(productIdentity.name)
 const resources = app.isPackaged ? process.resourcesPath : join(files, '..', 'resources')
@@ -61,7 +71,37 @@ async function openNetworkSettings() {
   owner.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   owner.webContents.on('will-navigate',event=>event.preventDefault())
   owner.once('closed',()=>{if(networkWindow===owner)networkWindow=undefined})
-  await owner.loadFile(join(files,'network.html'));owner.show()
+  await owner.loadFile(join(files,'network.html'))
+  if (!owner.isDestroyed()) owner.show()
+}
+
+// The Settings window can close before the model retry (or the Host) has
+// opened another window. Keep ownership until the actual workspace takes over.
+const keepStartupOpen = () => {}
+function releaseStartupWindow() { app.off('window-all-closed', keepStartupOpen) }
+async function catalogRecovery() {
+  releaseStartupWindow()
+  app.on('window-all-closed', keepStartupOpen)
+  let detail = '没有可用的本地模型列表。请检查网络或账号的模型权限。原登录和个人配置已保留。'
+  for (;;) {
+    const { response } = await dialog.showMessageBox({
+      type: 'warning', title: 'Prism Dock', message: '暂时无法读取站点模型', detail,
+      buttons: ['重新读取', '网络设置', '重新登录', '退出应用'], defaultId: 0, cancelId: 3, noLink: true,
+    })
+    if (response === 0) return 'retry'
+    if (response === 2) return 'login'
+    if (response !== 1) return 'quit'
+    try {
+      await openNetworkSettings()
+      if (networkWindow) await new Promise(resolve => networkWindow.once('closed', resolve))
+      detail = network.pendingRestart
+        ? '代理设置将在下次启动生效。请退出应用并重新打开，原登录和个人配置已保留。'
+        : '可以重新读取模型列表，或选择重新登录。原登录和个人配置已保留。'
+    } catch {
+      networkWindow?.destroy()
+      detail = '网络设置未能打开。可重新尝试，或退出应用后重新打开。原登录和个人配置已保留。'
+    }
+  }
 }
 
 ipcMain.handle('myarthub:network',async(event,input)=>{
@@ -85,8 +125,23 @@ async function prepareIdentity() {
     account = null
     loginNotice = '客户端授权已升级，请用浏览器重新登录。可在网站撤销旧版桌面密钥。'
   }
-  if (!account) {
+  const previous = account
+  let recovery
+  async function startAccount(onCatalogUnavailable) {
+    startingAccountId = account.account?.id
+    services = await createMyArtHubServices({ account, vault, origin: account.origin, network, catalog, studioPayload, onCatalogUnavailable })
+  }
+  if (account) {
+    await startAccount(async () => {
+      recovery = await catalogRecovery()
+      return recovery === 'retry'
+    })
+  }
+  if (!services) {
+    if (recovery === 'login') loginNotice = '原登录已保留，成功登录后将使用新账号。'
     account = await new Promise((resolve, reject) => {
+      // Like closing the login window, quitting must not resolve beforeStart into the workspace.
+      if (recovery === 'quit') { releaseStartupWindow(); app.quit(); return }
       const options = welcomeWindowOptions(process.platform, resolveDesktopLocale(app.getLocale()))
       loginWindow = new BrowserWindow({ ...options, title: 'Prism Dock', backgroundColor: '#f7f3e8',
         webPreferences: { ...options.webPreferences, preload: join(files, 'login-preload.cjs'),
@@ -142,7 +197,11 @@ async function prepareIdentity() {
           signal.throwIfAborted()
           assertLoginOwner()
           await vault.save(next)
-          if (signal.aborted) { await vault.clear(); throw new Error('已取消登录') }
+          if (signal.aborted) {
+            if (previous) await vault.save(previous)
+            else await vault.clear()
+            throw new Error('已取消登录')
+          }
           assertLoginOwner()
           signingIn = undefined
           browser.finish('success')
@@ -155,8 +214,32 @@ async function prepareIdentity() {
       }
       void owner.loadFile(join(files, 'index.html')).then(() => owner.show()).catch(reject)
     })
+    await startAccount()
   }
-  services = await createMyArtHubServices({ account, vault, origin: account.origin, root, network, catalog, studioPayload })
+  // DSH reads the profile in applyRelease, before the prepareProfile hook.
+  // Do not let a declined or failed recovery fall through to that initializer.
+  let ready = false
+  try {
+    ready = await recoverProductProfile(services.context.profile, async () => {
+      const { response } = await dialog.showMessageBox({
+        type: 'warning', title: 'Prism Dock', message: '工作区插件清单损坏',
+        detail: '是否备份并重建当前账号的插件清单（package.json）？自装插件可能需要重新启用。工作区文件、对话记录和插件目录不会被删除。',
+        buttons: ['备份并恢复', '退出应用'], defaultId: 1, cancelId: 1, noLink: true,
+      })
+      return response === 0
+    })
+  } catch {
+    await dialog.showMessageBox({
+      type: 'error', title: 'Prism Dock', message: '无法安全读取或恢复工作区插件清单',
+      detail: '已停止启动。请检查当前账号的 package.json 和备份、文件权限及可用磁盘空间后再试。无需退出登录。',
+      buttons: ['退出应用'], defaultId: 0, cancelId: 0, noLink: true,
+    })
+  }
+  if (!ready) {
+    await services.onHostStopping()
+    releaseStartupWindow()
+    return new Promise(() => { app.quit() })
+  }
   process.env.DSH_HOME = services.context.home
 }
 
@@ -171,21 +254,31 @@ let softwareUpdate
 runDesktop({
   branding: { iconPath: join(resources, 'icon.png'), trayIconPath, localize: productLocale },
   beforeStart: prepareIdentity,
-  focusStartup: () => { if (loginWindow && !loginWindow.isDestroyed()) { loginWindow.show(); loginWindow.focus() } },
-  get home() { return services.context.home },
-  get partition() { return services.context.partition },
-  get settingsDirectory() { return services.context.directory },
+  focusStartup: () => {
+    const owner = networkWindow ?? loginWindow
+    if (owner && !owner.isDestroyed()) { owner.show(); owner.focus() }
+  },
+  get home() { return accountContext().home },
+  get partition() { return accountContext().partition },
+  get settingsDirectory() { return accountContext().directory },
   preload: join(files, 'preload.cjs'),
   externalIdentity: true,
   componentUpdateEntry: 'hidden',
   mandatoryUpdatePolicy: false,
   protocol: { name: productIdentity.name, scheme: productIdentity.scheme },
   updateFeedChannel: 'prism-dock',
-  prepareProfile: (paths, resources) => services.prepareProfile(paths, resources),
+  prepareProfile: async paths => {
+    const pluginDirectory = app.isPackaged ? join(process.resourcesPath, 'myarthub-plugin') : join(root, 'packages', 'myarthub', 'client')
+    const runtime = app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked', 'dsh') : process.env.DSH_DESKTOP_DSH_DIR
+    if (!runtime) throw new Error('Prism Dock 预装 Remote 需要明确的桌面运行时目录')
+    await ensureProductProfile(paths.profile, pluginDirectory, join(runtime, 'node_modules', 'ds-harness-remote'))
+  },
   prepareHost: () => services.prepareHost(),
+  hasActiveStudioTask: () => services?.hasActiveStudioTask() ?? false,
   onHostMessage: (message, send) => services.onHostMessage(message, send),
   onHostStopping: async () => { await Promise.all([services.onHostStopping(), softwareUpdate?.stop()]) },
   onWindow: (window, controls) => {
+    releaseStartupWindow()
     workspaceWindow = window
     services.onWindow(window, controls)
     softwareUpdate = attachSoftwareUpdate({

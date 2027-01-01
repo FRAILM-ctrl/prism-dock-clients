@@ -5,12 +5,14 @@ import {execFileSync} from 'node:child_process'
 import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {LlmAdapter, projectFilesToText} from '@deepseek-ai/dsh-llm'
 import {astraUploads, geminiUploads, astraVideoModel, canReadVideo, geminiVideo} from '../src/video-input.mjs'
 import {createMediaRelay} from '../src/media-relay.mjs'
 import {createBroker} from '../src/broker.mjs'
 import {siteCatalog} from '../src/prism-catalog.mjs'
 import {withAttachments} from '../src/media-attachments.mjs'
 
+const {projectedFileOrigin} = LlmAdapter
 const dir=process.env.PRISM_TEST_FFMPEG_DIR
 const account={origin:'https://shenqivip.com',credential:'fixture'}
 const gem='gemini-2.5-pro'
@@ -35,6 +37,67 @@ test('catalog prefers Gemini transport, respects explicit opt-out and cached mod
   assert.deepEqual(models.map(canReadVideo),[true,true,false])
   assert.equal(canReadVideo({protocol:'gemini',publicId:gem}),true)
   assert.equal(canReadVideo({protocol:'responses',publicId:'other'}),false)
+})
+
+const gemini = {publicId:gem, protocol:'gemini'}
+const limit = 90 * 1024 ** 2
+function video(name, bytes=12) {
+  const hash = createHash('sha256').update(name).digest('hex')
+  return {type:'file', attachment:{name, bytes, attachmentId:'sha256:'+hash}}
+}
+function user(...content) {
+  return {role:'user', source:{kind:'user'}, content}
+}
+
+test('switching from Astra to Gemini keeps incompatible history as DSH handles and sends compatible videos in order', async () => {
+  const mkv = video('earlier.MKV'), large = video('large.mp4', limit+1)
+  const mp4 = video('ok.mp4', limit), mov = video('new.mov')
+  const messages = projectFilesToText([
+    user(mkv, mp4, large), {role:'assistant', content:[{type:'text', text:'reply'}]},
+    user(mov, mp4, {type:'text', text:'compare'}),
+  ], ref => '/fixture/'+ref.name)
+  const original = structuredClone(messages)
+  const opened = []
+  const request = async (action, value) => {
+    if (action === 'media-close') return
+    opened.push(value.refs.map(ref => ref.name))
+    return {token:'example', markers:value.refs.map(ref => 'native:'+ref.name)}
+  }
+  const run = model => Array.fromAsync(withAttachments({messages}, model, value => [value], request, projectedFileOrigin))
+  await run({publicId:astraVideoModel, protocol:'responses'})
+  const [result] = await run(gemini)
+  await run({...gemini, capabilities:{video:false}})
+  assert.deepEqual(opened, [['earlier.MKV','ok.mp4','large.mp4','new.mov','ok.mp4'], ['ok.mp4','new.mov','ok.mp4']])
+  assert.equal(result.messages[0].content[0], messages[0].content[0])
+  assert.equal(result.messages[0].content[2], messages[0].content[2])
+  assert.equal(result.messages[0].content[1].text, 'native:ok.mp4')
+  assert.equal(result.messages[2].content[0].text, 'native:new.mov')
+  assert.equal(result.messages[2].content[1].text, 'native:ok.mp4')
+  assert.deepEqual(messages, original)
+})
+
+test('Gemini text follow-up retains a named reference without opening incompatible or injected files', async () => {
+  const clip = video('lecture.mkv')
+  const messages = [user(clip), user({type:'text',text:'follow-up'}),
+    {role:'user',source:{kind:'tool'},content:[video('tool.mp4')]}]
+  const [result] = await Array.fromAsync(withAttachments({messages}, gemini, value => [value], assert.fail))
+  assert.match(result.messages[0].content[0].text, /lecture\.mkv/)
+  assert.equal(result.messages[1].content[0].text, 'follow-up')
+  assert.equal(messages[0].content[0], clip)
+})
+
+test('Gemini rejects current MKV and oversize videos even with trailing tool and system context', async () => {
+  const upload = geminiUploads(account, assert.fail, assert.fail)
+  for (const [clip, reason] of [[video('new.mkv'), /MP4/], [video('big.webm', limit+1), /90 MiB/]]) {
+    const messages = projectFilesToText([user(clip), user(video('ok.mov'), clip),
+      {role:'user',source:{kind:'system-prompt'},content:[]}, {role:'tool',content:[]},
+      {role:'user',source:{kind:'tool'},content:[]}], () => undefined)
+    await assert.rejects(Array.fromAsync(withAttachments({messages}, gemini, assert.fail, assert.fail, projectedFileOrigin)), reason)
+    const oneShot = {messages:[{role:'user',content:[clip]}]}
+    await assert.rejects(Array.fromAsync(withAttachments(oneShot, gemini, assert.fail, assert.fail)), reason)
+    const file = {...clip.attachment, ext:clip.attachment.name.split('.').pop()}
+    await assert.rejects(upload([file], new AbortController().signal, gem), reason)
+  }
 })
 
 clipTest('Gemini user attachment sends exact video bytes once and no tool or local path',async({home,raw,ref,signal})=>{

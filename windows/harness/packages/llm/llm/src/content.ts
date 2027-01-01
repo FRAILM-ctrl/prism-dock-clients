@@ -4,6 +4,7 @@ import type { ContentBlock, ToolSchema, ToolUpdate, ToolHistory } from './types.
 import type { RequestMessage } from './types.ts'
 import type { Message } from './message.ts'
 import type { MessageId } from './types.ts'
+import { fileOrigins } from './file-projection.ts'
 import type {
   AttachmentStore, FileAttachmentRef, ImageAttachmentRef, ImageMediaType, RequestImageAttachment,
 } from '@deepseek-ai/dsh-attachment'
@@ -84,12 +85,12 @@ export function textOnlyImageText(ref: ImageAttachmentRef): string {
 /**
  * Stable model-facing handle for one exact request image. Identity comes from
  * the occurrence's own durable reference: request versions are prepared per
- * attachment id, so one shared version may serve occurrences whose display
- * names differ.
+ * attachment id, so references can share pixels while specifying different
+ * display names or coordinate spaces.
  * @param ref - the occurrence's durable normalized attachment.
  * @param version - exact request-image dimensions shown beside the text.
  * @param access - optional path resolved for the current tool execution world.
- * @returns attachment handle and request-image dimensions.
+ * @returns Image description, preview dimensions and a conversion formula when the coordinate space differs in size.
  */
 export function requestImageHandleText(
   ref: ImageAttachmentRef,
@@ -97,9 +98,14 @@ export function requestImageHandleText(
   access?: ImageAttachmentAccess,
 ): string {
   const preview = `Image ${imageIdentity(ref)}; request preview ${version.width}x${version.height}px.`
-  return access === undefined
+  const handle = access === undefined
     ? `${preview} It may be resized or re-encoded; source dimensions, format, and byte size may differ.`
     : preview + normalizedAccessText(ref, access)
+  const space = ref.coordinateSpace
+  if (!space || (version.width === space.width && version.height === space.height)) return handle
+  return `${handle}\n<image_resize_notice>Coordinate space ${space.width}x${space.height}. `
+    + `Convert preview pixels once using x = imageX * ${space.width} / ${version.width}, `
+    + `y = imageY * ${space.height} / ${version.height}.</image_resize_notice>`
 }
 
 /**
@@ -145,8 +151,8 @@ export function contentHasFile(content: readonly ContentBlock[]): boolean {
 
 /**
  * Stable model-facing handle for one durable file reference: the address of
- * the verbatim stored copy and the instruction to read it on demand. This is
- * the only representation a provider ever receives for a file.
+ * the verbatim stored copy and the instruction to read it on demand. Adapters
+ * can resolve the original projected block through `LlmAdapter.projectedFileOrigin`.
  * @param ref - durable verbatim file reference.
  * @param readonlyPath - execution-world path of the stored copy, when resolvable.
  * @returns deterministic handle text naming the file, its size, and its address.
@@ -158,17 +164,6 @@ export function fileHandleText(ref: FileAttachmentRef, readonlyPath: string | un
     return `[${identity} was uploaded, but the current execution environment cannot access a readable path. Report that limitation if its contents are needed; do not claim to have read it.]`
   }
   return `[${identity}: verbatim read-only copy saved at ${quoted(readonlyPath)}. Read that path with your file tools when its contents are needed; copy it to a writable location before modifying it. When delegating file work, include this saved path in the delegation prompt; only subagents sharing this execution environment can read it.]`
-}
-
-// Keep identity only in the host. Copying or replaying handle text cannot confer access.
-const fileOrigins = new WeakMap<object, FileAttachmentRef>()
-
-/** Recover a durable file reference from the original in-memory projection only.
- * @param block - projected request block.
- * @returns the original file reference for opted-in native adapters.
- */
-export function projectedFileOrigin(block: object): FileAttachmentRef | undefined {
-  return fileOrigins.get(block)
 }
 
 /** Replace every file occurrence with handle text. */
@@ -192,8 +187,7 @@ function replaceFilesWithHandles(
 
 /**
  * Project request file content into deterministic handle text for every model
- * route. Unlike images, no provider receives file blocks natively, so this
- * projection is unconditional in request assembly.
+ * route. Native adapters can recover the reference while the original block is in memory.
  * @param messages - complete request history.
  * @param resolvePath - resolve one reference's current execution-world read path.
  * @returns the original list without files, otherwise shallow message copies with handle text.

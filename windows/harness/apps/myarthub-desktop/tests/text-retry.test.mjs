@@ -3,8 +3,6 @@ import SessionData from '../../../packages/session/session-data-persisted/lib/in
 import * as NativeToolExecutor from '../../../packages/core/tool-registry-native/lib/index.js'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime, { createUserMessage } from '@deepseek-ai/dsh-llm'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -42,16 +40,16 @@ after(async () => {
   else delete process.connected
   await broker.close()
 })
-await ctx.plugin(LlmRuntime)
-await ctx.plugin(SessionStore)
-await ctx.plugin(SessionData)
-await ctx.plugin(projections.default)
-await ctx.plugin(systemPrompt.default)
-await ctx.plugin(ToolRuntime)
-  await ctx.plugin(NativeToolExecutor)
-await ctx.plugin(agents.default)
-await ctx.plugin(retry)
-await ctx.plugin(agentLoop.default, {})
+await ctx.use(LlmRuntime)
+await ctx.use(SessionStore)
+await ctx.use(SessionData)
+await ctx.use(projections.default)
+await ctx.use(systemPrompt.default)
+await ctx.use(ToolRuntime)
+await ctx.use(NativeToolExecutor)
+await ctx.use(agents.default)
+await ctx.use(retry)
+await ctx.use(agentLoop.default, {})
 await myarthub.apply(ctx)
 
 for (const protocol of ['chat', 'responses', 'messages']) {
@@ -84,8 +82,9 @@ function failure(status) {
 async function send(id, response) {
   requests.length = 0
   respond = response
-  const agent = await ctx.agentLoop.create(sessions.SessionId(id), {
-    provider: 'myarthub-responses', model: 'fixture-responses',
+  const { agent } = await ctx.agents.create({
+    sessionId: sessions.SessionId(id),
+    agentOptions: { provider: 'myarthub-responses', model: 'fixture-responses' },
   })
   agent.followup(createUserMessage({
     content: [{ type: 'text', text: 'Use the original text request' }], source: { kind: 'user' },

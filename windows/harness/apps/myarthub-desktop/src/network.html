@@ -113,7 +113,9 @@ $('form').addEventListener('submit',async event=>{
    render(await api.save(value))
    $('notice').textContent=loaded.pendingRestart?'已保存。请完全退出并重启 Prism Dock 后再使用新设置':'网络设置已保存'
  }catch{
-   $('notice').textContent='保存失败，请检查代理信息和本机保护存储，确认后再保存'
+   $('notice').textContent=value.mode==='auto'
+     ?'保存失败，请检查代理环境变量和本机存储，或选择手动代理、直连后再保存'
+     :'保存失败，请检查代理信息和本机保护存储，确认后再保存'
  }
  finally{saving=false;controls()}
 })

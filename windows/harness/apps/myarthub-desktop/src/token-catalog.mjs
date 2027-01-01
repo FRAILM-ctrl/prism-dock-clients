@@ -1,5 +1,5 @@
 /** Offline model references. These are not assertions about a hosted channel. */
-import { endpointProtocols, geminiBaseName, normalizedModelId } from './model-efforts.mjs'
+import { endpointProtocols, geminiBaseName, normalizedModelId, protocolRows } from './model-efforts.mjs'
 import { maximumTokens, tokenFields } from './token-limits.mjs'
 
 const names = {
@@ -44,9 +44,7 @@ function limitsFrom(rows, protocol) {
     if (!Number.isSafeInteger(value) || value < (field === 'contextWindow' ? 2 : 1)) return
     limits[field] = Math.min(value, limits[field] ?? value)
   }
-  for (const row of rows) {
-    const types = row.supported_endpoint_types
-    if (types?.length && !endpointProtocols(new Set(types)).has(protocol)) continue
+  for (const row of protocolRows(rows, protocol)) {
     const sources = [row, row.capabilities, row.top_provider]
     for (const [endpoint, details] of Object.entries(row.endpoint_limits ?? {})) {
       if (endpoint === protocol || endpointProtocols(new Set([endpoint])).has(protocol)) sources.push(details)

@@ -44,9 +44,11 @@ export class ImageLedger {
   async read() {
     let ledger
     try { ledger = JSON.parse(await readFile(this.filename, 'utf8')) }
-    catch (error) { if (error.code !== 'ENOENT') throw error }
-    if (!ledger) return { version: 1, accountId: this.accountId, migrationDay: imageQuotaDay(this.now()), days: {} }
-    if (ledger.version !== 1 || ledger.accountId !== this.accountId || !ledger.days || typeof ledger.days !== 'object' || Array.isArray(ledger.days) ||
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error
+      return { version: 1, accountId: this.accountId, migrationDay: imageQuotaDay(this.now()), days: {} }
+    }
+    if (!ledger || ledger.version !== 1 || ledger.accountId !== this.accountId || !ledger.days || typeof ledger.days !== 'object' || Array.isArray(ledger.days) ||
       !Object.entries(ledger.days).every(([key, day]) => /^\d{4}-\d{2}-\d{2}$/.test(key) && validDay(day))) throw new Error('图片每日额度账本格式或账号无效，已停止派发')
     return ledger
   }
@@ -62,15 +64,17 @@ export class ImageLedger {
       if (record.accountId !== this.accountId || typeof record.operationId !== 'string' || !record.sessionId || !Number.isFinite(Date.parse(record.createdAt))) continue
       const located = Object.entries(ledger.days).find(([_key, day]) => Object.hasOwn(day.entries, record.operationId))
       const assetIds = Array.isArray(record.assetIds) ? [...new Set(record.assetIds.filter(id => typeof id === 'string' && id))] : []
+      const unsent = unsentPhases.has(record.phase)
       const terminal = terminalFailures.has(record.state) || record.state === 'succeeded' && record.assetsVerified === true && !assetIds.length ||
-        ['cancelled', 'not-submitted'].includes(record.phase) || startup && unsentPhases.has(record.phase)
-      if (!located && !assetIds.length && (terminal || unsentPhases.has(record.phase))) continue
+        ['cancelled', 'not-submitted'].includes(record.phase) || startup && unsent
+      if (!located && !assetIds.length && (terminal || unsent)) continue
       const key = located?.[0] ?? imageQuotaDay(record.createdAt)
       const day = this.day(ledger, key), previous = day.entries[record.operationId]
       if (assetIds.length) day.entries[record.operationId] = { batchId: previous?.batchId ?? record.batchId ?? record.operationId,
         status: record.state === 'unknown' || record.assetsVerified === false ? 'reserved' : 'succeeded', assetIds: [...new Set([...(previous?.assetIds ?? []), ...assetIds])] }
       else if (terminal && previous?.status !== 'succeeded') day.entries[record.operationId] = { batchId: previous?.batchId ?? record.batchId ?? record.operationId, status: 'released' }
-      else if (!previous || previous.status === 'released' && !terminal) day.entries[record.operationId] = { batchId: record.batchId ?? record.operationId, status: 'reserved' }
+      // A live prepared child keeps its reservation. A released one needs evidence of dispatch to reclaim it.
+      else if (!previous || previous.status === 'released' && !terminal && !unsent) day.entries[record.operationId] = { batchId: record.batchId ?? record.operationId, status: 'reserved' }
     }
   }
   /** Initialize from verifiable local receipts; obsolete ephemeral approvals are never imported.

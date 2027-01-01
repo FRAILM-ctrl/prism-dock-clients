@@ -16,6 +16,34 @@ import { applyEntryPatches } from '../../../vendor/include/lib/index.js'
 const base = '@deepseek-ai/dsh-base'
 const web = '@deepseek-ai/dsh-web-app'
 const product = '@myarthub/desktop-plugin'
+test('the Windows product and its plugin only link available supported workspace packages', async () => {
+  const root = fileURLToPath(new URL('../../../', import.meta.url))
+  const manifest = async directory => JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
+  const { importers } = parse(await readFile(join(root, 'pnpm-lock.yaml'), 'utf8'))
+  const { overrides } = parse(await readFile(join(root, 'pnpm-workspace.yaml'), 'utf8'))
+  for (const name of ['apps/myarthub-desktop', 'packages/myarthub/client']) {
+    const directory = join(root, name)
+    const pkg = await manifest(directory)
+    const declared = { ...pkg.peerDependencies, ...pkg.dependencies, ...pkg.devDependencies }
+    const resolved = { ...importers[name].dependencies, ...importers[name].devDependencies }
+    for (const [id, specifier] of Object.entries(declared)) {
+      if (!specifier.startsWith('workspace:')) continue
+      const { version } = resolved[id] ?? {}
+      assert.match(version, /^link:/, id)
+      const override = overrides[id]
+      if (override?.startsWith('link:')) {
+        assert.equal(resolved[id].specifier, version, id)
+        assert.equal(join(directory, version.slice(5)), join(root, override.slice(5)), id)
+      } else assert.equal(resolved[id].specifier, specifier, id)
+      assert.doesNotMatch(version, /\/experimental\//, id)
+      assert.equal((await manifest(join(directory, version.slice(5)))).name, id)
+    }
+    for (const [id, dep] of Object.entries(resolved)) {
+      if (dep.specifier.startsWith('workspace:')) assert.equal(declared[id], dep.specifier, id)
+    }
+  }
+})
+
 test('native tray, About and quit copy retain the chosen language and do not change upstream dictionaries', () => {
   for (const language of ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt']) {
     const original = resolveDesktopLocale(language)
@@ -266,7 +294,8 @@ async function loadPreload(entry, { url = 'dsh-app://app/', mainFrame = true, ar
   const ipc = new EventEmitter()
   ipc.invoke = async (...args) => { calls.push(args); return { channel: args[0] } }
   ipc.send = (...args) => { calls.push(args) }
-  const document = { readyState: 'loading', documentElement: { dataset: {}, style: { colorScheme: 'dark' }, getAttribute: () => null } }
+  const style = { colorScheme: 'dark', setProperty(name, value) { this[name] = value } }
+  const document = { readyState: 'loading', documentElement: { dataset: {}, style, getAttribute: () => null } }
   const context = {
     require: name => {
       assert.equal(name, 'electron')
@@ -289,6 +318,7 @@ test('combined preload keeps official local-file and browser bridges beside the 
   const { exposed, calls, document } = await loadPreload('preload.mjs')
   assert.equal(exposed.__DSH_HOST_PATHS__?.pathFor({ hostPath: 'C:\\work\\source.txt' }), 'C:\\work\\source.txt')
   assert.equal(document.documentElement.dataset.platform, 'linux')
+  assert.match(document.documentElement.style['--dsh-windows-titlebar-height'], /^\d+px$/)
   assert.equal(typeof exposed.dshDesktopBoot?.ready, 'function')
   assert.equal(typeof exposed.dshDesktop?.browser?.acquire, 'function')
   await exposed.dshDesktop.browser.acquire('workspace-a')

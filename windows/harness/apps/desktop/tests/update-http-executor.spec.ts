@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClientRequest } from 'electron'
 import { DesktopUpdateHttpExecutor } from '../src/updates/electron-updater/http-executor.ts'
 
+vi.mock('electron', () => ({ net: { request: vi.fn() } }))
+
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
@@ -14,6 +16,21 @@ function fixture() {
 }
 
 describe('Electron updater inactivity deadline', () => {
+  it('selects a distribution session from the effective URL, including a complete Electron URL', () => {
+    const sessionForURL = vi.fn((_url: string): never => { throw new Error('offline fixture') })
+    const executor = new DesktopUpdateHttpExecutor(1000, undefined, { sessionForURL, proxyCredentials: () => undefined })
+    const url = 'https://updates.example.invalid:8443/release.json?channel=windows'
+    expect(() => executor.createRequest({ url }, vi.fn())).toThrow('offline fixture')
+    expect(() => executor.createRequest({ protocol: 'https:', hostname: 'updates.example.invalid', port: 8443,
+      path: '/release.json?channel=windows' }, vi.fn())).toThrow('offline fixture')
+    expect(() => executor.createRequest({ host: 'updates.example.invalid:8443', port: 8443,
+      path: '/release.json?channel=windows' }, vi.fn())).toThrow('offline fixture')
+    expect(() => executor.createRequest({ hostname: '::1', port: 8443, path: '/release.json' }, vi.fn())).toThrow('offline fixture')
+    expect(() => executor.createRequest({ hostname: 'updates.example.invalid', path: '//assets/metadata' }, vi.fn())).toThrow('offline fixture')
+    expect(sessionForURL.mock.calls).toEqual([[url], [url], [url], ['https://[::1]:8443/release.json'],
+      ['https://updates.example.invalid//assets/metadata']])
+  })
+
   it('aborts a request that never receives headers without waiting for a Node socket event', async () => {
     const { request, reject } = fixture()
     await vi.advanceTimersByTimeAsync(1000)

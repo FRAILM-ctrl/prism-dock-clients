@@ -10,7 +10,11 @@ import { studioOptions, validCustomSize } from '../src/studio-options.mjs'
 const directory = () => mkdtemp(join(tmpdir(),'pd-studio-test-'))
 const models = {data:[{id:'still@sale',supported_endpoint_types:['image-generation']},{id:'clip',supported_endpoint_types:['openai-video']},{id:'chat',supported_endpoint_types:['openai']}]}
 const generate={operation:'generate',kind:'image',model:'still@sale',prompt:'Local fixture'}
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLzAAAAAElFTkSuQmCC','base64')
+// Complete 1×1 rasters, including both lossy and lossless WebP.
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWN43KQJAAPaAY+sr/SAAAAAAElFTkSuQmCC', 'base64')
+const jpeg = Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAB//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/ALgA5ID/2Q==', 'base64')
+const webp = Buffer.from('UklGRjoAAABXRUJQVlA4IC4AAAAQAgCdASoBAAEAAUAmJaACdLoB+AH4AAPIAP7n5L/69EHiDfoXf/UFgrMv3YAA', 'base64')
+const lossless = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAEAfQ3aqWuWaBiOh/AAA=', 'base64')
 async function setup(deps={}) {
   const dir=await directory()
   const args={directory:dir,signal:new AbortController().signal,origin:'https://fixture.invalid',confirm:async()=>true,saveAs:async()=>join(dir,'export.png'),...deps}
@@ -123,7 +127,7 @@ test('invalid sizes, payload injection and unsupported options are rejected befo
 test('one confirmed POST stores all image bytes and the exact approved parameters after restart',async()=>{
   const calls=[],approved=[]
   let revisions = 0
-  const outputs=[png,Buffer.from('ffd8ff0000','hex'),Buffer.concat([png,Buffer.from('3')]),Buffer.concat([png,Buffer.from('4')])]
+  const outputs = [png, jpeg, webp, lossless]
   const {args,action,seed,dir}=await setup({onChange:()=>revisions++,confirm:async draft=>{approved.push(draft);return true},request:async(path,opt)=>{
     calls.push([path,JSON.parse(opt.body)])
     return Response.json({data:outputs.map(data=>({b64_json:data.toString('base64')}))})
@@ -137,7 +141,8 @@ test('one confirmed POST stores all image bytes and the exact approved parameter
   assert.equal(revisions,2) // Only the initial and final receipts reload the library.
   const after=createStudio(args).action
   const [record]=await after({operation:'library'})
-  assert.deepEqual(record.options,options);assert.equal(record.assets.length,4)
+  assert.deepEqual(record.options,options)
+  assert.deepEqual(record.assets, ['image/png', 'image/jpeg', 'image/webp', 'image/webp'])
   for(let index=0;index<4;index++) {
     const target={id:record.id,index}
     assert.deepEqual((await after({operation:'preview',...target})).data,outputs[index])
@@ -145,6 +150,53 @@ test('one confirmed POST stores all image bytes and the exact approved parameter
   }
   for(const index of [-1,4,0.1,'../1'])await assert.rejects(after({operation:'preview',id:record.id,index}),/序号/)
   assert.equal(calls.length,1)
+})
+
+test('bad image parts do not count as saved or discard valid originals on either side', async () => {
+  const usage = []
+  const damaged = Buffer.from(png)
+  damaged[damaged.indexOf('IDAT') + 4] ^= 0xff
+  const parts = [webp, Buffer.from('ffd8ff0000', 'hex'), damaged, jpeg]
+  let posts = 0
+  const { action, args } = await setup({
+    request: async () => {
+      posts++
+      return Response.json({ data: parts.map(data => ({ b64_json: data.toString('base64') })), usage: { total_tokens: 15 } })
+    },
+    recordUsage: row => usage.push(row),
+  })
+  const { id, status } = await action({ ...generate, options: { n: 4 } })
+  assert.equal(status, 'partial')
+  const restored = createStudio(args).action
+  const [row] = await restored({ operation: 'library' })
+  assert.equal(row.status, 'partial')
+  assert.deepEqual(row.assets, ['image/webp', 'image/jpeg'])
+  for (const [index, data] of [webp, jpeg].entries()) {
+    assert.deepEqual((await restored({ operation: 'preview', id, index })).data, data)
+  }
+  assert.equal(posts, 1)
+  assert.deepEqual(usage.map(row => [row.id, row.status, row.total]), [[id, 'incomplete', 15]])
+})
+
+test('a truncated native image never becomes a successful receipt or a retry', async () => {
+  for (const [mime, bytes] of [['image/png', png], ['image/jpeg', jpeg], ['image/webp', webp]]) {
+    const usage = []
+    let posts = 0
+    const { action, args } = await setup({
+      request: async () => {
+        posts++
+        return new Response(bytes.subarray(0, -1), { headers: { 'content-type': mime } })
+      },
+      recordUsage: row => usage.push(row.status),
+    })
+    await assert.rejects(action(generate), /未确认/, mime)
+    const restored = createStudio(args).action
+    const [row] = await restored({ operation: 'library' })
+    assert.equal(row.status, 'unknown', mime)
+    await assert.rejects(restored({ operation: 'preview', id: row.id }), /尚不可用/)
+    assert.deepEqual(usage, ['incomplete'])
+    assert.equal(posts, 1)
+  }
 })
 
 test('previous single-image receipts remain readable without a parameter summary or assets list',async()=>{
@@ -194,4 +246,141 @@ test('a catalog update during approval invalidates the draft without a request',
   seed(media)
   await assert.rejects(action({...generate,model:gpt}),/模型/)
   assert.deepEqual(await action({operation:'library'}),[])
+})
+
+const clip = { ...generate, kind: 'video', model: 'clip' }
+const mp4 = Buffer.from('000000186674797069736f6d', 'hex')
+
+for (const [label, reply] of [
+  ['a failed status lookup', { success: false, error: { message: 'temporarily unavailable' } }],
+  ['a failure for a different task', { data: { task_id: 'different', status: 'failed' } }],
+  ['a nested status for a different task', { data: { id: 'different', status: 'cancelled' } }],
+  ['an output for a different task', { task_id: 'different', status: 'completed', b64_json: mp4.toString('base64'), usage: { total_tokens: 500 } }],
+]) {
+  test(label + ' leaves the original video available for a later check', async () => {
+    const calls = [], usage = []
+    const { action, args } = await setup({
+      recordUsage: row => usage.push(row),
+      request: async (path, options) => {
+        calls.push([options?.method ?? 'GET', path])
+        if (options?.method === 'POST') return Response.json({ task_id: 'original', status: 'queued' })
+        if (calls.length === 2) return Response.json(reply)
+        return Response.json({ task_id: 'original', status: 'completed', b64_json: mp4.toString('base64') })
+      },
+    })
+    const { id } = await action(clip)
+    const check = { operation: 'check', id }
+    await assert.rejects(action(check), /保留任务/)
+    const restored = createStudio(args).action
+    const [receipt] = await restored({ operation: 'library' })
+    assert.partialDeepStrictEqual(receipt, { id, task: 'original', status: 'pending' })
+    assert.equal(usage[1].total ?? null, null)
+    assert.equal((await restored(check)).status, 'done')
+    assert.deepEqual((await restored({ operation: 'preview', id })).data, mp4)
+    assert.deepEqual(calls, [['POST', '/v1/videos'], ['GET', '/v1/videos/original'], ['GET', '/v1/videos/original']])
+    assert.deepEqual(usage.map(row => [row.id, row.update, row.status]), [
+      [id, false, 'pending'], [id, true, 'pending'], [id, true, 'ok'],
+    ])
+  })
+}
+
+test('a processing video with a content link waits for completion before downloading', async () => {
+  const calls = []
+  const { action, args } = await setup({ request: async (path, options) => {
+    calls.push([options?.method ?? 'GET', path])
+    if (path === '/v1/videos') return Response.json({ id: 'clip-1', status: 'processing', url: '/v1/videos/clip-1/content' })
+    if (path === '/v1/videos/clip-1') return Response.json({ id: 'clip-1', status: 'completed' })
+    return new Response(mp4)
+  } })
+  const item = await action(clip)
+  assert.equal(item.status, 'pending')
+  assert.deepEqual(calls, [['POST', '/v1/videos']])
+  const restored = createStudio(args).action
+  assert.equal((await restored({ operation: 'check', id: item.id })).status, 'done')
+  assert.deepEqual(calls.slice(1), [['GET', '/v1/videos/clip-1'], ['GET', '/v1/videos/clip-1/content']])
+})
+
+test('a second check is blocked during a poll and a confirmed failure stays terminal after restart', async () => {
+  const started = Promise.withResolvers(), poll = Promise.withResolvers()
+  const calls = []
+  const { action, args } = await setup({ request: async (path, options) => {
+    calls.push([options?.method ?? 'GET', path])
+    if (options?.method === 'POST') return Response.json({ id: 'job:1', status: 'queued' })
+    started.resolve()
+    return poll.promise
+  } })
+  const { id } = await action(clip)
+  const check = { operation: 'check', id }
+  const first = action(check)
+  await started.promise
+  try {
+    await assert.rejects(action(check), /正在处理/)
+  } finally {
+    poll.resolve(Response.json({ id: 'job:1', status: 'failed', error: { message: 'cancelled' } }))
+  }
+  assert.equal((await first).status, 'failed')
+  const restored = createStudio(args).action
+  assert.equal((await restored({ operation: 'library' }))[0].status, 'failed')
+  await assert.rejects(restored(check), /尚不可用/)
+  assert.deepEqual(calls, [['POST', '/v1/videos'], ['GET', '/v1/videos/job%3A1']])
+})
+
+test('switching routes rejects stale parameters before approval and saves only the new defaults', async () => {
+  const approved = [], calls = []
+  const { action, args, seed } = await setup({
+    confirm: draft => { approved.push(draft); return true },
+    request: async (path, options) => {
+      calls.push([options.method, path, JSON.parse(options.body)])
+      return Response.json({ task_id: 'selected', status: 'queued' })
+    },
+  })
+  seed(media)
+  const fastVideo = { ...clip, model: fast }
+  await assert.rejects(action({ ...fastVideo, options: { duration: 30, resolution: '1080p' } }), /参数/)
+  await assert.rejects(action({ ...fastVideo, options: { size: '1024x1024', n: 2 } }), /参数/)
+  await assert.rejects(action({ ...generate, model: gpt, options: { duration: 9 } }), /参数/)
+  assert.deepEqual(approved, [])
+  const options = { duration: 15, resolution: '720p', ratio: '16:9' }
+  await action(fastVideo)
+  assert.deepEqual(approved, [{ kind: 'video', model: fast, prompt: clip.prompt, options }])
+  const [receipt] = await createStudio(args).action({ operation: 'library' })
+  assert.deepEqual(receipt.options, options)
+  assert.deepEqual(calls, [['POST', '/v1/videos', { model: fast, prompt: clip.prompt, ...options }]])
+})
+
+test('interrupted receipts recover locally and only a known video task can be checked', async () => {
+  const calls = []
+  const { args, dir, action } = await setup({ request: async (path, options) => {
+    calls.push([options?.method ?? 'GET', path])
+    if (options?.method === 'POST') return Response.json({ id: 'recover', status: 'queued' })
+    return Response.json({ status: 'processing' })
+  } })
+  const item = await action(clip)
+  const receipt = join(dir, 'studio-v1', item.id + '.json')
+  const check = { operation: 'check', id: item.id }
+  for (const [fields, status] of [
+    [{ task: undefined }, 'unknown'],
+    [{ kind: 'image', model: generate.model, task: undefined, assets: ['image/png'] }, 'partial'],
+    [{ task: 'recover' }, 'pending'],
+  ]) {
+    await writeFile(receipt, JSON.stringify({ ...item, status: 'sending', ...fields }))
+    const restored = createStudio(args).action
+    assert.equal((await restored({ operation: 'library' }))[0].status, status)
+    assert.equal(calls.length, 1)
+    if (status === 'pending') assert.equal((await restored(check)).status, status)
+    else await assert.rejects(restored(check))
+  }
+  assert.deepEqual(calls, [['POST', '/v1/videos'], ['GET', '/v1/videos/recover']])
+})
+
+test('a video result can have its own asset ID under the original task', async () => {
+  const { action } = await setup({ request: async (_path, options) => {
+    if (options?.method === 'POST') return Response.json({ id: 'original', status: 'queued' })
+    return Response.json({
+      id: 'original', status: 'completed', data: [{ id: 'asset-1', b64_json: mp4.toString('base64') }],
+    })
+  } })
+  const { id } = await action(clip)
+  assert.equal((await action({ operation: 'check', id })).status, 'done')
+  assert.deepEqual((await action({ operation: 'preview', id })).data, mp4)
 })

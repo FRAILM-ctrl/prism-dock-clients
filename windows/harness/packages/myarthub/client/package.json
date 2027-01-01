@@ -1,6 +1,6 @@
 {
   "name": "@myarthub/desktop-plugin",
-  "description": "MyArtHub official model routes and conversation image generation in the dedicated desktop profile.",
+  "description": "Use Prism Dock models for chat, images and video, and view usage on this device.",
   "version": "0.1.2",
   "private": true,
   "type": "module",
@@ -10,6 +10,7 @@
     ".": "./lib/plugin.mjs",
     "./default-model": "./lib/default-model.mjs",
     "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -40,6 +41,7 @@
     "@deepseek-ai/dsh-launch-environment": "workspace:*"
   },
   "files": [
+    "locale/*.json",
     "lib",
     "cordis.patch.yml"
   ]

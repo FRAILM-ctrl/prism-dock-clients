@@ -160,16 +160,21 @@ export async function showTokenLimits(api, { provider, model }, locale = 'zh', u
       const raw = controls[key].input.value.trim()
       if (!raw) continue
       const value = parseTokenCount(raw)
-      if (!Number.isSafeInteger(value) || value < 1) errors[key] = labels.invalid
-      else if (value > caps[key]) errors[key] = labels.over + ' ' + format(caps[key])
-      else preferred[key] = value
+      if (!Number.isSafeInteger(value) || value < 1) {
+        errors[key] = labels.invalid
+        continue
+      }
+      // A route refresh can lower the caps. Preview the same clamped values as
+      // the request, but require correction before saving an oversized override.
+      preferred[key] = value
+      if (value > caps[key]) errors[key] = labels.over + ' ' + format(caps[key])
     }
     const limits = effectiveLimits(caps, preferred)
-    const windowSize = preferred.contextWindow ?? limits.contextWindow
+    const windowSize = limits.contextWindow
     if (windowSize < 2) errors.contextWindow = labels.reserve
-    else if (preferred.maxOutputTokens >= windowSize) errors.maxOutputTokens = labels.reserve
-    else if (preferred.maxInputTokens > windowSize - (preferred.maxOutputTokens ?? limits.maxOutputTokens)) {
-      errors.maxInputTokens = labels.budget
+    else if (preferred.maxOutputTokens >= windowSize) errors.maxOutputTokens ??= labels.reserve
+    else if (preferred.maxInputTokens > windowSize - limits.maxOutputTokens) {
+      errors.maxInputTokens ??= labels.budget
     }
     for (const key of fields) {
       const { input, preview, error } = controls[key]

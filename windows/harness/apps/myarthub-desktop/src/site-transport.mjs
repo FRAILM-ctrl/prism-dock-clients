@@ -104,7 +104,7 @@ export function createSiteTransport({ account, transport, vault, authorize, getW
         if (!signal.aborted) {
           lastResult = result.renewed ? undefined : result
           retryAfter = result.renewed ? 0 : now() + (result.valid ? 15_000 : 5000)
-          if (result.renewed || result.message) notify(result.renewed ? '已恢复站点授权。' : result.message)
+          if (result.renewed || result.message) notify(result.renewed ? '已恢复站点授权。' : result.message, result.renewed === true)
         }
         return result
       }).finally(() => { if (pending === task) pending = undefined })

@@ -1,6 +1,6 @@
 ﻿<# Compile the x86 DWM helper and raster assets embedded in the NSIS installer. #>
 [CmdletBinding()]
-param([string]$OutputDirectory, [switch]$TestProgress, [switch]$CompileProgressOnly,
+param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$TestProgress, [switch]$CompileProgressOnly,
     [string]$BrandIcon, [string]$BrandName)
 $ErrorActionPreference = 'Stop'
 if ([bool]$BrandIcon -ne [bool]$BrandName) { throw 'BrandIcon and BrandName must be supplied together.' }
@@ -8,7 +8,6 @@ if ($BrandIcon -and (-not [IO.Path]::IsPathRooted($BrandIcon) -or -not (Test-Pat
     throw 'BrandIcon must name an existing absolute bitmap image.'
 }
 $installerRoot = Join-Path $PSScriptRoot '../installer'
-if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot '../.desktop-build/targets/win-x64/installer-ui' }
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Force $output | Out-Null
 $source = Join-Path $installerRoot 'window-frame.cpp'

@@ -1,7 +1,20 @@
 /** Electron-native inactivity deadlines for updater checks, full downloads, and blockmap requests. */
+import { isIPv6 } from 'node:net'
 import { ElectronHttpExecutor } from 'electron-updater/out/electronHttpExecutor.js'
-import { net, type ClientRequest, type IncomingMessage } from 'electron'
+import { net, type ClientRequest, type ClientRequestConstructorOptions, type IncomingMessage } from 'electron'
 import type { DesktopUpdateTransport } from '../../distribution.ts'
+
+/** Resolve the same destination for the Chromium session and the proxy prompt. */
+function transportUrl(options: ClientRequestConstructorOptions): string {
+  if (options.url !== undefined) return new URL(options.url).href
+  const host = options.hostname ?? options.host ?? ''
+  const authority = isIPv6(host) ? `[${host}]` : host
+  const origin = new URL(`${options.protocol ?? 'https:'}//${authority}`)
+  if (options.port !== undefined) origin.port = String(options.port)
+  // A leading double slash is still the request path, not a second authority.
+  const path = options.path ?? '/'
+  return new URL(origin.origin + (path.startsWith('/') ? path : '/' + path)).href
+}
 
 /** Retains electron-updater transport and proxy handling while bounding silent connections. */
 export class DesktopUpdateHttpExecutor extends ElectronHttpExecutor {
@@ -21,9 +34,9 @@ export class DesktopUpdateHttpExecutor extends ElectronHttpExecutor {
     }
   }
 
-  override createRequest(...[options, callback]: Parameters<ElectronHttpExecutor['createRequest']>): ClientRequest {
+  override createRequest(options: ClientRequestConstructorOptions, callback: (response: IncomingMessage) => void): ClientRequest {
     if (this.transport === undefined) return super.createRequest(options, callback)
-    const url = new URL(options.path ?? '/', `${options.protocol ?? 'https:'}//${options.hostname ?? options.host}${options.port ? ':' + String(options.port) : ''}`).href
+    const url = transportUrl(options)
     const request = net.request({ ...options, session: this.transport.sessionForURL(url), useSessionCookies: false })
     request.on('response', callback)
     let attempted = false

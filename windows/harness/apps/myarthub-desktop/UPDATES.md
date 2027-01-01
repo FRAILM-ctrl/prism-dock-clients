@@ -1,4 +1,8 @@
-# MyArtHub 客户端更新
+# Prism Dock Windows 更新
+
+Prism Dock 0.3.5 及以后版本仅检查 https://download.shenqivip.com/updates/v1/windows-x64.json 。更新由用户确认后下载，验证清单签名、大小和 SHA-256 后再由用户手动安装。清单签名不是 Windows 安装包发布者签名。操作方式见 [桌面客户端说明](README.zh.md)。请勿使用以下历史命令发布 Prism Dock。
+
+## MyArtHub 历史更新记录
 
 客户端从 Cloudflare R2 下载更新，使用独立的 MyArtHub 稳定通道，不查询官方更新或强制更新服务。
 

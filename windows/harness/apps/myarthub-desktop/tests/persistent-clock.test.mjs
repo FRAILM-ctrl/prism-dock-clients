@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtemp,rm} from 'node:fs/promises'
+import {mkdtemp,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createBroker} from '../src/broker.mjs'
@@ -17,6 +17,15 @@ async function registry(t) {
   t.after(async()=>{await state.close();await rm(dir,{recursive:true})})
   return state
 }
+
+test('one malformed deadline does not discard later history or resume a previous task', async t => {
+  const clocks=await registry(t)
+  await writeFile(clocks.file,JSON.stringify([['a',123],null,{},['bad',-1],['b',456]]))
+  await clocks.load()
+  assert.deepEqual([...clocks.history],[['a',123],['b',456]])
+  assert.deepEqual(clocks.snapshot(),[])
+  assert.throws(()=>clocks.use('b'),/no longer active/)
+})
 
 test('twenty clock rounds retain tool IDs, encrypted state and original deadline, then stop',async t=>{
   const tasks=await registry(t)

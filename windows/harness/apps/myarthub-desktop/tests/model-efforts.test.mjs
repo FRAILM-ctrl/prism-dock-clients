@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { modelEfforts, usesAdaptiveClaudeEffort } from '../src/model-efforts.mjs'
 import { siteCatalog } from '../src/prism-catalog.mjs'
+import { supportsPersistent } from '../src/persistent.mjs'
 
 function catalog(id, endpoint, extra = {}) {
   return siteCatalog({ data: [{ id, supported_endpoint_types: [endpoint], ...extra }] }).models[0]
@@ -107,6 +108,39 @@ test('effort hints apply only to the selected protocol row for a duplicated mode
   assert.deepEqual(Object.keys(modelEfforts(model)), ['low', 'medium', 'xhigh'])
 })
 
+test('legacy Astra rows keep effort restrictions and denials on the selected Responses route', () => {
+  const id = 'gpt-6.3-astra@sale'
+  const legacy = { id, supported_endpoint_types: ['openai'], reasoning_efforts: ['medium'], capabilities: { persistent: false } }
+  const [selected] = siteCatalog({ data: [legacy] }).models
+  assert.deepEqual(modelEfforts(selected), { medium: 'medium' })
+  assert.equal(supportsPersistent(selected), false)
+  const denied = { ...legacy, capabilities: { reasoning: false } }
+  const [blocked] = siteCatalog({ data: [legacy, denied] }).models
+  assert.equal(modelEfforts(blocked), false)
+  assert.equal(supportsPersistent(blocked), false)
+  const native = { id, supported_endpoint_types: ['openai-response'], reasoning_efforts: ['high'] }
+  for (const data of [[native, denied], [denied, native]]) {
+    const [model] = siteCatalog({ data }).models
+    assert.deepEqual(modelEfforts(model), { high: 'high' })
+    assert.equal(supportsPersistent(model), true)
+  }
+})
+
+test('only a Responses route with explicit persistent support can opt in, and denials win', () => {
+  const id = 'other-model@fast'
+  const allow = { id, supported_endpoint_types: ['openai-response'], capabilities: { persistent: true } }
+  const deny = { ...allow, capabilities: { persistent: false } }
+  const chat = { ...allow, supported_endpoint_types: ['openai'] }
+  const supports = data => supportsPersistent(siteCatalog({ data }).models[0])
+  assert.equal(supports([allow]), true)
+  assert.equal(supports([chat]), false)
+  assert.equal(supports([chat, { ...allow, capabilities: {} }]), false)
+  assert.equal(supports([allow, deny]), false)
+  assert.equal(supports([deny, allow]), false)
+  assert.equal(supports([allow, { ...allow, capabilities: { reasoning: false } }]), false)
+  assert.equal(supports([{ ...allow, id: 'codex-auto-review' }]), false)
+})
+
 test('public IDs retain their groups and expose model-specific choices across the mixed site catalog', () => {
   const normal = ['low', 'medium', 'high']
   const extended = [...normal, 'xhigh']
@@ -172,15 +206,3 @@ test('conflicting endpoint hints cannot add unsupported levels or override denia
   assert.deepEqual(modelEfforts(model), { high: 'high' })
   assert.deepEqual(choices(id, 'openai-response', { reasoning_efforts: [] }), [])
 })
-
-
-
-
-
-
-
-
-
-
-
-

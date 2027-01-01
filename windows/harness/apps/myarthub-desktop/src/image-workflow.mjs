@@ -159,6 +159,7 @@ async function runBatch(value, human, deps, key) {
     deps.receipts.remember(join(deps.receipts.directory, key + '.json'), legacy)
     return recoverImageRecord(legacy, deps)
   }
+  if (deps.dispatchBlock) throw new Error(deps.dispatchBlock)
   if (deps.receipts.warnings.length || deps.batches.warnings.length) throw new Error('部分本地生图记录无效，无法核对每日用量，已停止派发')
   const normalized = normalizeImageBatch(value, human.content, { truncated: value.batchTruncated === true })
   const children = normalized.items.map((item, index) => {
@@ -178,7 +179,7 @@ async function runBatch(value, human, deps, key) {
     humanId: human.id, createdAt: new Date().toISOString(), requestedCount: normalized.requestedCount, notice: normalized.notice,
     childIds: children.map(child => child.record.operationId), phase: 'preparing' }
   const results = children.map(child => view(child.record, 'preparing'))
-  const publish = () => { deps.assertCurrent(); deps.publish(imageBatchView(root, results)) }
+  const publish = result => { deps.assertCurrent(); deps.publish(result ?? imageBatchView(root, results)) }
   const sent = new Set()
   await deps.batches.create(deps.batches.filename(value.sessionId, human.id), root)
   try {
@@ -225,7 +226,7 @@ async function runBatch(value, human, deps, key) {
     for (let index = 0; index < settled.length; index++) results[index] = settled[index].status === 'fulfilled' ? settled[index].value : { ...view(deps.receipts.records.get(root.childIds[index]).record), error: settled[index].reason.message }
     Object.assign(root, await deps.batches.settle(root.operationId, { phase: 'complete' }))
     const result = imageBatchView(root, results)
-    try { deps.assertCurrent(); deps.publish(result) } catch (cancelled) { /* Final persistence is independent of preview/deadline cancellation. */ }
+    try { publish(result) } catch (cancelled) { /* Final persistence is independent of preview/deadline cancellation. */ }
     return result
   } catch (error) {
     for (const { record } of children) {

@@ -21,6 +21,7 @@ export function createStateApi() {
 export function createWorkspaceApi() {
   return Object.freeze({
     ...createStateApi(),
+    readUsage: filter => call('usage-read', filter),
     softwareUpdate: Object.freeze({
       read: updateAction('read'),
       check: updateAction('check'),
@@ -44,8 +45,8 @@ export function createWorkspaceApi() {
     openBrowserPage: (path, assetId, sessionId) => call('open-browser-page', { path, assetId, sessionId }),
     conversationDetails: sessionId => call('billing-details', sessionId),
     conversationTotal: sessionId => call('billing-total', sessionId),
-    imageTask: (sessionId, taskId) => call('image-task', { sessionId, taskId }),
-    imageOperation: (sessionId, operationId) => call('image-operation', { sessionId, operationId }),
+    imageTask: (sessionId, taskId, options) => call('image-task', { sessionId, taskId, ...(options?.localOnly === true ? { localOnly: true } : {}) }),
+    imageOperation: (sessionId, operationId, options) => call('image-operation', { sessionId, operationId, ...(options?.localOnly === true ? { localOnly: true } : {}) }),
     saveImage: (sessionId, assetId) => call('save-image', { sessionId, assetId }),
     setLocale: locale => call('set-locale', locale),
   })

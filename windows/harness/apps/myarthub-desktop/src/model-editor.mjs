@@ -50,7 +50,9 @@ export async function showModelEditor(api) {
     } catch(err){
       const text=err.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/,'')
       let message=text
-      try{message=JSON.parse(text).map(issue=>[issue.path?.join('.'),issue.message].filter(Boolean).join(' · ')).join('\n')}catch{}
+      try {
+        message = JSON.parse(text).map(issue => [issue.path?.join('.'),issue.message].filter(Boolean).join(' · ')).join('\n') || text
+      } catch (_plainMessage) { /* A transport error is plain text rather than a list of validation issues. */ }
       result(message,true)
     } finally {pending=false;editor.readOnly=false}
   }

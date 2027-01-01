@@ -72,12 +72,12 @@ test('Responses wire explicitly preserves optional image selectors instead of en
 
 test('the official Cordis registry exposes the compiled batch schema and disposes the contribution', async () => {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
-  await ctx.plugin(SessionData)
-  await ctx.plugin(SessionProjectionRegistry)
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
-  await ctx.plugin(NativeToolExecutor)
+  await ctx.use(SessionStore)
+  await ctx.use(SessionData)
+  await ctx.use(SessionProjectionRegistry)
+  await ctx.use(SystemPrompt)
+  await ctx.use(ToolRuntime)
+  await ctx.use(NativeToolExecutor)
   try {
     const tool = tools.get('myarthub_generate_image')
     const dispose = ctx.tools.register(tool)

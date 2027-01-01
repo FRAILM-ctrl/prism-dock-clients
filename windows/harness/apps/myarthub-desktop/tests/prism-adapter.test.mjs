@@ -185,6 +185,18 @@ test('legacy model lists use a bounded protocol-specific tool default and explic
 })
 
 
+test('v5 manual-key snapshots get one upgrade even with an unchanged model list', () => {
+  const content = siteCatalog(one)
+  const saved = { ...catalogRelease(content), note: 'Prism Dock /v1/models v5' }
+  assert.equal(needsCatalogUpgrade(saved), true)
+  const upgraded = catalogRelease(content, saved)
+  assert.equal(upgraded.version, saved.version + 1)
+  assert.equal(upgraded.checksum, saved.checksum)
+  assert.equal(needsCatalogUpgrade(upgraded), false)
+  assert.equal(catalogRelease(content, upgraded), upgraded)
+  assert.equal(needsCatalogUpgrade({ note: 'Prism Dock /v1/models v7' }), false)
+})
+
 test('upgrading a pre-tools cache only requests a new catalog once, even if contents are identical',()=>{
   const content = siteCatalog(one)
   const previous = {...catalogRelease(content),note:'Prism Dock /v1/models'}
@@ -263,4 +275,3 @@ test('the standard GPT ID stays the default when both standard and sale are avai
   assert.equal(list.defaults.text,'gpt-6.3-astra')
   assert.equal(list.models.length,2)
 })
-

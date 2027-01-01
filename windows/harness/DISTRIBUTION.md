@@ -1,12 +1,14 @@
-# MyArtHub Desktop Source
+# Prism Dock Windows source
 
 This directory is an independent pnpm workspace, not part of the website workspace in the parent directory.
 
-- Product entry: [apps/myarthub-desktop](apps/myarthub-desktop/README.zh.md), version 0.2.1.
-- Official base: `deepseek-ai/deepseek-harness`, DSH 0.2.2-rc.2; exact source pin: [source-lock.json](apps/myarthub-desktop/source-lock.json).
+Reproducible desktop builds retain full source pins in `apps/myarthub-desktop/source-lock.json` (`commit`) and `apps/myarthub-desktop/upstream-differences.json` (`upstream.commit`, `previousProductCommit`). Only these parsed JSON string values are exempt from the repository reference check; other fields, abbreviated pins and organization URLs remain checked.
+
+- Product entry: [apps/myarthub-desktop](apps/myarthub-desktop/README.zh.md), the Prism Dock development tree after Windows 0.3.5. The historical MyArtHub package names are unchanged.
+- Official base: `deepseek-ai/deepseek-harness`, DSH 0.4.1-alpha.1; exact source pin: [source-lock.json](apps/myarthub-desktop/source-lock.json).
 - Preview upgrade: [0.1.13-beta.1](apps/myarthub-desktop/UPGRADE-0.1.13-beta.1.md); complete current delta: [upstream-differences.json](apps/myarthub-desktop/upstream-differences.json).
 - Product plugin: [packages/myarthub/client](packages/myarthub/client/README.md). Shared Host capabilities remain peer dependencies.
-- Packaging: [PACKAGING.md](apps/myarthub-desktop/PACKAGING.md).
+- [Packaging history](apps/myarthub-desktop/PACKAGING.md) and legacy MyArtHub release instructions are not the Prism Dock update channel. Use only verified Prism Dock assets and the signed Prism Dock manifest for a separately authorized release.
 - Historical artifact acceptance: `07-installer-acceptance.md`, including the replacement pluginfix1 section, is not included in this checkout. The [implementation log](docs/dev-loop-runs/2026-10-19-official-desktop/03-implementation-log.md#acceptance) summarizes the history without replacing the missing reports. Earlier build-05 evidence does not qualify that failed artifact.
 
 The repository includes official source, the product extension, desktop integration and installer adaptations, tests, licenses and the pnpm lockfile. The official snapshot explanation missing from the temporary preparation workspace is retained from the pinned upstream commit. Windows checkouts preserve upstream symbolic-link records in Git.

@@ -105,6 +105,8 @@ test('real Electron keeps a window alive between product sign-in and the officia
   const { metafile } = await build({
     entryPoints: [main], metafile: true,
     bundle: true, platform: 'node', format: 'esm', outfile: entry, external: ['electron'], logLevel: 'silent',
+    // Match the production ESM entry for the account profile's CommonJS YAML dependency.
+    banner: { js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);" },
     plugins: [{
       name: 'login-window-boundaries',
       setup(builder) {
@@ -128,7 +130,7 @@ test('real Electron keeps a window alive between product sign-in and the officia
             export async function createMyArtHubServices({ account, catalog }) {
               assert.equal(account.credential, 'sk-local-test-fixture')
               assert.equal(catalog.defaults.text, 'gpt-4o')
-              return { context: { home: process.env.DSH_HOME }, onWindow() {} }
+              return { context: { home: process.env.DSH_HOME, profile: process.env.DSH_HOME + '/profiles/desktop' }, onWindow() {} }
             }
           `],
           ['undici', `export function fetch() { throw new Error('No network requests are allowed') }`],

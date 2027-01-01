@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { SHIPPED_LOCALE_IDS } from '../../../scripts/shipped-locales.ts'
 import { prepareRuntimeManifests } from '../../desktop/scripts/prepare-runtime-manifests.ts'
 import { prepareDesktopCli } from '../../desktop/scripts/prepare-cli.ts'
 import { desktopRuntimeFileExclusion } from '../../desktop/scripts/runtime-file-policy.ts'
@@ -143,6 +144,10 @@ export async function prepareOfficialRuntime(options) {
   if (pluginMetadata.name !== pluginName) throw new Error('Current plugin has the wrong package identity')
   for (const name of ['plugin.mjs', 'default-model.mjs', 'client.js']) await access(join(plugin, 'lib', name))
   await access(join(plugin, 'cordis.patch.yml'))
+  for (const key of SHIPPED_LOCALE_IDS) {
+    const { meta } = await json(join(plugin, 'locale', key + '.json'))
+    if (meta?.title !== productIdentity.name || !meta?.description?.trim()) throw new Error('Invalid desktop plugin locale: ' + key)
+  }
   const shared = await verifyClosure(source, plugin, release.version)
   for (const name of DESKTOP_HOST_RUNTIME_FILES) await access(join(source, 'node_modules/@deepseek-ai/dsh-desktop-host', name))
   const office = await json(join(source, 'node_modules/@deepseek-ai/libreoffice-kit/package.json'))
@@ -166,6 +171,11 @@ export async function prepareOfficialRuntime(options) {
   const shippedPlugin = join(runtime, 'node_modules', pluginName)
   await mkdir(shippedPlugin, { recursive: true })
   for (const name of ['package.json', 'cordis.patch.yml']) await copyFile(join(plugin, name), join(shippedPlugin, name))
+  await mkdir(join(shippedPlugin, 'locale'))
+  for (const key of SHIPPED_LOCALE_IDS) {
+    const file = join('locale', key + '.json')
+    await copyFile(join(plugin, file), join(shippedPlugin, file))
+  }
   await cp(join(plugin, 'lib'), join(shippedPlugin, 'lib'), { recursive: true, dereference: true, force: false, errorOnExist: true })
   await writeFile(join(runtime, 'package.json'), JSON.stringify({
     name: '@deepseek-ai/dsh-desktop-runtime', private: true, type: 'module', version: release.version,

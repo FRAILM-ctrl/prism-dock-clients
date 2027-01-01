@@ -4,6 +4,7 @@ import { siteOrigin } from './prism-site.mjs'
 
 export const astraVideoModel = 'gpt-6.3-astra'
 export const geminiBodyLimit = 20_000_000
+const geminiLimit = 90 * 1024 ** 2
 const hostedLimit = 64 * 1024 ** 2
 const videoMime = new Map([['mp4','video/mp4'],['mov','video/mov'],['webm','video/webm']])
 
@@ -31,10 +32,15 @@ async function original(file, limit, signal) {
   return Buffer.concat(chunks, size)
 }
 
+export function geminiVideoIssue(ext, bytes) {
+  if (!videoMime.has(ext)) return 'Gemini 原生视频请选择 MP4、MOV 或 WebM 文件'
+  if (bytes > geminiLimit) return 'Gemini 单个视频不能超过 90 MiB，请缩短片段'
+}
+
 export function geminiMime(file) {
-  const mimeType = videoMime.get(file.ext)
-  if (!mimeType) throw new Error('Gemini 原生视频请选择 MP4、MOV 或 WebM 文件')
-  return mimeType
+  const issue = geminiVideoIssue(file.ext, file.bytes)
+  if (issue) throw new Error(issue)
+  return videoMime.get(file.ext)
 }
 
 export async function geminiVideo(file, signal) {
@@ -43,7 +49,6 @@ export async function geminiVideo(file, signal) {
   return {inlineData:{mimeType, data:bytes.toString('base64')}}
 }
 
-const geminiLimit = 90 * 1024 ** 2
 const cancelled = () => new DOMException('已取消发送视频', 'AbortError')
 
 function verifyGrant(result, file, gemini) {
@@ -131,10 +136,7 @@ function videoUploads(account, fetch, choose, gemini) {
     const pending = [...unique.values()].filter(file=>!records.get(keyOf(model,file))?.id)
     if (pending.length) {
       if (gemini) {
-        for (const file of pending) {
-          geminiMime(file)
-          if (file.bytes > geminiLimit) throw new Error('Gemini 单个视频不能超过 90 MiB，请缩短片段')
-        }
+        for (const file of pending) geminiMime(file)
       } else if ([...unique.values()].some(file=>file.ext !== 'mp4' || file.bytes > hostedLimit)) return null
       const inline = gemini && canInline && pending.length === unique.size
       const mode = await choose(gemini ? pending : [...unique.values()], {model,inline,signal})

@@ -17,8 +17,12 @@ class CompactionAdapter extends LlmAdapter {
   readonly conversation: GenerateOptions[] = []
   readonly summaries: GenerateOptions[] = []
 
+  constructor(private readonly contextWindow: number) {
+    super()
+  }
+
   override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-    return Promise.resolve({ provider, id: model, name: model, context: { contextWindow: 2048 } })
+    return Promise.resolve({ provider, id: model, name: model, context: { contextWindow: this.contextWindow } })
   }
 
   override async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
@@ -46,18 +50,18 @@ it.each([false, true])('retains cwd after proactive compaction with route limits
     await mountAgentLoopTestDependencies(ctx, {
       workingDirectory: true, systemPrompt: { includeHarnessIdentity: false, includeRuntimeContext: false },
     })
-    await ctx.plugin(TokenMeter)
-    const adapter = new CompactionAdapter()
+    await ctx.use(TokenMeter)
+    const adapter = new CompactionAdapter(limited ? 8_192 : 2_048)
     ctx.llm.registerAdapter(['mock'], adapter)
     ctx.tools.register(defineContentToolFixture({
       name: 'work', description: 'Do work.', parameters: {}, async execute() { return [{ type: 'text', text: 'work done' }] },
     }))
     if (limited) ctx.on('compaction-basic/route-limits', ({ provider, model }) => {
-      if (provider === 'mock' && model === 'mock') return { maxInputTokens: 1_280, maxOutputTokens: 256 }
+      if (provider === 'mock' && model === 'mock') return { maxInputTokens: 4_800, maxOutputTokens: 256 }
       return undefined
     })
-    await ctx.plugin(BasicCompaction, limited ? { retainTokens: 20, maxTokens: 32, compactionRetries: 0 } : {
-      auto: true, thresholdRatio: 0.5, headroomTokens: 0, retainTokens: 20, maxTokens: 32, compactionRetries: 0,
+    await ctx.use(BasicCompaction, limited ? { quoteTokens: 20 } : {
+      auto: true, thresholdRatio: 0.5, headroomTokens: 0, quoteTokens: 20, maxTokens: 32,
     })
     const harness = await mountAgentLoopTestHarness(ctx)
     const agent = await harness.create(brandString<SessionId>('compaction-admission'), { provider: 'mock', model: 'mock' }, { cwd: root })
@@ -71,6 +75,7 @@ it.each([false, true])('retains cwd after proactive compaction with route limits
     expect(summary?.data.shadowedSeqs).toContain(snapshots[0]?.seq)
     expect(snapshots).toHaveLength(2)
     expect(adapter.summaries).toHaveLength(1)
+    if (limited) expect(adapter.summaries[0]?.maxTokens).toBe(256)
     expect(adapter.conversation).toHaveLength(2)
     for (const request of adapter.conversation) {
       expect(request.messages.some(message => message.role === 'user' && message.source?.kind === 'runtime-context'

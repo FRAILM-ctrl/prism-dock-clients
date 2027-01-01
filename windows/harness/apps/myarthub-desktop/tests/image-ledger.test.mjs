@@ -91,6 +91,25 @@ test('startup releases proven unsent work while retaining pending, unknown and m
   for (const id of ['prepared', 'upload', 'unsent', 'verified-empty-success']) assert.equal(snapshot.entries[id].status, 'released')
 })
 
+test('the next authorization keeps crashed unsent slots released but counts a live prepared batch', async () => {
+  const { ledger, records, filename, options } = await fixture(99)
+  const receipt = { accountId: 'account', sessionId: 's', phase: 'prepared', createdAt: new Date(instant).toISOString() }
+  await ledger.authorize('before', ['crashed'], neverConfirm)
+  records.push({ ...receipt, operationId: 'crashed' })
+  const restored = new ImageLedger(filename, 'account', options)
+  await restored.load()
+  assert.equal((await restored.snapshot()).used, 99)
+  await restored.authorize('after', ['live'], neverConfirm)
+  records.push({ ...receipt, operationId: 'live' })
+  const snapshot = await restored.snapshot()
+  assert.equal(snapshot.used, 100)
+  assert.equal(snapshot.entries.crashed.status, 'released')
+  await assert.rejects(restored.authorize('next', ['other'], {
+    assertCurrent() {},
+    async confirm({ used }) { assert.equal(used, 100); return { response: 1 } },
+  }), { code: 'IMAGE_APPROVAL_DECLINED' })
+})
+
 test('successful asset identities never shrink or count twice across receipts', async () => {
   const { ledger, records } = await fixture()
   await ledger.authorize('batch', ['one', 'two'], neverConfirm)

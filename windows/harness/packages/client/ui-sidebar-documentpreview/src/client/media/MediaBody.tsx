@@ -1,5 +1,5 @@
 /** Local audio/video previews use the same permission-checked byte reader as images. */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { DocumentPreviewProps } from '../document/contract.ts'
@@ -25,13 +25,11 @@ type MediaProps = DocumentPreviewProps & PropsLocale<'sidebarMediaPreview'>
 export function MediaBody({ resourceAddress, content, t }: MediaProps): ReactNode {
   const name = pathPartsOf(hostFileOf(resourceAddress).path).name
   const type = mediaTypes[name.slice(name.lastIndexOf('.') + 1).toLowerCase()]
-  const bytes = content.kind === 'bytes' ? content.data : undefined
-  const [failed, setFailed] = useState<Uint8Array>()
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const player = ref.current?.querySelector('audio,video') as HTMLMediaElement | null
-    if (!player || !bytes || !type) return
-    const url = URL.createObjectURL(new Blob([bytes], { type }))
+  const data = content.kind === 'bytes' ? content.data : undefined
+  const [failed, setFailed] = useState<Blob>()
+  const attach = useCallback((player: HTMLMediaElement | null) => {
+    if (player === null || data === undefined || type === undefined) return
+    const url = URL.createObjectURL(data.slice(0, data.size, type))
     player.src = url
     const observer = new IntersectionObserver(([entry]) => {
       if (entry && !entry.isIntersecting) player.pause()
@@ -44,13 +42,14 @@ export function MediaBody({ resourceAddress, content, t }: MediaProps): ReactNod
       player.load()
       URL.revokeObjectURL(url)
     }
-  }, [bytes, type, resourceAddress])
-  const controls = { controls: true, preload: 'metadata', 'aria-label': name, onError: () => { setFailed(bytes) } }
-  return (
-    <div className={css.player} ref={ref}>
-      {!type || !bytes || failed === bytes
-        ? <p role="alert">{t('failed')}</p>
-        : type.startsWith('video/') ? <video playsInline {...controls} /> : <audio {...controls} />}
-    </div>
-  )
+  }, [data, type])
+  if (type === undefined || data === undefined || failed === data) {
+    return <div className={css.player}><p role="alert">{t('failed')}</p></div>
+  }
+  const controls = {
+    ref: attach, controls: true, preload: 'metadata', 'aria-label': name, onError: () => { setFailed(data) },
+  } as const
+  return <div className={css.player} key={resourceAddress}>
+    {type.startsWith('video/') ? <video playsInline {...controls} /> : <audio {...controls} />}
+  </div>
 }

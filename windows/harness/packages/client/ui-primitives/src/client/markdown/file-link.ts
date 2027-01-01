@@ -35,8 +35,8 @@ export function parseFileLink(value: string): { path: string; line?: number } | 
   // A Windows file URL is a local workspace target, not a browser navigation.
   // Never turn a network authority into a local/UNC path. Decode exactly once:
   // %23 can be part of a filename and %2520 can be a literal "%20".
-  const localDrive = /^(?:file:(?:(?:\/\/(?:localhost)?)?\/)?|\/)([a-z]:[\\/].*)$/i.exec(path)
-  if (localDrive !== null) path = localDrive[1]!
+  const localDrive = /^(?:file:(?:(?:\/\/(?:localhost)?)?\/)?|\/)([a-z]:[\\/].*)$/i.exec(path)?.[1]
+  if (localDrive !== undefined) path = localDrive
   else if (/^file:/i.test(path)) return undefined
   if (!isExplicitFilePath(path) && URL.canParse(path)) return undefined
   const suffix = hash < 0 ? /:(\d+)(?::\d+|-(\d+))?$/.exec(destination) : null

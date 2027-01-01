@@ -16,10 +16,15 @@ export default class MyArtHubDefaultModel extends AgentDefaultModelConfig {
     super(ctx, config)
     this.profileConfig = config
     this.manual = true
+    this.policyRevision = 0
     this.official = null
     this.initialized = false
     ctx.effect(() => onConfig(content => this.setOfficial(content)), 'myarthub: official default updates')
-    ctx.effect(() => onDefaultPolicy(policy => { if (typeof policy.manualDefault === 'boolean') this.manual = policy.manualDefault }), 'myarthub: explicit recommendation restore')
+    ctx.effect(() => onDefaultPolicy(policy => {
+      if (typeof policy.manualDefault !== 'boolean') return
+      this.policyRevision++
+      this.setManual(policy.manualDefault)
+    }), 'myarthub: explicit recommendation restore')
   }
   async [Service.init]() {
     const initial = await initialization()
@@ -37,5 +42,25 @@ export default class MyArtHubDefaultModel extends AgentDefaultModelConfig {
     return this.manual && this.profileConfig.provider.get() && this.profileConfig.model.get()
       ? super.currentSelection() : { ...this.official }
   }
-  async saveSelection(next) { await nativeRequest('personal-default', {}); await super.saveSelection(next); this.manual = true }
+  setManual(manual) {
+    if (this.manual === manual) return
+    this.manual = manual
+    if (!this.initialized) return
+    // The shared catalog holds the fallback for blank sessions. Recorded choices stay in the Session.
+    const { provider } = this.currentSelection()
+    try { this.ctx.emit('llm/models-updated', provider) }
+    catch (error) { this.ctx.logger.warn('Prism Dock: default model changed but catalog notification failed', error) }
+  }
+  async saveSelection(next) {
+    const revision = this.policyRevision
+    const requested = { ...next }
+    await super.saveSelection(requested)
+    if (this.manual || revision !== this.policyRevision) return
+    // The base service can keep the old profile when no editor is installed.
+    const saved = super.currentSelection()
+    if (saved.provider !== requested.provider || saved.model !== requested.model ||
+        saved.reasoningEffort !== requested.reasoningEffort) return
+    await nativeRequest('personal-default', {})
+    if (revision === this.policyRevision) this.setManual(true)
+  }
 }

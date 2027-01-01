@@ -19,17 +19,37 @@ function quantity(text) {
 
 /** Extract explicit output counts, excluding depicted objects and reference-image counts.
  * @param content The latest real user's text or content blocks.
- * @returns An explicit output count, two for an unnumbered plural request, or undefined.
+ * @returns An explicit count, two for an unnumbered plural, zero for an excluded count alone,
+ * or undefined when no output count was specified.
  */
 export function requestedImageCount(content) {
   const text = Array.isArray(content) ? content.filter(block => block.type === 'text').map(block => block.text).join('\n') : String(content ?? '')
   const englishNumber = `\\d+|a|an|single|${words.slice(1).join('|')}`
-  const english = new RegExp(`\\b(?:generate|create|draw|make|edit|give\\s+me)\\s+(?:me\\s+)?(?:a\\s+set\\s+of\\s+)?(${englishNumber})\\s+(?:(?:different|new|output|separate)\\s+){0,2}(?:images?|pictures?|photos?|illustrations?|versions?|variations?)\\b`, 'gi')
-  const chinese = /(?:生成|绘制|生图|制作|画|编辑|修改|给我|来)\s*(?:这|那)?([\d零一二两三四五六七八九十百千]+)\s*(?:张|幅)(?:(?:图片|图像|照片|画作|图画|插画|画|图)|(?:包含|带有|展示|描绘|画着)[^，。！？、;；,!.?\n]{0,120}(?:图片|图像|照片|画作|图画|插画|画|图)|(?=$|[\s，。！？、;；,!.?]))/g
+  const english = new RegExp(`\\b(?:generate|create|draw|make|edit|give\\s+me)\\s+(?:me\\s+)?(?:(?:only|just)\\s+)?(?:a\\s+set\\s+of\\s+)?(${englishNumber})\\s+(?:(?:different|new|output|separate)\\s+){0,2}(?:images?|pictures?|photos?|illustrations?|versions?|variations?)\\b`, 'gi')
+  const shorthand = new RegExp(`\\b(?:make it|change (?:it|that) to)\\s+(${englishNumber})(?=\\s*(?:images?\\b|pictures?\\b|instead\\b|[.!?,;]|$))`, 'gi')
+  const chinese = /(?:生成|绘制|生图|制作|画|编辑|修改|给我|来|改为|改成|只要|只需(?:要)?)\s*(?:这|那)?([\d零一二两三四五六七八九十百千]+)\s*(?:张|幅)(?:(?:图片|图像|照片|画作|图画|插画|画|图)|(?:包含|带有|展示|描绘|画着)[^，。！？、;；,!.?\n]{0,120}(?:图片|图像|照片|画作|图画|插画|画|图)|(?=$|[\s，。！？、;；,!.?]))/g
   const chineseSuffix = /(?:生成|绘制|生图|制作|画|给我|来)\s*(?:图片|图像|照片|画作|插画)\s*([\d零一二两三四五六七八九十百千]+)\s*(?:张|幅)/g
-  const counts = [...text.matchAll(english), ...text.matchAll(chinese), ...text.matchAll(chineseSuffix)].map(match => quantity(match[1]))
-  if (counts.length) return counts.reduce((sum, count) => sum + count, 0)
-  if (/(?:生成|绘制|生图|制作|画|编辑|修改|给我|来)\s*(?:(?:多张|几张|多幅)(?:(?:图片|图像|照片|画作|插画|图)|(?=$|[\s，。！？、;；,!.?]))|多图|一组图片|一组图像|一组照片)|\b(?:generate|create|draw|make|edit|give\s+me)\s+(?:(?:some|multiple|several|many|a\s+few)\s+)?(?:images|pictures|photos|illustrations|variations|versions)\b/i.test(text)) return 2
+  const plural = /(?:生成|绘制|生图|制作|画|编辑|修改|给我|来)\s*(?:(?:多张|几张|多幅)(?:(?:图片|图像|照片|画作|插画|图)|(?=$|[\s，。！？、;；,!.?]))|多图|一组图片|一组图像|一组照片)|\b(?:generate|create|draw|make|edit|give\s+me)\s+(?:(?:some|multiple|several|many|a\s+few)\s+)?(?:images|pictures|photos|illustrations|variations|versions)\b/gi
+  const mentions = [english, shorthand, chinese, chineseSuffix, plural].flatMap(pattern => [...text.matchAll(pattern)])
+  let count, fallback
+  for (const match of mentions.sort((a, b) => a.index - b.index)) {
+    // Scope negation to the adjacent instruction, not the subject or an earlier clause.
+    const before = text.slice(Math.max(0, match.index - 48), match.index).trimEnd()
+    if (/(?:不要|不用|不必|不需要|无需|别|禁止|不是|而非)\s*(?:再\s*)?(?:帮我|给我)?$|\b(?:not|don['’]t|never|instead of|rather than|no need to)(?:\s+ever)?$/i.test(before)) {
+      fallback ??= 0
+      continue
+    }
+    // An edit to the depicted subject (e.g. 背景改成一张照片) is not a new output count.
+    if (/^改[为成]/.test(match[0]) && !/(?:^|[，,。；;：:！？张幅]|数量|张数|请|最终|图片|图)$/.test(before)) continue
+    const end = match.index + match[0].length
+    const corrected = /^(?:改为|改成|只要|只需|make it|change )|\b(?:only|just)\b/i.test(match[0]) ||
+      /(?:改为|改成|而是|只|仅|更正为|不对|\bactually|\binstead|\bonly|\bjust)[，,:：]?$/i.test(before) ||
+      /^\s+instead\b(?!\s+of\b)/i.test(text.slice(end, end + 32))
+    if (corrected) count = undefined
+    if (match[1] === undefined) fallback = 2
+    else count = (count ?? 0) + quantity(match[1])
+  }
+  return count ?? fallback
 }
 
 /** Resolve the legacy single-image form or a complete, ordered batch.
@@ -46,6 +66,7 @@ export function normalizeImageBatch(value, content, { truncated = false } = {}) 
   if (batch && (!Array.isArray(value.items) || !value.items.length)) throw new Error('items 需要至少一张图片的完整参数')
   if (value.requestedCount !== undefined && (!Number.isSafeInteger(value.requestedCount) || value.requestedCount < 1)) throw new Error('requestedCount 必须为正安全整数')
   const requestedCount = requestedImageCount(content) ?? (batch ? value.requestedCount ?? value.items.length : 1)
+  if (requestedCount === 0) throw new Error('请先确认需要生成的图片数量')
   if (!Number.isSafeInteger(requestedCount) || requestedCount < 1) throw new Error('requestedCount 必须为正安全整数')
   const count = Math.min(requestedCount, IMAGE_BATCH_LIMIT)
   if (count > 1 && !batch) throw new Error(`用户需要 ${count} 张图片，请用 items 提供每张图片的完整参数`)

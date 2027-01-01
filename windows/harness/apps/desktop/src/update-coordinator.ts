@@ -13,7 +13,7 @@ import type { DesktopUpdateChannel } from './update-channel.ts'
 import type { DesktopUpdateConfigVersion } from './update-settings.ts'
 import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
 import { discardDesktopUpdate } from './updates/electron-updater/discard.ts'
-import type { DesktopUpdateTransport } from './distribution.ts'
+import { DesktopDistributionError, type DesktopUpdateTransport } from './distribution.ts'
 
 const { autoUpdater } = electronUpdater
 
@@ -139,7 +139,9 @@ export class DesktopUpdateCoordinator {
    * @returns Whether the selection changed; healthy repeated choices preserve the current operation.
    */
   switchChannel(channel: DesktopUpdateChannel, persist: () => Promise<void>): Promise<'applied' | 'unchanged'> {
-    if (this.distribution !== undefined) return Promise.reject(new Error('This distribution owns its update channel'))
+    if (this.distribution !== undefined) {
+      return Promise.reject(new DesktopDistributionError('DESKTOP_FIXED_CHANNEL', 'This distribution owns its update channel'))
+    }
     this.assertLive()
     if (this.installOperation !== undefined || this.current.phase === 'installing' || this.release.kind === 'handed-off') {
       return Promise.reject(new Error('desktop update: installation is in progress'))

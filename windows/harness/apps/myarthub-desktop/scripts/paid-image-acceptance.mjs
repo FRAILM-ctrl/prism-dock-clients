@@ -83,7 +83,7 @@ async function qualify() {
       headers: { ...(options.body ? { 'content-type': 'application/json' } : {}), ...options.headers, authorization: 'Bearer ' + account.credential } })
     if (!response.ok) {
       let detail = 'request failed'
-      try { detail = (await response.json()).error?.message ?? detail } catch { /* Keep the status when the body is not JSON. */ }
+      try { detail = (await response.json()).error?.message ?? detail } catch (_malformed) { /* Keep the status when the body is not JSON. */ }
       throw new Error(path + ': HTTP ' + response.status + ' ' + detail)
     }
     if (path === '/api/desktop/quotes' && options.method === 'POST') {

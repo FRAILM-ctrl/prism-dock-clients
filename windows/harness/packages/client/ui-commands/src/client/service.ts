@@ -1,20 +1,9 @@
 /**
- * CommandUiRuntime (`ctx.commandUi`): the '/' command source over the
- * session-keyed directory, the client-contribution registry, and the
- * per-session popupSelect controllers. Candidate synthesis merges the host
- * catalog with contributions by availability, gives built-in Host rows their
- * localized face (presentation.ts), then position-filters; an empty query
- * lists the Add and Commands sections in usage order, a typed query ranks
- * every row through the shared search filter (`dsh-util-text-search`) over
- * name and label. Descriptions stay unmatched: this source shares one menu and
- * its default highlight with other sources, so a description-only hit would
- * take Enter from a name another group matched. A host/contribution name collision fails loud. Every
- * execute addresses the session's agent by sessionId — sessions are always
- * agent-backed.
- * Catalog RPCs retain an existing Client Session through completion and
- * wait for its initial history open to succeed before contacting the Host.
+ * Combines Host and Client commands per Session. Match names and labels only so a description match cannot
+ * steal Enter from another source. Retain the Session for catalog reads and await its initial history.
+ * @see [Kinds and decorations](../../README.md#kinds-and-decorations)
  */
-import { Service } from '@deepseek-ai/cordis'
+import { CommandUi } from '@deepseek-ai/dsh-client-commands/client'
 import type { Context } from '@deepseek-ai/cordis'
 // Type-only: pulls the ctx.remote merge and the forwarded-event key face
 // (`commands/change` rides the allowlist) into this program.
@@ -29,8 +18,8 @@ import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import type {
   CandidateRequest, ClientSessionContext, CommandClaim, PickOutcome, InputTriggerCandidate, InputTriggerPick,
   SubmitAttachment, SubmitEnvelope, SubmitOutcome,
-} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import type { CommandContribution, CommandDecoration, CommandUiContract, CommandUiSpec } from './contract.ts'
+} from '@deepseek-ai/dsh-client-input-trigger/client'
+import type { CommandUiSpec } from '@deepseek-ai/dsh-client-commands/client'
 import type { CommandDescriptor } from './directory.ts'
 import { CommandDirectory } from './directory.ts'
 import { PopupSelectController } from './popup.ts'
@@ -45,21 +34,6 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
   }
 }
 
-declare module '@deepseek-ai/cordis' {
-  interface Events {
-    /**
-     * This browser client completed one admitted Host command execution.
-     * Other clients receive the durable command nodes but never this local
-     * submission acknowledgment.
-     * @param sessionId - Session addressed by the local submission.
-     * @param name - Executed command name without the leading slash.
-     * @param result - Host command result returned to this browser.
-     * @mode emit
-     */
-    'command/executed'(sessionId: SessionId, name: string, result: CommandResult): void
-  }
-}
-
 /** Recover the command name from a line the Host confirmed as executed. */
 function submittedCommandName(line: string): string {
   const trimmed = line.trim()
@@ -67,32 +41,20 @@ function submittedCommandName(line: string): string {
   return (separator === -1 ? trimmed : trimmed.slice(0, separator)).slice(1)
 }
 
-/** Live mutable state in one holder (service methods run behind the caller-ctx tracker). */
-interface LiveState {
-  readonly contributions: Map<string, CommandContribution>
-  readonly decorations: Map<string, CommandDecoration>
-  readonly popups: WeakMapWithValues<SessionBinding, PopupSelectController<ClientSessionContext>>
-}
-
 /** Command surface: session-keyed directory + '/' source + contribution registry + per-session popups. */
-export class CommandUiRuntime extends Service implements CommandUiContract {
-  static inject = ['inputTriggers', 'sessions', 'remote', 'remote.commands']
+export class CommandUiRuntime extends CommandUi {
+  static inject = ['inputTriggers', 'sessions', 'remote', 'remote:commands']
 
   private readonly directory: CommandDirectory
-  private readonly live: LiveState = {
-    contributions: new Map(),
-    decorations: new Map(),
-    popups: new WeakMapWithValues(),
-  }
+  private readonly popups = new WeakMapWithValues<SessionBinding, PopupSelectController<ClientSessionContext>>()
   /** `command`-namespace translator (composer refusal notices). */
   private readonly t: TranslateNS<'command'>
 
   /**
-   * @param ctx - owning root context (plugin fiber; the service registers
-   * itself as `command` and follows that fiber's lifetime).
+   * @param ctx - plugin context owning the command service and slash source.
    */
   constructor(ctx: Context) {
-    super(ctx, 'commandUi')
+    super(ctx)
     const locale = ctx.get('locale')
     if (locale === undefined) throw new Error('ui-commands: locale service unavailable')
     this.t = locale.bind('command')
@@ -133,48 +95,12 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
   }
 
   /**
-   * Register one client command contribution; effect disposer (rides the
-   * caller's fiber). Duplicate names throw.
-   * @param contribution - the contribution (descriptor + availability + popup spec).
-   * @returns the disposer removing the registration.
-   */
-  register(contribution: CommandContribution): () => void {
-    const dispose = this.ctx.effect(() => {
-      const { contributions } = this.live
-      if (contributions.has(contribution.name)) {
-        throw new Error(`ui-commands: duplicate contribution for /${contribution.name}`)
-      }
-      contributions.set(contribution.name, contribution)
-      return () => { contributions.delete(contribution.name) }
-    }, 'command.register()')
-    return () => { void dispose() }
-  }
-
-  /**
-   * Hang a bare-invocation decoration on one host command; effect disposer
-   * (rides the caller's fiber). Duplicate names throw.
-   * @param decoration - host command name + availability + popup spec.
-   * @returns the disposer removing the registration.
-   */
-  decorate(decoration: CommandDecoration): () => void {
-    const dispose = this.ctx.effect(() => {
-      const { decorations } = this.live
-      if (decorations.has(decoration.name)) {
-        throw new Error(`ui-commands: duplicate decoration for /${decoration.name}`)
-      }
-      decorations.set(decoration.name, decoration)
-      return () => { decorations.delete(decoration.name) }
-    }, 'command.decorate()')
-    return () => { void dispose() }
-  }
-
-  /**
    * Close every open popup for a command whose options have become stale.
    * Pending loads and confirmations lose their binding; drafts stay intact.
    * @param name - command name without the leading slash.
    */
   dismiss(name: string): void {
-    for (const popup of this.live.popups.values) {
+    for (const popup of this.popups.values) {
       // A catalog that went stale underneath the card takes its rows away; the
       // composer keeps the keyboard the card was holding, like every other
       // dismissal path.
@@ -198,7 +124,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     if (binding === undefined || binding.session !== session) {
       throw new Error('command.popupFor requires a retained Session scope')
     }
-    const { popups } = this.live
+    const { popups } = this
     const existing = popups.get(binding)
     if (existing !== undefined) return existing
     const controller = new PopupSelectController<ClientSessionContext>({
@@ -235,7 +161,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
         ...(c.input !== undefined ? { hint: c.input.hint } : {}),
       })
     }
-    for (const contribution of this.live.contributions.values()) {
+    for (const contribution of this.contributions.values()) {
       if (contribution.ui.kind === 'localInput' && req.position !== 'leading') continue
       if (!contribution.available(session)) continue
       if (seen.has(contribution.name)) {
@@ -255,20 +181,23 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
   /** Menu column: local and Host inputs claim the composer; bare commands act immediately. */
   private dispatch(pick: InputTriggerPick): PickOutcome {
     const name = pick.candidate.name
-    const contribution = this.live.contributions.get(name)
-    if (contribution !== undefined && contribution.available(pick.session)) {
+    const contribution = this.contributions.get(name)
+    if (contribution !== undefined) {
       if (contribution.ui.kind === 'localInput') {
-        return pick.position === 'leading' ? { claim: contribution.ui.claim(pick.session, '/' + name) } : undefined
+        if (pick.position !== 'leading' || !contribution.available(pick.session)) return undefined
+        return { claim: contribution.ui.claim(pick.session, '/' + name) }
       }
-      this.invoke(name, contribution.ui, pick.session, { via: 'menu', span: pick.span })
-      return 'handled'
+      if (contribution.available(pick.session)) {
+        this.invoke(name, contribution.ui, pick.session, { via: 'menu', span: pick.span })
+        return 'handled'
+      }
     }
     const desc = this.directory.resolve(pick.session.sessionId, name)
     if (desc === undefined) return undefined // snapshot swapped between menu and pick → miss
     // A decoration replaces the HOST row's bare invocation with its popup or
     // action; it decorates only a resolvable host command (checked above),
     // never manufactures one, and never touches the argument claim below.
-    const decoration = this.live.decorations.get(name)
+    const decoration = this.decorations.get(name)
     if (decoration !== undefined && decoration.available(pick.session)) {
       this.invoke(name, decoration.ui, pick.session, { via: 'menu', span: pick.span })
       return 'handled'
@@ -281,11 +210,14 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     return 'handled'
   }
 
-  /** Typed local arguments never require a Host lookup, including during draft recovery. */
+  /**
+   * Reserve typed local commands even when their menu row is unavailable.
+   * The contributor checks availability on submit so a stale draft cannot become a prompt.
+   */
   private localClaim(session: ClientSessionContext, token: string): CommandClaim | undefined {
     if (!token.startsWith('/')) return undefined
     const key = token.slice(1).toLowerCase()
-    for (const { name, ui } of this.live.contributions.values()) {
+    for (const { name, ui } of this.contributions.values()) {
       if (ui.kind === 'localInput' && (key === name.toLowerCase() || key === ui.alias?.toLowerCase())) {
         return ui.claim(session, token)
       }
@@ -299,11 +231,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     return claim === undefined ? undefined : { claim }
   }
 
-  /**
-   * Restore column: the space column's answer once the session's catalog is
-   * ready (a warmup failure rejects). It only resolves; nothing is invoked or
-   * executed.
-   */
+  /** Restore the claim without submitting. Only Host inputs need a ready catalog. */
   private async matchClaim(session: ClientSessionContext, token: string, signal: AbortSignal): Promise<CommandClaim | undefined> {
     const local = this.localClaim(session, token)
     if (local !== undefined) return local
@@ -314,27 +242,15 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
   /** The host leadingInput claim a token names in the hot catalog; popup and action kinds never claim. */
   private claimOf(session: ClientSessionContext, token: string): CommandClaim | undefined {
     if (!token.startsWith('/')) return undefined
-    if (this.live.contributions.has(token.slice(1))) return undefined
+    if (this.contributions.has(token.slice(1))) return undefined
     const desc = this.directory.resolve(session.sessionId, token.slice(1))
     if (desc === undefined || desc.input === undefined) return undefined
     return this.leadingClaim(desc, session, token.slice(1))
   }
 
   /**
-   * Decision table, enter column. Strong-waits the session's catalog (a
-   * warmup failure rejects — never a silent downgrade). Contributions and
-   * bare host commands act on the bare token only; leadingInput claims
-   * args-tolerant.
-   *
-   * Envelope policy: an enter submission carrying attachments resolves only
-   * through a command declaring attachment acceptance. Every other submitting
-   * route — popup, non-accepting claim, bare detached execute — throws the
-   * refusal so the machine surfaces one composer notice and the draft and
-   * attachments stay in place; nothing executes and nothing is dropped. An
-   * action submits nothing and runs regardless.
-   *
-   * A typed token is resolved through the localized claim tokens, so a line
-   * written as `/计划` reaches the `plan` descriptor and executes as `/plan`.
+   * Resolve local inputs before consulting the Host catalog. Refuse unsupported
+   * attachments before consuming a draft. Actions that submit nothing remain available.
    */
   private async matchEnter(
     session: ClientSessionContext,
@@ -357,7 +273,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
       if (envelope.attachments > 0) refuseAttachments()
       return { claim: local }
     }
-    const contribution = this.live.contributions.get(typedName)
+    const contribution = this.contributions.get(typedName)
     if (contribution !== undefined && contribution.ui.kind !== 'localInput' && contribution.available(session)) {
       if (!bare) return undefined
       if (envelope.attachments > 0 && contribution.ui.kind !== 'action') refuseAttachments()
@@ -372,7 +288,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     // Bare enter on a decorated host command opens its popup; an argued line
     // never consults the decoration (the claim/detached paths below own it).
     if (bare) {
-      const decoration = this.live.decorations.get(name)
+      const decoration = this.decorations.get(name)
       if (decoration !== undefined && decoration.available(session)) {
         if (envelope.attachments > 0 && decoration.ui.kind !== 'action') refuseAttachments()
         this.invoke(name, decoration.ui, session, { via: 'enter', token })
@@ -430,15 +346,10 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
   }
 
   /**
-   * The command.execute transaction, addressed to the session's agent — pure
-   * admission semantics. An unmatched line reports an error outcome (the
-   * composer's immediate admission feedback); an admitted command reports
-   * plain success regardless of its handler outcome, because the host
-   * executor durably logged the lifecycle (`command/run`/`command/done`) and
-   * the outcome renders as a persistent flow node — the composer never
-   * echoes it. A handler error result reports an error outcome so the
-   * composer keeps the draft and attachments for correction.
-   * A refused call throws.
+   * Report unmatched commands as errors and throw on Remote refusal. Admitted commands normally leave
+   * handler feedback to the transcript. With attachments, propagate a handler error so the composer
+   * keeps the draft and files.
+   * @see [Attachment-carrying submissions](../../README.md#attachment-carrying-submissions)
    */
   private async execute(
     session: ClientSessionContext,

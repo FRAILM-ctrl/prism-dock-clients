@@ -1,13 +1,15 @@
 /** Prepare Desktop resources and publish their versions after every preparation stage succeeds. */
 
 import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { downloadArtifact } from '@electron/get'
 import extractZip from 'extract-zip'
 import { readPrimaryRuntime } from '../../../packages/skill/tool-workspace-dependencies/src/index.ts'
+import { FOCUS_PATCH_REVISION, isFocusPatchSupported, PATCHED_ELECTRON_VERSION, patchElectronDistribution } from '../packaging/electron-focus-patch/patch.ts'
 import { desktopTargetPlatform, preparedElectronExecutable, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { packagingStep } from './packaging-step.mjs'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
@@ -27,8 +29,20 @@ async function prepareElectron({ platform, arch }: DesktopTarget): Promise<strin
     () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads }))
   rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
+  if (isFocusPatchSupported(platform, arch)) {
+    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'patch:electron-focus',
+      async () => {
+        patchElectronDistribution(BUILD_PATHS.electron, platform, arch)
+        // The Node smoke loads the modified framework before electron-builder signs the final app.
+        if (platform === 'darwin') {
+          execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', join(BUILD_PATHS.electron, 'Electron.app')], { stdio: 'pipe' })
+        }
+      })
+  }
   const executable = preparedElectronExecutable(BUILD_PATHS.electron, platform)
-  return execFileSync(executable, ['-p', 'process.versions.node'], {
+  // A Windows host may not run the target CPU. The workspace Electron is the same release and embeds the same Node.
+  const probe = platform === 'win32' ? require('electron') as string : executable
+  return execFileSync(probe, ['-p', 'process.versions.node'], {
     encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   }).trim()
 }
@@ -68,6 +82,15 @@ async function main(): Promise<void> {
   const { pnpm } = await readPrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime'))
   if (pnpm === undefined) throw new Error('desktop runtime: primary-runtime manifest has no pnpm version')
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:cli', async () => { prepareCli(target) })
+  // A separately staged distribution must be able to pair this exact prepared
+  // Electron with its focus revision without writing into the Electron tree.
+  if (target.platform === 'win32' && target.arch === 'x64' && isFocusPatchSupported(target.platform, target.arch)) {
+    const executable = preparedElectronExecutable(BUILD_PATHS.electron, target.platform)
+    writeFileSync(`${BUILD_PATHS.electron}.focus.json`, `${JSON.stringify({
+      schemaVersion: 1, platform: target.platform, arch: target.arch, version: PATCHED_ELECTRON_VERSION,
+      revision: FOCUS_PATCH_REVISION, sha256: createHash('sha256').update(readFileSync(executable)).digest('hex'),
+    })}\n`)
+  }
   writeFileSync(join(RUNTIME_ROOT, 'versions.json'), `${JSON.stringify({
     schemaVersion: 1,
     node: nodeVersion,

@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import { build } from 'esbuild'
 import { AccountVault } from '../src/vault.mjs'
+import { resolveAccountContext } from '../src/account-paths.mjs'
 import { siteIdentity, sites } from '../src/prism-site.mjs'
 import { signIn } from '../src/sign-in.mjs'
 import metadata from '../package.json' with { type: 'json' }
@@ -45,11 +46,12 @@ const compiled = await build({
   }],
 })
 
-async function loginEntry(t, authenticate = signIn, fileSystem = fs, version = metadata.version) {
+async function loginEntry(t, authenticate = signIn, fileSystem = fs, version = metadata.version, recovery, profileContent) {
   const temp = await fs.mkdtempDisposable(join(tmpdir(), 'prism-login-controller-'))
   t.after(() => temp.remove())
   const root = temp.path
   const loaded = Promise.withResolvers()
+  const quit = Promise.withResolvers(), prompts = []
   const handlers = new Map(), serviceAccounts = [], externalUrls = [], windows = [], requests = []
   let owner, openWindow, quits = 0
   const protection = {
@@ -88,20 +90,35 @@ async function loginEntry(t, authenticate = signIn, fileSystem = fs, version = m
       }
       throw new Error('Unexpected request')
     },
-    createServices: async ({ account, catalog, studioPayload }) => {
-      assert.equal(catalog.defaults.text, 'gpt-4o')
-      assert.equal(studioPayload.data[0].id, 'gpt-4o')
+    createServices: async ({ account, catalog, studioPayload, onCatalogUnavailable }) => {
+      const context = resolveAccountContext(root, account.account.id)
+      if (recovery && !catalog) {
+        assert.equal(boundary.distribution.home, context.home)
+        assert.equal(boundary.distribution.settingsDirectory, context.directory)
+        assert.equal(boundary.distribution.partition, context.partition)
+        if (!await onCatalogUnavailable()) return null
+      } else {
+        assert.equal(catalog.defaults.text, 'gpt-4o')
+        assert.equal(studioPayload.data[0].id, 'gpt-4o')
+      }
       serviceAccounts.push(account)
-      return { context: { home: join(root, 'dsh-home') }, onWindow() {}, async onHostStopping() {} }
+      return { context, onWindow() {}, async onHostStopping() { boundary.stopped = true } }
     },
   }
   const electron = {
-    app: {
-      isPackaged: true, commandLine: { hasSwitch: () => false }, setAppUserModelId() {}, on() {},
+    app: Object.assign(new EventEmitter(), {
+      isPackaged: true, commandLine: { hasSwitch: () => false }, setAppUserModelId() {},
       setName(name) { this.name = name }, getName() { return this.name },
       setPath() {}, setAppLogsPath() {}, getPath: () => root,
-      getLocale: () => 'zh-CN', getVersion: () => version, quit: () => { quits++ },
-    },
+      getLocale: () => 'zh-CN', getVersion: () => version, quit: () => { quits++; quit.resolve() },
+    }),
+    dialog: { async showMessageBox(options) {
+      prompts.push(options)
+      const choice = recovery?.shift()
+      const response = choice === 'close' ? options.cancelId : options.buttons.indexOf(choice)
+      assert.ok(response >= 0, 'unexpected startup prompt')
+      return { response }
+    } },
     BrowserWindow: LoginWindow, safeStorage: protection, powerMonitor: new EventEmitter(),
     session: {
       fromPartition: () => ({
@@ -119,12 +136,21 @@ async function loginEntry(t, authenticate = signIn, fileSystem = fs, version = m
     __entryTest: boundary, process: { platform: 'win32', arch: 'x64', type: 'browser', argv: [], resourcesPath: root, env: {} },
     URL, Buffer, console, AbortController, AbortSignal, TextDecoder, Headers, performance, setTimeout, clearTimeout,
   }, { filename: 'myarthub-main-login.cjs' })
+  const vault = new AccountVault(join(root, 'account.enc'), protection)
+  if (recovery) await vault.save(accountA)
+  const profile = resolveAccountContext(root, accountA.account.id).profile
+  if (profileContent !== undefined) {
+    await fs.mkdir(profile, { recursive: true })
+    await fs.writeFile(join(profile, 'package.json'), profileContent)
+    await fs.writeFile(join(profile, 'cordis.patch.yml'), 'fixture: keep\n')
+  }
   const startup = boundary.distribution.beforeStart()
-  await Promise.race([loaded.promise, startup])
+  await Promise.race([loaded.promise, startup, quit.promise])
   const loginOwner = owner
   return {
     root, protection, startup, serviceAccounts, externalUrls, windows, distribution: boundary.distribution,
-    requests,
+    requests, prompts, profile, get stopped() { return boundary.stopped },
+    startupListeners: () => electron.app.listenerCount('window-all-closed'),
     networkAction:(window,input,frame=window.webContents.mainFrame)=>handlers.get('myarthub:network')({sender:window.webContents,senderFrame:frame},input),
     openLink: url => openWindow({ url }),
     close: () => loginOwner.destroy(),
@@ -132,9 +158,98 @@ async function loginEntry(t, authenticate = signIn, fileSystem = fs, version = m
     invoke: (key = accountA.credential, action = 'login') => handlers.get('myarthub:action')({
       sender: loginOwner.webContents, senderFrame: loginOwner.webContents.mainFrame,
     }, { action, value: { origin: accountA.origin, key } }),
-    vault: new AccountVault(join(root, 'account.enc'), protection),
+    vault,
   }
 }
+
+test('a truncated profile requires explicit consent before handing off to the official initializer', async t => {
+  const text = '{"private":true,"dependencies":{'
+  const entry = await loginEntry(t, signIn, fs, metadata.version, ['重新读取', '备份并恢复'], text)
+  await entry.startup
+  assert.equal(entry.prompts.length, 2)
+  const prompt = entry.prompts[1]
+  assert.equal(prompt.defaultId, prompt.cancelId)
+  assert.equal(prompt.buttons[prompt.cancelId], '退出应用')
+  assert.equal(entry.quits, 0)
+  assert.equal(entry.stopped, undefined)
+  const backup = (await fs.readdir(entry.profile)).find(name => name.startsWith('.myarthub-profile-backup-'))
+  assert.ok(backup)
+  assert.equal(await fs.readFile(join(entry.profile, backup, 'package.json'), 'utf8'), text)
+  await assert.rejects(fs.stat(join(entry.profile, 'package.json')), { code: 'ENOENT' })
+  assert.equal(await fs.readFile(join(entry.profile, 'cordis.patch.yml'), 'utf8'), 'fixture: keep\n')
+  assert.deepEqual(await entry.vault.load(), accountA)
+})
+
+for (const [reason, original] of [['cancelled', '{"paused":'], ['invalid', '{bad-metadata}']]) {
+  test('profile repair ' + reason + ': preserve the file and stop before loading the workspace', async t => {
+    const entry = await loginEntry(t, signIn, fs, metadata.version, ['重新读取', 'close'], original)
+    assert.equal(entry.prompts.length, 2)
+    assert.equal(entry.quits, 1)
+    assert.equal(entry.stopped, true)
+    assert.equal(entry.startupListeners(), 0)
+    assert.equal(entry.prompts[1].type, reason === 'invalid' ? 'error' : 'warning')
+    assert.ok(!JSON.stringify(entry.prompts).includes(original))
+    assert.equal(await fs.readFile(join(entry.profile, 'package.json'), 'utf8'), original)
+    assert.deepEqual(await entry.vault.load(), accountA)
+  })
+}
+
+test('stored login can open network settings and retry without signing out or exposing account data', async t => {
+  const entry = await loginEntry(t, signIn, fs, metadata.version, ['网络设置', '重新读取'])
+  const [settings] = entry.windows
+  assert.match(settings.webContents.mainFrame.url, /network\.html$/)
+  assert.equal((await entry.networkAction(settings, { action: 'read' })).activeSource, 'system')
+  await entry.networkAction(settings, { action: 'save', value: { mode: 'direct' } })
+  assert.equal(entry.prompts.length, 1)
+  settings.destroy()
+  await entry.startup
+  // Electron can emit window-all-closed *after* the awaited closed handler,
+  // while the model retry or Host is still starting with no visible window.
+  assert.equal(entry.startupListeners(), 1)
+  assert.equal(entry.prompts.length, 2)
+  assert.match(entry.prompts[1].detail, /下次启动/)
+  assert.equal(JSON.stringify(entry.prompts).includes(accountA.credential), false)
+  assert.deepEqual(entry.serviceAccounts.map(value => value.account.id), [accountA.account.id])
+  assert.deepEqual(await entry.vault.load(), accountA)
+  assert.equal(entry.quits, 0)
+})
+
+test('only explicit sign-in switches the startup account and its profile after catalog failure', async t => {
+  const entry = await loginEntry(t, signIn, fs, metadata.version, ['重新登录'])
+  assert.deepEqual(await entry.vault.load(), accountA)
+  const state = await entry.invoke(undefined, 'state')
+  assert.equal(state.account, null)
+  assert.equal(JSON.stringify(state).includes(accountA.credential), false)
+  await entry.invoke(accountB.credential)
+  await entry.startup
+  assert.deepEqual(entry.serviceAccounts, [accountB])
+  assert.equal(entry.distribution.home, resolveAccountContext(entry.root, accountB.account.id).home)
+  assert.deepEqual(await entry.vault.load(), accountB)
+})
+
+test('closing the recovery prompt keeps the original login for the next launch', async t => {
+  const entry = await loginEntry(t, signIn, fs, metadata.version, ['close'])
+  assert.equal(entry.quits, 1)
+  assert.deepEqual(entry.serviceAccounts, [])
+  assert.deepEqual(await entry.vault.load(), accountA)
+})
+
+test('cancelling replacement during the protected save restores the previous login', async t => {
+  const saving = Promise.withResolvers(), release = Promise.withResolvers()
+  const entry = await loginEntry(t, signIn, {
+    ...fs,
+    async rename(...args) { saving.resolve(); await release.promise; await fs.rename(...args) },
+  }, metadata.version, ['重新登录'])
+  const replacing = entry.invoke(accountB.credential)
+  try {
+    await Promise.race([saving.promise, replacing])
+    await entry.invoke(undefined, 'cancel-login')
+  } finally { release.resolve() }
+  await assert.rejects(replacing, /已取消登录/)
+  assert.deepEqual(entry.serviceAccounts, [])
+  assert.deepEqual(await entry.vault.load(), accountA)
+  entry.close()
+})
 
 for (const [version, phase] of [[metadata.version, 'idle'], [metadata.version + '-beta.1', 'disabled']]) {
   test(`the ${version} Windows entry keeps Prism Dock's feed and starts optional updates in ${phase}`, async t => {

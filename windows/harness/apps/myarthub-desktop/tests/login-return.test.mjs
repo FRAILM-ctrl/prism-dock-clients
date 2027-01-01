@@ -21,6 +21,21 @@ function fakeWindow() {
   return { browser: createLoginReturn(() => owner), owner, events }
 }
 
+for (const stage of ['writeHead','write','end']) {
+  test('a disconnected browser at ' + stage + ' does not invalidate an accepted login', () => {
+    const { browser, events } = fakeWindow()
+    const res = fakeResponse()
+    let dropped = 0
+    res.destroy = () => { dropped++; res.destroyed = true }
+    res[stage] = () => { throw new Error('closed response') }
+    browser.begin(res, new AbortController().signal)
+    browser.finish('success')
+    browser.finish('cancelled')
+    assert.equal(dropped, 1)
+    assert.deepEqual(events, ['restore', 'show', 'focus'])
+  })
+}
+
 // The browser must not wait for the exchange to clear its URL. Saving the
 // account can finish after signIn has stopped accepting new HTTP requests.
 test('loopback waits for the controller result, removes the query and never echoes grant data', { timeout: 5000 }, async t => {

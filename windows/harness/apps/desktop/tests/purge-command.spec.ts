@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,7 +28,9 @@ it('forwards the documented pnpm purge command through both package scripts to t
   await writeFile(join(directory, 'pnpm-workspace.yaml'), 'packages:\n  - apps/desktop\n')
   await writeFile(join(directory, 'apps/desktop/package.json'), JSON.stringify({ name: desktop.name, type: 'module', scripts: { 'purge:latest': desktop.scripts['purge:latest'] } }))
   await mkdir(join(directory, 'node_modules'))
-  for (const dependency of ['.bin', 'pnpm', 'tsx', 'semver']) {
+  // Windows pnpm shims may resolve ../.pnpm relative to the fixture's .bin junction.
+  const store = process.platform === 'win32' && existsSync(join(root, 'node_modules/.pnpm')) ? ['.pnpm'] : []
+  for (const dependency of ['.bin', 'pnpm', 'tsx', 'semver', ...store]) {
     await symlink(join(root, 'node_modules', dependency), join(directory, 'node_modules', dependency), 'junction')
   }
   await mkdir(join(directory, 'node_modules/@deepseek-ai'), { recursive: true })
@@ -45,7 +48,6 @@ it('forwards the documented pnpm purge command through both package scripts to t
     'desktop-package-environment.mjs': "export const loadDesktopPackageEnvironment = () => ({ DSH_DESKTOP_AUTO_UPDATE_ENV: 'production' })",
     'desktop-upload-plan.ts': "export const createDesktopUploadPlan = () => { throw new Error('unexpected installer read') }",
     'desktop-upload-run.ts': "export const uploadDesktopRelease = () => { throw new Error('unexpected upload') }",
-    'desktop-release-tag.ts': "export const desktopReleaseTag = () => { throw new Error('unexpected tag') }; export const tagDesktopRelease = desktopReleaseTag",
     'desktop-edgeone.ts': `
       import assert from 'node:assert/strict'
       export class DesktopPurgeError extends Error {}

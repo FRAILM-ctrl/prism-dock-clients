@@ -1,9 +1,11 @@
 /** MyArtHub distribution settings over the pinned official Desktop packaging hooks. */
-import { access, lstat, readFile, realpath } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { access, lstat, readFile, readdir, realpath } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElectronBuilderConfig } from '../desktop/scripts/electron-builder-config.mjs'
+import { FOCUS_PATCH_REVISION, PATCHED_ELECTRON_VERSION } from '../desktop/packaging/electron-focus-patch/patch.ts'
 import { verifyDesktopRuntime } from '../desktop/lib/types/runtime-tree.js'
 import { DESKTOP_HOST_RUNTIME_FILES } from '../desktop/lib/types/core-package-set.js'
 import { readPrimaryRuntime, workspaceDependencyPaths } from '../../packages/skill/tool-workspace-dependencies/lib/index.js'
@@ -54,6 +56,16 @@ export async function createMyArtHubBuilderConfig(environment = process.env) {
   const updates = myArtHubUpdateConfiguration(manifest.version)
   const lock = JSON.parse(await readFile(new URL('./source-lock.json', import.meta.url), 'utf8'))
   const descriptor = await verifyDesktopRuntime(runtime, lock.version, { platform: 'win32', arch: 'x64' })
+  // The app does not ship a second copy of sharp. Never accidentally resolve
+  // the builder's development dependency instead of the sealed Windows runtime.
+  const requireRuntime = createRequire(join(runtime, 'package.json'))
+  const native = join(runtime, 'node_modules', '@img', 'sharp-win32-x64')
+  const nativeFiles = await readdir(join(native, 'lib'))
+  if (!inside(runtime, await realpath(requireRuntime.resolve('sharp'))) ||
+      !inside(native, await realpath(requireRuntime.resolve('@img/sharp-win32-x64/sharp.node'))) ||
+      !nativeFiles.some(name => name.endsWith('.node')) || !nativeFiles.some(name => name.endsWith('.dll'))) {
+    throw new Error('Studio requires a complete Windows x64 sharp runtime')
+  }
   const remoteLock = JSON.parse(await readFile(new URL('./remote-lock.json', import.meta.url), 'utf8'))
   const remoteRoot = join(runtime, 'node_modules', remoteLock.package)
   const remotePackage = JSON.parse(await readFile(join(remoteRoot, 'package.json'), 'utf8'))
@@ -80,7 +92,13 @@ export async function createMyArtHubBuilderConfig(environment = process.env) {
   for (const path of [paths.node, paths.pnpm, paths.python, join(external, 'bin', 'node.cmd'),
     join(external, 'cli', 'bin', 'dsh.cmd'), join(external, 'cli', 'command-manager.js'), join(external, 'cli', 'command-path.ps1')]) await access(path)
   const electron = await explicitDirectory(environment, 'MYARTHUB_DESKTOP_ELECTRON_DIR')
-  await access(join(electron, 'electron.exe'))
+  const focus = JSON.parse(await readFile(electron + '.focus.json', 'utf8'))
+  if (focus.schemaVersion !== 1 || focus.platform !== 'win32' || focus.arch !== 'x64'
+    || focus.version !== lock.electron || focus.version !== PATCHED_ELECTRON_VERSION
+    || focus.revision !== FOCUS_PATCH_REVISION || (await readFile(join(electron, 'version'), 'utf8')).trim() !== focus.version
+    || focus.sha256 !== createHash('sha256').update(await readFile(join(electron, 'electron.exe'))).digest('hex')) {
+    throw new Error('Prepared Windows Electron does not match the official focus preparation record')
+  }
   const output = await newOutput(environment, [runtime, external, electron])
   for (const name of ['electron-builder', 'app-builder-lib']) {
     if (upstreamRequire(name + '/package.json').version !== '26.17.0') throw new Error(`MyArtHub packaging requires ${name} 26.17.0`)
@@ -115,7 +133,7 @@ export async function createMyArtHubBuilderConfig(environment = process.env) {
       { from: join(upstreamRoot, 'renderer'), to: 'renderer', filter: ['**/*'] },
       ...config.files.filter(file => typeof file !== 'string'),
     ],
-    asarUnpack: [...(config.asarUnpack ?? []), 'dsh/**/*', '**/dsh/**/*', 'lib/transfer-worker.cjs'],
+    asarUnpack: [...(config.asarUnpack ?? []), 'dsh/**/*', '**/dsh/**/*', 'lib/transfer-worker.cjs', 'lib/usage-worker.mjs'],
     extraResources: [
       { from: join(appRoot,'.desktop-build','media'), to: 'media', filter: ['bin/*.dll','bin/ffmpeg.exe','bin/ffprobe.exe','LICENSE.txt'] },
       { from: join(appRoot,'media-lock.json'), to:'media/media-lock.json' },

@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -7,6 +8,7 @@ import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { createElectronBuilderConfig } from '../../desktop/scripts/electron-builder-config.mjs'
+import { FOCUS_PATCH_REVISION, PATCHED_ELECTRON_VERSION } from '../../desktop/packaging/electron-focus-patch/patch.ts'
 import { writeDesktopRuntime } from '../../desktop/lib/types/runtime-tree.js'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../../desktop/lib/types/host-protocol.js'
 
@@ -16,7 +18,7 @@ const kernel = JSON.parse(await readFile(join(appRoot, 'source-lock.json'), 'utf
 const nodeVersion = JSON.parse(await readFile(new URL('../../../scripts/primary-runtime/lock.json', import.meta.url), 'utf8')).nodeVersion
 
 const remoteLock = JSON.parse(await readFile(join(appRoot, 'remote-lock.json'), 'utf8'))
-async function fixture(version = kernel, remoteVersion = remoteLock.version) {
+async function fixture(version = kernel, remoteVersion = remoteLock.version, omit = '') {
   const directory = join(appRoot, '.desktop-build', 'packaging-tests')
   await mkdir(directory, { recursive: true })
   const root = await mkdtemp(join(directory, 'case-'))
@@ -40,6 +42,11 @@ async function fixture(version = kernel, remoteVersion = remoteLock.version) {
   await file(join(runtime, 'node_modules/ds-harness-remote/dist/index.js'), '// inert Remote fixture')
   await file(join(runtime, 'node_modules/ds-harness-remote/LICENSE'), 'MIT fixture')
   await file(join(runtime, 'myarthub-remote.json'), JSON.stringify({ ...remoteLock, sourceArchiveVerified: true }))
+  await file(join(runtime, 'node_modules/sharp/index.js'), '// sealed fixture')
+  const native = join(runtime, 'node_modules/@img/sharp-win32-x64')
+  await file(join(native, 'package.json'), JSON.stringify({ name: '@img/sharp-win32-x64', exports: { './sharp.node': './lib/sharp.node' } }))
+  await file(join(native, 'lib/sharp.node'), 'inert fixture')
+  if (omit !== 'vips') await file(join(native, 'lib/libvips.dll'), 'inert fixture')
   writeDesktopRuntime(runtime, {
     schemaVersion: 1, version, hostProtocolVersion: DESKTOP_HOST_PROTOCOL_VERSION, nodeVersion, pnpmVersion: '11.28.5',
   }, shared, { platform: 'win32', arch: 'x64' })
@@ -52,6 +59,11 @@ async function fixture(version = kernel, remoteVersion = remoteLock.version) {
     'primary-runtime/dependencies/node/bin/node.exe', 'primary-runtime/dependencies/pnpm/bin/pnpm.mjs',
     'primary-runtime/dependencies/python/python.exe']) await file(join(external, path), 'inert fixture\n')
   await file(join(electron, 'electron.exe'), 'inert fixture\n')
+  await file(join(electron, 'version'), PATCHED_ELECTRON_VERSION)
+  if (omit !== 'receipt') await file(electron + '.focus.json', JSON.stringify({
+    schemaVersion: 1, platform: 'win32', arch: 'x64', version: PATCHED_ELECTRON_VERSION,
+    revision: FOCUS_PATCH_REVISION, sha256: createHash('sha256').update('inert fixture\n').digest('hex'),
+  }))
   return {
     root, runtime, external, electron,
     environment: {
@@ -128,6 +140,28 @@ test('MyArtHub requires explicit prepared input and never defaults to the legacy
   const raw = join(f.root, 'unsealed')
   await mkdir(raw)
   await assert.rejects(createMyArtHubBuilderConfig({ ...f.environment, MYARTHUB_DESKTOP_RUNTIME_DIR: raw }), /desktop-runtime.json/)
+})
+
+test('an incomplete Studio decoder is rejected even when that incomplete tree was sealed', async () => {
+  const { createMyArtHubBuilderConfig } = await import('../electron-builder.config.mjs')
+  const f = await fixture(kernel, remoteLock.version, 'vips')
+  await assert.rejects(createMyArtHubBuilderConfig(f.environment), /sharp runtime/)
+})
+
+test('an absent, mismatched or stale Windows focus record cannot approve an Electron input', async () => {
+  const { createMyArtHubBuilderConfig } = await import('../electron-builder.config.mjs')
+  const unprepared = await fixture(kernel, remoteLock.version, 'receipt')
+  await assert.rejects(createMyArtHubBuilderConfig(unprepared.environment), /focus\.json/)
+  const f = await fixture()
+  const filename = f.electron + '.focus.json'
+  const record = JSON.parse(await readFile(filename, 'utf8'))
+  for (const change of [{ version: '1.0.0' }, { arch: 'arm64' }, { revision: 'previous' }]) {
+    await writeFile(filename, JSON.stringify({ ...record, ...change }))
+    await assert.rejects(createMyArtHubBuilderConfig(f.environment), /focus preparation/)
+  }
+  await writeFile(filename, JSON.stringify(record))
+  await writeFile(join(f.electron, 'electron.exe'), 'a different fixture')
+  await assert.rejects(createMyArtHubBuilderConfig(f.environment), /focus preparation/)
 })
 
 test('packaging refuses a sealed runtime containing an unpinned Remote version', async () => {

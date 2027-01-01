@@ -9,12 +9,15 @@ export class TaskClocks {
   pending = Promise.resolve()
   constructor(file, publish) { this.file=file; this.publish=publish }
   async load() {
-    try {
-      const rows=JSON.parse(await readFile(this.file,'utf8'))
-      for(const [id,deadline] of rows.slice(-512)) {
-        if(isBillingSession(id)&&Number.isSafeInteger(deadline))this.history.set(id,deadline)
-      }
-    } catch { /* Missing history cannot start a task. */ }
+    let rows
+    try { rows = JSON.parse(await readFile(this.file, 'utf8')) }
+    catch { return } // Missing or truncated metadata cannot start a task.
+    if (!Array.isArray(rows)) return
+    for (const row of rows.slice(-512)) {
+      if (!Array.isArray(row) || row.length !== 2) continue
+      const [id, deadline] = row
+      if (isBillingSession(id) && Number.isSafeInteger(deadline) && deadline > 0) this.history.set(id, deadline)
+    }
   }
   save(id,deadline) {
     this.history.delete(id)

@@ -90,12 +90,12 @@ export function siteCatalog(payload) {
   return contentSchema.parse({ schemaVersion: 1, minimumClientVersion, defaults: { text }, models })
 }
 
-const catalogNote = 'Prism Dock /v1/models v5'
+const catalogNote = 'Prism Dock /v1/models v6'
 
-// Refresh legacy caches once. v4 discarded decorated Gemini IDs and some
-// reasoning declarations, and lacked input limits. Offline sessions keep their cache.
+// Refresh older snapshots once. v5 could lose per-route limits or reasoning
+// declarations when adapting older endpoint labels. Keep the cached copy offline.
 export function needsCatalogUpgrade(release) {
-  return /^Prism Dock \/v1\/models(?: v[234])?$/.test(release?.note ?? '')
+  return /^Prism Dock \/v1\/models(?: v[2-5])?$/.test(release?.note ?? '')
 }
 
 export function catalogRelease(content, previous) {
@@ -135,5 +135,3 @@ export async function fetchLoginCatalog(account, fetch, signal, retryEmpty, onPa
     }
   }
 }
-
-

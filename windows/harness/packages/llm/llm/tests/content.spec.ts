@@ -9,7 +9,7 @@ import {
   createToolResultMessage,
   createUserMessage,
   fileHandleText,
-  projectedFileOrigin,
+  LlmAdapter,
   projectFilesToText,
   offloadedImageText,
   projectImagesForTextModel,
@@ -140,6 +140,20 @@ describe('requiredImageOffload', () => {
 })
 
 describe('model-facing image access', () => {
+  it('maps final preview pixels to the coordinate space of each image reference', () => {
+    const ref = image(1).attachment
+    const coordinateSpace = { width: 1440, height: 900 }
+    const screenshot = { ...ref, coordinateSpace }
+    const preview = { width: 1610, height: 1006 }
+    expect(requestImageHandleText(screenshot, preview)).toContain(
+      '<image_resize_notice>Coordinate space 1440x900. Convert preview pixels once using '
+      + 'x = imageX * 1440 / 1610, y = imageY * 900 / 1006.</image_resize_notice>',
+    )
+    expect(requestImageHandleText(screenshot, { width: 960, height: 600 })).toContain('x = imageX * 1440 / 960, y = imageY * 900 / 600')
+    expect(requestImageHandleText(screenshot, coordinateSpace)).toBe(requestImageHandleText(ref, coordinateSpace))
+    expect(requestImageHandleText(ref, preview)).not.toContain('image_resize_notice')
+  })
+
   it('describes the request preview, immutable normalized path, and source uncertainty', () => {
     const attachment = {
       attachmentId: brandString<AttachmentId>(`sha256:${'b'.repeat(64)}`),
@@ -333,12 +347,26 @@ describe('file projection', () => {
     const input: RequestUserInput = { role: 'user', content: [block] }
     const projected = projectFilesToText([input], () => '/copies/review.txt')
     const handle = projected[0]!.content[0]!
-    expect(projectedFileOrigin(handle)).toBe(block.attachment)
-    expect(projectedFileOrigin({ ...handle })).toBeUndefined()
+    expect(LlmAdapter.projectedFileOrigin(handle)).toBe(block.attachment)
+    expect(LlmAdapter.projectedFileOrigin({ ...handle })).toBeUndefined()
     expect(projected).toEqual([
       { role: 'user', content: [{ type: 'text', text: fileHandleText(block.attachment, '/copies/review.txt') }] },
     ])
     expect(input.content).toEqual([block])
+  })
+
+  it('preserves file origins across image projection without granting access to replayed handles', () => {
+    const file = fileBlock('clip.mp4')
+    const screenshot = image(42)
+    const input: RequestUserInput = { role: 'user', content: [file, screenshot] }
+    const handles = projectFilesToText([input], () => undefined)
+    const projected = projectImagesForTextModel(handles)
+    const [handle, placeholder] = projected[0]!.content
+    expect(handle).toBe(handles[0]!.content[0])
+    expect(LlmAdapter.projectedFileOrigin(handle!)).toBe(file.attachment)
+    expect(LlmAdapter.projectedFileOrigin(placeholder!)).toBeUndefined()
+    expect(LlmAdapter.projectedFileOrigin(structuredClone(handle!))).toBeUndefined()
+    expect(JSON.stringify(handle)).toBe(JSON.stringify({ type: 'text', text: fileHandleText(file.attachment, undefined) }))
   })
 
   it('detects file blocks anywhere in message content', () => {

@@ -8,9 +8,9 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Prism Dock keeps chat, local DSH tools, image and video generation, and the library in one desktop workspace. Windows 0.3.5 adds optional software update prompts. It uses DSH 0.3.0-rc.1 and Electron 44.11.5, pinned in [source-lock.json](source-lock.json).
+Prism Dock keeps chat, local DSH tools, usage, image and video generation, and the library in one workspace. Windows 0.3.6 uses DSH 0.4.1-alpha.1 and Electron 44.11.5, pinned in [source-lock.json](source-lock.json). It keeps the opt-in update flow introduced in Windows 0.3.5.
 
-Install this unsigned update manually after exiting Prism Dock. Run the connection test in Network settings to check each site's Windows gateway without signing in. The test only runs on request and expects HTTP 204, not a web page. A successful check does not verify account access or billing.
+Run the connection test in Network settings to check each site's Windows gateway without signing in. The test only runs on request and expects HTTP 204, not a web page. A successful check does not verify account access or billing.
 
 ## Table of Contents
 
@@ -23,6 +23,10 @@ Install this unsigned update manually after exiting Prism Dock. Run the connecti
 ## Client behavior
 
 Prism Dock retains its own Windows app ID, protocol and account directories. The taskbar and tray use the product icon. Closing the workspace hides it; use the Prism Dock tray menu to reopen or quit. Switch between ivory and black in the account menu, or follow the system theme in Settings.
+
+Open **Usage** at the top of the sidebar for the active account on this device. Opening, refreshing and filtering do not contact the site or a model. Explore requests, new input, output, total tokens and cache hit rate by date and model. Request details cover the last 30 local calendar days; status only filters those details. Click a heatmap day to inspect hourly usage or Shift-click a second day to preview a range. Apply it to update the main filters. Older records have daily and model summaries only.
+
+Recording starts with this feature; historical chats are not parsed. Actual retries and follow-up calls count individually. Task queries only update the initial record, and downloads are not counted. Missing metrics are shown as a dash. Usage never estimates charges or stores credentials, message bodies or file contents; other devices are not included.
 
 Network settings are available before login and from account/general settings. Automatic mode prefers explicit proxy environment variables, then Windows system proxy/PAC; manual HTTP/HTTPS CONNECT and direct modes are available. Settings take effect after restart, and proxy passwords use OS-protected storage. Site requests and isolated uploads share the Chromium policy. Personal providers, tools, MCP and subprocesses retain upstream environment-proxy behavior and do not automatically inherit system PAC.
 
@@ -72,7 +76,7 @@ The official desktop main, preload and Host own the workspace, stable `dsh-app:/
 <a id="build-and-verify"></a>
 ## Build and verify
 
-Build the product entry, combined official preload and plugin from the repository root. No dependency reinstall or recursive cleanup is required:
+Start from a prepared workspace with the locked dependencies and the matching DSH artifacts. For a fresh checkout, follow [development setup](../../docs/development.md) and build the kernel first. From the Harness root, build the product entry, combined preload and plugin:
 
 ```powershell
 node apps/myarthub-desktop/scripts/build.mjs
@@ -94,7 +98,7 @@ Review the version, size and notes, then confirm the download or choose **Later*
 The account menu refreshes the model list from `/v1/models` for the current credential. The server determines access, availability and pricing.
 Administrators publish declarative model configuration through the existing desktop configuration page. Users apply a compatible publication from the account menu. The client checks schema, version and checksum and retains a usable local release when an update fails. Server authorization, supply and pricing remain authoritative.
 
-Start every upgrade from the pinned official kernel, desktop main/preload/Host, native integration and builder/installer. Keep only MyArtHub account/protected credentials, model relay/defaults, image billing/receipts and branding in the product layer, using a plugin or a narrowly typed generic distribution hook. Do not maintain another workspace shell or dependency installer template. Record every upstream patch and refresh the complete difference inventory before packaging, then wait for the user's instruction. See [AGENTS.md](AGENTS.md).
+Start every upgrade from the pinned official kernel, desktop main/preload/Host, native integration and builder/installer. Keep Prism Dock accounts and protected credentials, model routing, local usage, media receipts and branding in the product layer, using a plugin or a narrowly typed generic distribution hook. Do not maintain another workspace shell or dependency installer template. Record every upstream patch and refresh the complete difference inventory before packaging, then wait for the user's instruction. See [AGENTS.md](AGENTS.md).
 
 Qualify plugin APIs, three text protocols, local tools, Office, lifecycle and installed UI before changing the source lock. Keep binary release changes separate from model publications. Preserve license notices and previous artifacts. Rollback requires its own login and data-preservation checks.
 
@@ -109,7 +113,7 @@ The [historical implementation log](../../docs/dev-loop-runs/2026-10-19-official
 
 For the legacy conversation tool only: Image editing requires an edit-capable official model. Each output accepts ten reference images plus one independent mask, and each batch produces at most ten outputs. An in-client mask brush is not provided. Upload a prepared mask through the conversation. Local fixtures verify the desktop workflow, not real provider editing quality.
 
-The repository-wide documentation checks are not all passing. The private JavaScript plugin has no TypeScript source entry or package-group ownership page for the upstream catalog generators. The repository-reference check rejects the exact upstream commit required by this distribution. A documentation-site test also failed with Windows symlink permission error EPERM. Assembly qualification and installed-file verification are separate evidence; publishing this source for review does not qualify every repository gate.
+This distribution builds its private plugin with the desktop app. The upstream public package, source entry and catalog checks do not all cover this layout. Test the actual plugin and sealed runtime separately. Passing the documentation and desktop checks alone does not qualify an installer for distribution.
 
 ## Dev Note
 

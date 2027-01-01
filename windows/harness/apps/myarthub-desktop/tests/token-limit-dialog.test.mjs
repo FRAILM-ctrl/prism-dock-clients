@@ -223,6 +223,29 @@ test('the menu shows the inherited window and clearing overrides never clears th
   assert.deepEqual(calls.at(-1), ['limits-save', { ...route, preferred: {} }, settings.version])
 })
 
+test('a smaller route previews clamped saved values until the user clears the overrides', async t => {
+  const { ui, button, open, edit, click, calls } = await mount(t, {
+    read: () => ({
+      ...settings, caps: { ...settings.caps, defaultContextWindow: 128000 },
+      preferred: { contextWindow: 400000, maxOutputTokens: 48000 },
+    }),
+  })
+  await open()
+  assert.equal(ui.getByLabelText('上下文长度').value, '400000')
+  assert.equal(ui.getByLabelText('上下文长度').placeholder, '300000')
+  assert.equal(ui.getByLabelText('最大输入').placeholder, '268000')
+  assert.ok(ui.getByText('不能超过上限 32,000'))
+  assert.equal(button('保存').disabled, true)
+  await click(button('保存'))
+  assert.deepEqual(calls, [['limits-read', route]])
+  edit('上下文长度', '')
+  assert.equal(ui.getByLabelText('上下文长度').placeholder, '128000')
+  assert.equal(ui.getByLabelText('最大输入').placeholder, '96000')
+  edit('最大输出', '')
+  assert.equal(ui.getByLabelText('最大输入').placeholder, '128000')
+  assert.equal(button('保存').disabled, false)
+})
+
 test('model menu tracks locale and route, excluding non-Prism and unavailable selections', async t => {
   const { ui, directory, locale, render, open, calls, dismiss } = await mount(t)
   assert.equal(ui.getByRole('menuitem', { name: '上下文与输出' }).getAttribute('aria-haspopup'), 'dialog')

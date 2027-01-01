@@ -121,6 +121,8 @@ export class ProductNetwork {
     const {raw,sent,tasks,mode}=this.transfer
     return {optimization:mode,traffic:{raw,sent,tasks},...this.store.projection(),activeSource:this.configurationError?'invalid':this.active.source,pendingRestart:this.pendingRestart,configurationError:this.configurationError} }
   async save(input) {
+    // An invalid environment would leave the next launch without a usable route.
+    if(input?.mode==='auto') resolveBusinessPolicy(input,this.environment)
     await this.store.save(input)
     const mode=this.store.current.optimization??'auto'
     if(this.transfer.mode!==mode){

@@ -16,8 +16,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, TestRemote, TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionFixture } from '@deepseek-ai/dsh-client-test-runtime'
 import { IconGoalOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { ClientSessionContext, ConsumeTokenRequest, InputTriggerPick, InputTriggerSource, SubmitAttachment } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import type { CommandContribution, CommandDecoration, PopupSelectSpec, SelectOption } from '../src/client/contract.ts'
+import type { ClientSessionContext, CommandClaim, ConsumeTokenRequest, InputTriggerPick, InputTriggerSource, SubmitAttachment } from '@deepseek-ai/dsh-client-input-trigger/client'
+import type { CommandContribution, CommandDecoration, PopupSelectSpec, SelectOption } from '@deepseek-ai/dsh-client-commands/client'
 import type { CommandDescriptor } from '../src/client/directory.ts'
 import { CommandUiRuntime } from '../src/client/service.ts'
 import { en, zh, type CommandKey } from '../src/client/locales.ts'
@@ -133,7 +133,7 @@ async function bench(opts: BenchOptions = {}) {
   mint('s2')
   if (opts.addressed !== undefined) mint(opts.addressed)
   const remote = Object.assign(new TestRemote(ctx), { commands: commandsRemote })
-  ctx.provide('remote.commands', commandsRemote)
+  ctx.provide('remote:commands', commandsRemote)
   const executions: Array<{ sessionId: SessionId; name: string; result: CommandResult }> = []
   ctx.on('command/executed', (sessionId, name, result) => {
     executions.push({ sessionId, name, result })
@@ -152,9 +152,10 @@ async function bench(opts: BenchOptions = {}) {
       }),
     },
   })
-  const fiber = ctx.plugin(CommandUiRuntime)
+  const fiber = ctx.use(CommandUiRuntime)
   await fiber.await()
-  const command = ctx.get('commandUi') as CommandUiRuntime
+  const command = ctx.get('commandUi')
+  if (!(command instanceof CommandUiRuntime)) throw new Error('command provider not mounted')
   const source = registered.get('/ command')
   if (source === undefined) throw new Error('command source not registered')
   /** Warm one session's catalog through the source's own candidate pull. */
@@ -494,6 +495,33 @@ describe('candidates', () => {
       await outcome.claim.submit('128k', new Context(), [])
       expect(submit).toHaveBeenCalledTimes(1)
       expect(executeCalls).toEqual([])
+    })
+
+    it('keeps a typed local command out of the prompt when the route is unavailable', async () => {
+      const { command, source, listCalls, executeCalls, mint } = await bench()
+      const session = proj('s1')
+      const signal = new AbortController().signal
+      const submit = vi.fn<CommandClaim['submit']>(async () => ({ kind: 'error' as const, text: 'Route unavailable' }))
+      const dispose = command.register({
+        name: 'context', available: () => false,
+        ui: {
+          kind: 'localInput',
+          claim: (_session, token) => ({ name: 'context', token: token + ' ', submit }),
+        },
+      })
+      expect(menuPick(source, 'context', session)).toBeUndefined()
+      expect(await source.matchClaim!(session, '/context', signal)).toHaveProperty('token', '/context ')
+      const result = await source.matchEnter!(session, '/context 128000', signal, { attachments: 0 })
+      if (result === undefined || result === 'handled' || !('claim' in result)) throw new Error('expected local claim')
+      expect(submit).not.toHaveBeenCalled()
+      const { ctx } = mint('s1')
+      await expect(result.claim.submit('128000', ctx, [])).resolves.toEqual({ kind: 'error', text: 'Route unavailable' })
+      expect(submit).toHaveBeenCalledExactlyOnceWith('128000', ctx, [])
+      expect(listCalls).toEqual([])
+      expect(executeCalls).toEqual([])
+      expect(await source.candidates(session, req('context'))).toEqual([])
+      dispose()
+      expect(source.matchSpace!(session, '/context')).toBeUndefined()
     })
 
     it('an action contribution: the menu pick consumes the span and runs it; bare enter runs it even with attachments; an argued line misses', async () => {

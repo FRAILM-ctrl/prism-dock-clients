@@ -12,6 +12,7 @@ import { JSDOM } from 'jsdom'
 import * as update from '../src/software-update.mjs'
 import * as release from '../src/update-release.mjs'
 import * as identity from '../src/product-identity.mjs'
+import * as profile from '../src/profile.mjs'
 
 const requireUI = createRequire(new URL('../../../packages/client/ui-primitives/package.json', import.meta.url))
 const React = requireUI('react')
@@ -55,8 +56,9 @@ for (const mode of ['site', 'key']) {
           return { fetch: async (url, init) => { requests.push([url, init]); return new Response('invalid') } }
         }
       } },
+      './profile.mjs': profile,
       './services.mjs': {
-        createMyArtHubServices: async () => ({ context: { home: root }, onWindow() {}, onHostStopping() {} }),
+        createMyArtHubServices: async () => ({ context: { home: root, profile: join(root, 'profiles', 'desktop') }, onWindow() {}, onHostStopping() {} }),
       },
     }
     const resolve = id => id.startsWith('node:') ? requireUI(id) : dependencies[id] ?? {}

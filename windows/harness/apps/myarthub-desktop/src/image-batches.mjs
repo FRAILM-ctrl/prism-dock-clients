@@ -82,3 +82,42 @@ export function imageBatchView(root, children) {
     ...(only ? { operation: only.operation, reference: only.reference, references: only.references, mask: only.mask, prompt: only.prompt } : {}),
     children, images }
 }
+
+/** Restore a previously recorded tool result without querying a provider or changing its receipt.
+ * @param identity Current conversation and original operation or legacy task identity.
+ * @param deps Current account's indexes and loopback preview allocator.
+ * @returns An owned, ordered projection. Missing children never hide their successful siblings.
+ */
+export function localImageView({ sessionId, operationId, taskId }, { accountId, receipts, batches, historyPreview }) {
+  const owned = record => record && record.accountId === accountId && record.sessionId === sessionId
+  if (!sessionId || typeof sessionId !== 'string') throw new Error('对话标识无效')
+  if (taskId !== undefined) operationId = receipts.task(sessionId, taskId).operationId
+  if (!operationId || typeof operationId !== 'string') throw new Error('图片操作标识无效')
+  const entry = receipts.records.get(operationId)?.record
+  const batch = batches.records.get(operationId) ?? (owned(entry) && entry.batchId ? batches.records.get(entry.batchId) : undefined)
+  const project = record => {
+    const { operationId, taskId, state: saved, startedAt, elapsedMs, images } = imageRecordView(record)
+    // A persisted queued/running status is not evidence of a live observer after restart.
+    const state = ['succeeded', 'failed', 'cancelled', 'uploaded', 'not-submitted', 'upload-unknown'].includes(saved)
+      ? saved : ['rejected', 'expired'].includes(saved) ? 'failed' : saved === 'canceled' ? 'cancelled' : 'unknown'
+    return { sessionId, operationId, taskId, state, startedAt, elapsedMs, images: images.map(({ assetId }) => {
+      try { return historyPreview(assetId) }
+      catch { return { assetId } }
+    }) }
+  }
+  if (!batch) {
+    if (!owned(entry) || entry.operationId !== operationId || entry.batchId) throw new Error('原图片记录不可用')
+    return project(entry)
+  }
+  const root = batches.validate(batch.record, batch.file)
+  if (!owned(root) || (root.operationId !== operationId && root.childIds[entry?.childIndex] !== operationId)) throw new Error('原批次记录不可用')
+  const children = root.childIds.map((id, index) => {
+    const child = receipts.records.get(id)?.record
+    if (!owned(child) || child.operationId !== id || child.childIndex !== index ||
+      child.batchId !== root.operationId || child.userMessageId !== root.humanId) {
+      return { operationId: id, sessionId, state: 'unknown', images: [] }
+    }
+    return project(child)
+  })
+  return imageBatchView({ ...root, error: undefined, phase: 'complete' }, children)
+}

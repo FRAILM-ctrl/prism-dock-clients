@@ -1,12 +1,12 @@
-# MyArtHub Desktop
+# Prism Dock for Windows
 
 English | [中文](README.zh.md)
 
-MyArtHub Desktop **0.2.1** is a Windows x64 client based on DeepSeek Harness **0.2.2-rc.2**. This repository contains the desktop client and its harness source.
+This Windows x64 development tree integrates Prism Dock with DeepSeek Harness **0.4.1-alpha.1**. It is based on MyArtHub Desktop and retains its package names. The kernel tag is not a Prism Dock release.
 
-[Client documentation](apps/myarthub-desktop/README.md) · [Windows packaging](apps/myarthub-desktop/PACKAGING.md) · [Updates and publishing](apps/myarthub-desktop/UPDATES.md) · [Gitee releases](https://gitee.com/myarthub/myarthub-harness/releases)
+[Client documentation](apps/myarthub-desktop/README.md) · [Distribution notes](DISTRIBUTION.md) · [Source pin](apps/myarthub-desktop/source-lock.json)
 
-The client reads the stable Windows update feed from R2; this repository's `updates` branch provides the compatibility feed for older clients. Image batches submit one independent request for each image.
+The desktop uses its own update manifest. Downloads require consent and verification. Local usage tracks individual requests, including a separate request for each generated image in a batch.
 
 ## DeepSeek Harness upstream
 

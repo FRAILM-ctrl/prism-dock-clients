@@ -33,7 +33,7 @@ export function attachSoftwareUpdate({ window, dialog, shell, powerMonitor, open
   const contents = window.webContents
   const ipc = contents.ipc
   let state = { phase: enabled ? 'idle' : 'disabled' }
-  let release, saved, lifetime, download, session, pending, checking, timer
+  let release, saved, lifetime, download, session, pending, checking, timer, stopping
   let delayElapsed = false
 
   const trusted = frame => !window.isDestroyed() && !contents.isDestroyed() && frame && frame === contents.mainFrame
@@ -135,7 +135,7 @@ export function attachSoftwareUpdate({ window, dialog, shell, powerMonitor, open
       } else if (attempt.manual && foreground()) {
         await confirmDownload()
       } else {
-        offer()
+        offer(attempt.dismissedVersion !== release.version)
       }
     } catch (error) {
       if (attempt.manual) {
@@ -163,18 +163,25 @@ export function attachSoftwareUpdate({ window, dialog, shell, powerMonitor, open
   }
 
   async function stop() {
+    if (stopping) return stopping
     if (!lifetime) return
     lifetime.abort()
     clearTimeout(timer)
     delayElapsed = false
-    await pending
-    lifetime = release = saved = undefined
-    state = { phase: 'idle' }
+    stopping = Promise.resolve(pending).finally(() => {
+      lifetime = release = saved = stopping = undefined
+      state = { phase: 'idle' }
+    })
+    return stopping
   }
 
   ipc.handle(channel, async (event, action, ...extra) => {
     if (event.sender !== contents || !trusted(event.senderFrame) || extra.length) return
     if (action === 'read') {
+      if (stopping) {
+        await stopping
+        if (!trusted(event.senderFrame)) return
+      }
       if (enabled && !lifetime) {
         lifetime = new AbortController()
         schedule(6_000)
@@ -187,6 +194,7 @@ export function attachSoftwareUpdate({ window, dialog, shell, powerMonitor, open
       return
     }
     if (action === 'later' && state.show && state.phase !== 'downloading') {
+      if (checking && state.phase === 'available') checking.dismissedVersion = state.version
       publish({ ...state, show: false })
       return
     }

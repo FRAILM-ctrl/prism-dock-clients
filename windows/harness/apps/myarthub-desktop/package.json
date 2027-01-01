@@ -1,6 +1,6 @@
 {
   "name": "@myarthub/desktop",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "private": true,
   "type": "module",
   "main": "lib/main.mjs",
@@ -40,7 +40,6 @@
     "@deepseek-ai/dsh-sandbox": "workspace:*",
     "@deepseek-ai/dsh-session-persistence": "workspace:*",
     "@deepseek-ai/cordis-plugin-group": "workspace:~",
-    "@deepseek-ai/dsh-workflow": "workspace:*",
     "@deepseek-ai/dsh-attachment": "workspace:*",
     "@deepseek-ai/dsh-util-time": "workspace:*",
     "@deepseek-ai/dsh-compaction": "workspace:*",
@@ -59,8 +58,7 @@
     "@deepseek-ai/dsh-client-ui-primitives": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-client-store": "workspace:*",
-    "@deepseek-ai/dsh-sdk-protocol": "workspace:*",
-    "@deepseek-ai/dsh-hook-protocol": "workspace:*"
+    "@deepseek-ai/dsh-sdk-protocol": "workspace:*"
   },
   "devDependencies": {
     "electron": "44.11.5",

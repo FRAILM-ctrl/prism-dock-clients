@@ -1,5 +1,12 @@
+import { join } from 'node:path'
 import { defineConfig } from 'tsdown'
+import { buildBrowserFactory } from '../../../apps/myarthub-desktop/scripts/build-client.mjs'
 
-// The native assembly builds this private JavaScript plugin and its browser factory together.
-// A package-local empty entry excludes it from DSH's generated-TypeScript workspace pass.
-export default defineConfig({ entry: '', clean: false, plugins: [] })
+// This private JS plugin has no generated TypeScript entry. Its browser file
+// must already exist when DSH records the complete client artifact digest.
+export default defineConfig(async ({ env }) => {
+  if (env?.DSH_BUILD_FACE === 'client') {
+    await buildBrowserFactory(join(import.meta.dirname, 'lib'))
+  }
+  return { entry: '', clean: false, plugins: [] }
+})

@@ -18,6 +18,22 @@ export function endpointProtocols(types) {
   return new Set(Object.keys(protocols).filter(key => protocols[key].some(type => types.has(type))))
 }
 
+/**
+ * Older catalogs label Astra as openai even though the desktop selects Responses.
+ * @param entries Catalog rows for one exact public model ID.
+ * @param protocol Selected protocol.
+ * @returns Shared and matching rows, preferring explicit Responses over legacy OpenAI rows.
+ */
+export function protocolRows(entries, protocol) {
+  const matches = type => protocols[protocol].includes(type)
+  const legacyAstra = protocol === 'responses' && /^gpt-6\.3-astra(?:-sale)?(?:@|$)/.test(entries[0]?.id)
+    && !entries.some(row => row.supported_endpoint_types?.some(matches))
+  return entries.filter(row => {
+    const types = row.supported_endpoint_types
+    return !types?.length || types.some(matches) || (legacyAstra && types.includes('openai'))
+  })
+}
+
 export function normalizedModelId(publicId) {
   return publicId.split('@', 1)[0].toLowerCase()
     .replace(/^(?:models|openai|anthropic|google|xai|deepseek|minimax|moonshotai|zai|xiaomi|stepfun)\//, '')
@@ -142,9 +158,8 @@ function * effortLists(row) {
 // when another row for this model supplies a list of supported levels.
 export function readEffortHints(entries, capabilities, protocol) {
   let permitted
-  for (const entry of entries) {
-    const types = entry.supported_endpoint_types
-    if (types?.length && !endpointProtocols(new Set(types)).has(protocol)) continue
+  for (const entry of protocolRows(entries, protocol)) {
+    if (protocol === 'responses' && entry.capabilities?.persistent === true) capabilities.persistent ??= true
     for (const source of [entry, entry.capabilities]) {
       if (!source) continue
       if (source.reasoning === false || source.reasoning?.supported === false || source.supports_reasoning === false ||

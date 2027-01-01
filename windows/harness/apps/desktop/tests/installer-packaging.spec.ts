@@ -8,7 +8,11 @@ import { AppInfo, Packager } from 'app-builder-lib'
 import { expandMacro } from 'app-builder-lib/out/util/macroExpander.js'
 import { describe, expect, it, vi } from 'vitest'
 
-const { execute, write } = vi.hoisted(() => ({ execute: vi.fn(async () => undefined), write: vi.fn(async () => undefined) }))
+const { execute, write } = vi.hoisted(() => ({
+  execute: vi.fn<(command: string, args: string[], options: { env: NodeJS.ProcessEnv }) => Promise<void>>()
+    .mockResolvedValue(undefined),
+  write: vi.fn(async () => undefined),
+}))
 vi.mock('node:child_process', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:child_process')>()
   const { promisify } = await import('node:util')
@@ -23,7 +27,7 @@ describe('installer preparation preserves application dependencies', () => {
   it('stages a local Linux AppImage with a named executable and no publish provider', async () => {
     const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
     const config = createElectronBuilderConfig({ DSH_DESKTOP_APP_ID: 'com.deepseek.harness', DSH_DESKTOP_UNSIGNED: '1' }, 'linux', 'x64')
-    expect(config).toMatchObject({ toolsets: { appimage: '1.0.3' }, linux: { target: ['AppImage'], executableName: 'deepseek-harness', executableArgs: [] }, publish: null })
+    expect(config).toMatchObject({ toolsets: { appimage: '1.0.3' }, linux: { syncDesktopName: true, target: ['AppImage'], executableName: 'deepseek-harness', executableArgs: [] }, publish: null })
     expect(config.files).toContainEqual(expect.objectContaining({ to: 'dsh' }))
     expect(config.files).toContainEqual(expect.objectContaining({ to: 'dsh/node_modules' }))
     expect(config.extraResources).not.toContainEqual(expect.objectContaining({ to: 'dsh' }))
@@ -167,8 +171,7 @@ describe('installer preparation preserves application dependencies', () => {
         DSH_DESKTOP_APP_ID: 'top.myarthub.desktop', DSH_DESKTOP_UNSIGNED: '1',
       }, 'win32', 'x64', undefined, undefined, { policy: false })
       await config.beforeBuild()
-      const calls = execute.mock.calls as unknown as [string, string[], { env: NodeJS.ProcessEnv }][]
-      const childEnvironment = Object.fromEntries(Object.entries(calls[0]![2].env)
+      const childEnvironment = Object.fromEntries(Object.entries(execute.mock.calls[0]![2].env)
         .map(([name, value]) => [name.toUpperCase(), value]))
       expect(childEnvironment).toMatchObject({
         COMSPEC: 'C:\\Windows\\System32\\cmd.exe', 'PROGRAMFILES(X86)': 'C:\\Program Files (x86)',

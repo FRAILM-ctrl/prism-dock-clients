@@ -1,4 +1,8 @@
-# MyArtHub Windows Packaging
+# Prism Dock Windows packaging
+
+Prism Dock 0.3.6 keeps the identity in src/product-identity.mjs. Its unsigned Windows x64 installer uses a separate, signed update manifest and requires user confirmation. See [the desktop guide](README.md). The MyArtHub identifiers and feed URLs below are historical and must not be used to publish Prism Dock.
+
+## MyArtHub packaging history
 
 The distribution uses the official Desktop electron-builder 26.17.0 factory, ASAR verification, directory-installer and NSIS hooks. The product include supplies only MyArtHub artwork locations and the user-data retention setting. It does not maintain a private copy of the installer template. The old `electron-builder.json` and direct-extraction generator are retired. `copy-host-runtime.cjs` and `finish-win-resources.mjs` explicitly refuse execution.
 
@@ -10,7 +14,7 @@ This entry produces unsigned internal NSIS installers or unpacked applications. 
 
 ## Prepared Inputs
 
-Download the pinned LGPL shared archive identified in media-lock.json. Run `node apps/myarthub-desktop/scripts/prepare-media.mjs <archive.zip>` before packaging. Keep the DLLs, license and provenance with the executable. Rebuild the host library and desktop plugin together when changing file projection.
+Download the pinned LGPL shared archive identified in media-lock.json. Run `node apps/myarthub-desktop/scripts/prepare-media.mjs <archive.zip>` before packaging. Keep the DLLs, license and archive source record with the executable. Rebuild the host library and desktop plugin together when changing file projection.
 
 Preparation and packaging are separate. No preparation script is invoked automatically, and existing caches do not become qualified inputs merely by being present.
 
@@ -38,6 +42,8 @@ Supply all four absolute paths through the environment or the matching CLI optio
 The dsh directory must carry the official `desktop-runtime.json`, including the locked kernel release, platform, architecture, shared-package metadata and final-file inventory. The official verifier checks it before configuration reaches electron-builder. Include both private Host entries, `lib/index.js` and `lib/cli.js`. Place prepared runtime sources inside this application directory so the official ASAR hook can use them in place.
 
 The external runtime must include `versions.json`, `bin/node.cmd`, `cli/bin/dsh.cmd`, `cli/command-manager.js`, `cli/command-path.ps1`, and `primary-runtime/runtime.json` with its Node, pnpm and Python entries. Product identity and platform metadata are checked. These metadata and existence checks do not establish executable behavior or payload-byte integrity; runtime and Office execution checks remain separate.
+
+Use the official Windows x64 Electron preparation for this kernel. Keep the adjacent `<electron-directory>.focus.json` with that exact distribution. The builder pairs its platform, Electron version, focus revision and executable SHA-256 with the input. This receipt detects a stale or mixed stage; it is not a vendor signature. The sealed DSH must also contain the Windows sharp module and its DLLs for Studio. Verify native loading separately in the release candidate.
 
 The wrapper creates no stage and removes no directory. It refuses an existing output or output beneath a prepared input. It does not invoke `package-target`, `prepare-runtime`, `prepare-dsh`, or their recursive cleanup paths. Select a new stage and retain failed evidence; cleanup needs its own explicit authorization.
 

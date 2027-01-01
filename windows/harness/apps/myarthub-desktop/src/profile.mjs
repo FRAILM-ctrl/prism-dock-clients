@@ -1,5 +1,6 @@
 /** Preserve user-installed profile dependencies and bundles while ensuring the owned distribution is present. */
-import { mkdir, mkdtemp, lstat, readlink, readFile, writeFile, symlink, unlink, rename, realpath } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { link, mkdir, mkdtemp, lstat, open, readlink, readFile, writeFile, symlink, unlink, rename, realpath } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { isMap, isSeq, isScalar, parseDocument } from 'yaml'
 
@@ -7,6 +8,99 @@ const product = '@myarthub/desktop-plugin'
 const remote = 'ds-harness-remote'
 const ownedBundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', product]
 const backupName = 'cordis.patch.myarthub-legacy.backup'
+
+async function readManifest(filename) {
+  let stat
+  try { stat = await lstat(filename, { bigint: true }) }
+  catch (error) { if (error.code === 'ENOENT') return; throw error }
+  if (!stat.isFile()) throw new Error('工作区 package.json 不是普通文件，未修改')
+  return { stat, bytes: await readFile(filename) }
+}
+
+function parseManifest({ bytes }) {
+  // A truncated JSON string may end partway through a UTF-8 character.
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+  const source = decoder.decode(bytes, { stream: true })
+  let value
+  try { value = JSON.parse(source) }
+  catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    if (!error.message.startsWith('Unterminated string')) decoder.decode()
+    // V8 reports a missing delimiter at the end offset, not always as "Unexpected end".
+    const position = / at position (\d+)(?: \(line \d+ column \d+\))?$/.exec(error.message)
+    if (error.message === 'Unexpected end of JSON input' || Number(position?.[1]) === source.length) return null
+    throw new Error('工作区 package.json 无法解析，请检查原文件后重试')
+  }
+  decoder.decode() // Never accept a complete JSON value followed by an incomplete character.
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+  return value
+}
+
+async function requireUnchanged(filename, original) {
+  const current = await readManifest(filename)
+  if (!current || current.stat.dev !== original.stat.dev || current.stat.ino !== original.stat.ino ||
+      current.stat.mtimeNs !== original.stat.mtimeNs || !current.bytes.equals(original.bytes)) {
+    throw new Error('工作区 package.json 已变化，请重新检查后重试')
+  }
+}
+
+/**
+ * Before DSH applyRelease, set aside only a truncated or non-object profile manifest.
+ * @param {string} profile The signed-in account's desktop profile directory.
+ * @param {() => Promise<boolean>} confirm Ask once before changing the profile; only true authorizes recovery.
+ * @returns {Promise<boolean>} True to continue (including absent or valid), false to stop on refusal.
+ * Read errors, ambiguous syntax, backup failures and concurrent edits reject startup.
+ */
+export async function recoverProductProfile(profile, confirm) {
+  const filename = join(profile, 'package.json')
+  const original = await readManifest(filename)
+  if (!original || parseManifest(original) !== null) return true
+  if (await confirm() !== true) return false
+  await requireUnchanged(filename, original)
+
+  const folder = await mkdtemp(join(profile, '.myarthub-profile-backup-'))
+  const backup = join(folder, 'package.json')
+  await writeFile(backup, original.bytes, { flag: 'wx', mode: 0o600, flush: true })
+  if (!(await readFile(backup)).equals(original.bytes)) throw new Error('工作区清单备份校验失败，原文件已保留')
+
+  // A rename captures even a replacement racing the last check. Never unlink the live path.
+  await requireUnchanged(filename, original)
+  const retired = join(folder, 'retired')
+  await rename(filename, retired)
+  try { await requireUnchanged(retired, original) }
+  catch (error) {
+    // Restore only into a vacant name. On conflict both files remain available.
+    await link(retired, filename)
+    await unlink(retired)
+    throw error
+  }
+  await unlink(retired)
+  if (await readManifest(filename)) throw new Error('工作区 package.json 已重新创建，未覆盖新文件，请重试')
+  return true
+}
+
+async function writeManifest(filename, original, manifest) {
+  const bytes = Buffer.from(JSON.stringify(manifest, null, 2) + '\n')
+  if (original?.bytes.equals(bytes)) return requireUnchanged(filename, original)
+  const temporary = filename + '.' + randomUUID() + '.tmp'
+  const file = await open(temporary, 'wx', 0o600)
+  let renamed = false
+  try {
+    try {
+      await file.writeFile(bytes)
+      await file.sync()
+    } finally { await file.close() }
+    if (!original) {
+      await link(temporary, filename)
+      return
+    }
+    await requireUnchanged(filename, original)
+    await rename(temporary, filename)
+    renamed = true
+  } finally {
+    if (!renamed) await unlink(temporary)
+  }
+}
 
 export function mergeProfile(current, pluginDirectory, remoteDirectory) {
   const selected = current?.dsh?.profile?.bundles
@@ -167,13 +261,13 @@ async function migrateUserPatch(profile) {
  */
 export async function ensureProductProfile(profile, pluginDirectory, remoteDirectory) {
   await mkdir(profile, { recursive: true })
-  await migrateUserPatch(profile)
-  let current
   const filename = join(profile, 'package.json')
-  try { current = JSON.parse(await readFile(filename, 'utf8')) }
-  catch (error) { if (error.code !== 'ENOENT') throw error }
+  const original = await readManifest(filename)
+  const current = original && parseManifest(original)
+  if (current === null) throw new Error('工作区 package.json 损坏，原文件已保留，请重新启动后确认恢复')
   const merged = mergeProfile(current, pluginDirectory, remoteDirectory)
+  await migrateUserPatch(profile)
   await ensureOwnedPluginLink(profile, pluginDirectory)
   if (remoteDirectory) await ensureBundleLink(profile, remote, remoteDirectory)
-  await writeFile(filename, JSON.stringify(merged, null, 2) + '\n', { mode: 0o600 })
+  await writeManifest(filename, original, merged)
 }

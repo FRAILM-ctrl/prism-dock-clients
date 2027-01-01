@@ -45,7 +45,7 @@ function deferred() {
   return { promise, resolve, reject }
 }
 
-async function renderCard(t, { language = 'en', saveImage = async () => ({ status: 'saved' }), openBrowserPage = async () => {}, panel, currentTask = task, operationResult = { ...task, images: [image('asset-a', 'a')] }, operationError, metadata = { sessionId: 'session-a', taskId: 'task-a' }, reply } = {}) {
+async function renderCard(t, { language = 'en', saveImage = async () => ({ status: 'saved' }), openBrowserPage = async () => {}, panel, currentTask = task, operationResult = { ...task, images: [image('asset-a', 'a')] }, localResult, operationError, metadata = { sessionId: 'session-a', taskId: 'task-a' }, reply } = {}) {
   const dom = new JSDOM('<!doctype html><html><head></head><body><div id="root"></div></body></html>', { url: 'http://127.0.0.1/', pretendToBeVisual: true })
   // JSDOM has no layout observer; rendered geometry is checked by the Electron proof.
   dom.window.ResizeObserver = class { observe() {} disconnect() {} }
@@ -61,9 +61,10 @@ async function renderCard(t, { language = 'en', saveImage = async () => ({ statu
       assert.equal(sessionId, 'session-a'); assert.equal(taskId, 'task-a')
       return currentTask
     },
-    imageOperation: async (sessionId, operationId) => {
+    imageOperation: async (sessionId, operationId, options) => {
       assert.equal(sessionId, 'session-a'); assert.equal(operationId, 'operation-a')
       queries.push([sessionId, operationId])
+      if (options?.localOnly && localResult) return localResult()
       if (operationError) throw operationError
       return operationResult
     },
@@ -299,7 +300,9 @@ for (const [panel,label] of [['myarthub-images','图像'],['myarthub-videos','�
     assert.equal(ui.document.querySelector('h1').textContent,label)
     assert.deepEqual(ui.browserCalls, [])
     assert.deepEqual(ui.panels, [])
-    assert.equal(ui.slots.filter(slot => slot.options.name === 'sidebar.panellist').length, 3)
+    const entries = ui.slots.filter(slot => slot.options.name === 'sidebar.panellist')
+    assert.deepEqual(entries.sort((a, b) => a.options.order - b.options.order).map(slot => slot.options.id),
+      ['prism-usage', 'myarthub-images', 'myarthub-videos', 'myarthub-canvas'])
     await ui.render()
     assert.equal(ui.browserCalls.length, 0)
     await ui.click(ui.button('返回对话'))
@@ -415,6 +418,71 @@ test('a partial batch JSON result exposes only its successful assets on the clos
   await ui.click(ui.button('Download image'))
   assert.deepEqual(ui.saves, [['session-a', 'asset-a']])
   assert.equal(ui.document.querySelector('.mah-card'), null)
+})
+
+const pendingBatch = { ...partialBatch, state: 'unknown', images: [], succeededCount: 0, children: [] }
+const completedBatch = { ...partialBatch, state: 'succeeded', succeededCount: 3, recoverable: false,
+  images: [image('asset-a', 'a'), image('asset-b', 'b'), image('asset-c', 'c')], children: [] }
+
+test('a historical unknown batch restores from local receipts with no provider lookup', async t => {
+  let reads = 0
+  const ui = await renderCard(t, { currentTask: null, metadata: pendingBatch, localResult: () => { reads++; return completedBatch },
+    operationError: new Error('a live query is not allowed') })
+  assert.equal(reads, 1)
+  assert.equal(ui.queries.length, 1)
+  assert.equal(ui.document.querySelectorAll('img').length, 3)
+  assert.equal(ui.document.querySelector('[data-action="query-image-operation"]'), null)
+  await ui.click(ui.button('Save locally', 2))
+  assert.deepEqual(ui.saves, [['session-a', 'asset-c']])
+  await ui.render({ sessionId: 'session-b' })
+  assert.equal(ui.document.querySelectorAll('[data-action="save-image"]').length, 0)
+  assert.equal(ui.queries.length, 1)
+})
+
+test('a resolved query with child errors reports safe failure and never loses already available images', async t => {
+  const manual = deferred()
+  const ui = await renderCard(t, { currentTask: null, metadata: pendingBatch, localResult: () => partialBatch, operationResult: manual.promise })
+  const query = ui.button('Check original task')
+  await ui.click(query, 2)
+  assert.equal(query.disabled, true)
+  assert.equal(ui.queries.length, 2)
+  await act(async () => { manual.resolve({ ...partialBatch, children: [{ state: 'unknown', error: 'private-fixture' }] }); await manual.promise })
+  assert.equal(query.disabled, false)
+  assert.match(ui.document.body.textContent, /Could not check the original operation/)
+  assert.doesNotMatch(ui.document.body.textContent, /private-fixture/)
+  assert.equal(ui.document.querySelectorAll('[data-action="save-image"]').length, 1)
+  await ui.emitState({ tasks: [completedBatch] })
+  assert.equal(ui.document.querySelectorAll('[data-action="save-image"]').length, 3)
+  assert.equal(ui.document.querySelector('[data-action="query-image-operation"]'), null)
+  assert.doesNotMatch(ui.document.body.textContent, /Could not check the original operation/)
+})
+
+test('a folded error reply uses its own recovered batch, never an adjacent session or stale preview', async t => {
+  const snapshot = replySnapshot({ error: true })
+  snapshot.nodes.get('new-tool').data.root.meta = pendingBatch
+  const ui = await renderCard(t, { reply: { messageId: 'new-reply', snapshot }, currentTask: { ...completedBatch, sessionId: 'other' },
+    localResult: () => partialBatch })
+  assert.equal(ui.queries.length, 1)
+  await ui.click(ui.button('Download image'))
+  assert.deepEqual(ui.saves, [['session-a', 'asset-a']])
+  await ui.emitState({ tasks: [completedBatch] })
+  await ui.click(ui.button('Download image'))
+  assert.equal(ui.document.querySelectorAll('[role="menuitem"]').length, 3)
+  await ui.click(ui.button('Image 3'))
+  assert.deepEqual(ui.saves.at(-1), ['session-a', 'asset-c'])
+  await ui.render({ sessionId: 'other' })
+  assert.equal(ui.button('Download image'), undefined)
+  assert.equal(ui.queries.length, 1)
+})
+
+test('a manual read takes precedence over a delayed local snapshot', async t => {
+  const original = deferred()
+  const ui = await renderCard(t, { currentTask: null, metadata: pendingBatch, localResult: () => original.promise, operationResult: completedBatch })
+  await ui.click(ui.button('Check original task'))
+  await act(async () => { original.resolve(pendingBatch); await original.promise })
+  assert.equal(ui.document.querySelectorAll('[data-action="save-image"]').length, 3)
+  assert.equal(ui.queries.length, 2)
+  assert.equal(ui.document.querySelector('[data-action="query-image-operation"]'), null)
 })
 
 test('saving disables only the selected image and deduplicates rapid clicks without generating a task', async t => {

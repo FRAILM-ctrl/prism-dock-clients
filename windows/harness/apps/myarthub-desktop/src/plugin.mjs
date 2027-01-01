@@ -6,7 +6,7 @@ import { budgetModel } from './token-preferences.mjs'
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import { resolveProfiles } from '@deepseek-ai/dsh-llm-pi-ai/src/config.ts'
 import { credentialStoreFrom, authContextFrom } from '@deepseek-ai/dsh-llm-pi-ai/src/auth.ts'
-import { projectedFileOrigin, resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
+import { LlmAdapter, resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { initialization, nativeRequest, onConfig } from './bridge.mjs'
 import { desktopFailure } from './inference-route.mjs'
@@ -34,8 +34,9 @@ const routing = new WeakMap()
 function streamVariants(config, profiles) {
   const variants = new Map()
   const lookup = routing.get(profiles)
-  return (control, options) => {
-    if (!variants.has(control)) {
+  return (control, options, effort) => {
+    const variant = JSON.stringify([control, effort])
+    if (!variants.has(variant)) {
       const bound = new Map(profiles)
       if (control === 'persistent') {
         const profile = bound.get('myarthub-responses')
@@ -44,10 +45,14 @@ function streamVariants(config, profiles) {
           headers: { ...profile.headers, [persistentHeader]: '1' },
         })
       }
-      variants.set(control, new PiAiAdapter({
+      variants.set(variant, new PiAiAdapter({
         ...config, profiles: () => bound,
         prepareHeaders(context, headers) {
           const prepared = config.prepareHeaders(context, headers)
+          // Loopback only. Preserve the exact public route and user's choice
+          // without parsing a second copy of a potentially large media body.
+          prepared.set('x-prism-usage-model', Buffer.from(context.model).toString('base64url'))
+          if (effort) prepared.set('x-prism-usage-effort', effort)
           if (control && control !== 'persistent') prepared.set('x-prism-thinking', control)
           const { maxInputTokens, maxOutputTokens, contextWindow } = lookup(context.provider, context.model).adapter
           prepared.set('x-prism-token-limits', [maxInputTokens, maxOutputTokens, contextWindow].join(':'))
@@ -55,7 +60,7 @@ function streamVariants(config, profiles) {
         },
       }))
     }
-    return variants.get(control).stream(options)
+    return variants.get(variant).stream(options)
   }
 }
 
@@ -85,17 +90,20 @@ class BoundAdapter extends PiAiAdapter {
     return this.dispatch(options, selected, this.controls())
   }
   dispatch(options, selected, controlled) {
-    const active = options.reasoningEffort === 'persistent'
-    if (active && !supportsPersistent(selected)) throw new Error('当前模型未启用 Persistent 持续推理')
     if (!selected || options.provider !== 'myarthub-' + selected.protocol || options.model !== selected.publicId) {
       throw new Error('模型线路已变更，请重新选择模型')
     }
-    const control = active ? 'persistent' : requestControl(selected, options.reasoningEffort)
     const request = modelRequest(options, selected.capabilities?.tools !== true)
     const cap = selected.adapter.maxOutputTokens
     const input = { ...request, maxTokens: Math.min(cap, request.maxTokens ?? cap) }
+    // Summaries inherit the last effort for prefix reuse, but never own a task clock.
+    if (input.purpose === 'compaction' && input.reasoningEffort === 'persistent') delete input.reasoningEffort
+    const effort = input.reasoningEffort
+    const active = effort === 'persistent'
+    if (active && !supportsPersistent(selected)) throw new Error('当前模型未启用 Persistent 持续推理')
+    const control = active ? 'persistent' : requestControl(selected, effort)
     if (active || control === 'enabled' || control === 'disabled') delete input.reasoningEffort
-    return this.explainFailures(withAttachments(input, selected, value => controlled(control, value), nativeRequest, projectedFileOrigin))
+    return this.explainFailures(withAttachments(input, selected, value => controlled(control, value, effort), nativeRequest, LlmAdapter.projectedFileOrigin))
   }
   async * explainFailures(chunks) {
     for await (const chunk of chunks) {

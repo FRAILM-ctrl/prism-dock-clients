@@ -15,6 +15,7 @@ import {
 
 const FILE_ID_PATTERN = /^sha256:([a-f0-9]{64})$/
 const WINDOWS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/iu
+const LEAF_BYTES = 255
 
 function isWindowsDeviceName(name: string): boolean {
   const dot = name.indexOf('.')
@@ -25,13 +26,27 @@ function isWindowsDeviceName(name: string): boolean {
 function utf8Prefix(value: string, maxBytes: number): string {
   let bytes = 0
   let prefix = ''
-  for (const character of Buffer.from(value).toString('utf8')) {
+  for (const character of value) {
     const characterBytes = Buffer.byteLength(character)
     if (bytes + characterBytes > maxBytes) break
     prefix += character
     bytes += characterBytes
   }
-  return prefix
+  return prefix.replace(/[.\s]+$/u, '')
+}
+
+function boundedLeaf(name: string): string {
+  if (Buffer.byteLength(name) <= LEAF_BYTES) return name
+  const dot = name.lastIndexOf('.')
+  if (dot > 0) {
+    const extension = name.slice(dot)
+    const room = LEAF_BYTES - Buffer.byteLength(extension)
+    if (room > 0) {
+      const stem = utf8Prefix(name.slice(0, dot), room)
+      return (stem || '_') + extension
+    }
+  }
+  return utf8Prefix(name, LEAF_BYTES)
 }
 
 /**
@@ -40,21 +55,22 @@ function utf8Prefix(value: string, maxBytes: number): string {
  * ordinary character, so path.basename would keep a Windows client's full
  * local path and leak it into the reference and the session log. Characters
  * Windows refuses in file names become `_` so one reference stays valid on
- * every supported host.
+ * every supported host. A shortened name keeps its final extension when
+ * it fits alongside a stem in the 255-byte UTF-8 limit.
  * @param value - caller-declared display name, possibly a full client path.
  * @returns a non-empty leaf name safe to store on every supported filesystem.
  */
 export function fileLeafName(value: string | undefined): string {
   if (value === undefined) return 'file'
   const leaf = value.slice(Math.max(value.lastIndexOf('/'), value.lastIndexOf('\\')) + 1)
-  let clean = leaf
+  const clean = Buffer.from(leaf).toString('utf8')
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .replace(/[<>:"|?*]/g, '_')
-    .trim()
-    .replace(/[. ]+$/u, '')
-  if (isWindowsDeviceName(clean)) clean = `_${clean}`
-  clean = utf8Prefix(clean, 255).replace(/[. ]+$/u, '')
-  return clean === '' || clean === '.' || clean === '..' ? 'file' : clean
+    .trimStart()
+    .replace(/[.\s]+$/u, '')
+  const name = boundedLeaf(clean)
+  if (isWindowsDeviceName(name)) return boundedLeaf(`_${name}`)
+  return name || 'file'
 }
 
 function ensureFileReference(ref: FileAttachmentRef): string {

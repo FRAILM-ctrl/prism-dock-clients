@@ -178,7 +178,7 @@ async function main() {
   } catch (error) {
     console.error(error.stack)
     if (window && !window.isDestroyed()) {
-      try { await capture('failure') } catch {}
+    try { await capture('failure') } catch (_closed) { /* A closing window can no longer supply the diagnostic screenshot. */ }
     }
     await mkdir(output, { recursive: true })
     await writeFile(join(output, 'failure.json'), JSON.stringify({ step, message: error.message, calls, errors, consoleMessages, blockedRequests }, null, 2))

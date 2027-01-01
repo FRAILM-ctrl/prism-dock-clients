@@ -10,6 +10,7 @@ import { inferenceRoute } from './inference-route.mjs'
 import { normalizedModelId } from './model-efforts.mjs'
 import { networkFailure } from './network-errors.mjs'
 import { isBillingSession } from './billing-session.mjs'
+import { observeText } from './usage-observer.mjs'
 
 import { readRounds } from './media-relay.mjs'
 import { persistentHeader, persistentRequest, persistentTimeoutMs, TaskClock } from './persistent.mjs'
@@ -20,8 +21,23 @@ function equal(a, b) {
   return x.length === y.length && timingSafeEqual(x, y)
 }
 
+// A receipt handler may queue a write or return a promise. Either kind of
+// bookkeeping failure stays local, without delaying or replaying the model call.
+function reportReceipt(handler, ...args) {
+  if (!handler) return false
+  try {
+    const result = handler(...args)
+    if (result?.then) void Promise.resolve(result).catch(() => {
+      console.warn('Unable to finish local receipt bookkeeping')
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Bind an ephemeral capability to one account generation and an immutable Prism Dock origin. */
-export async function createBroker(origin, account, transport = globalThis.fetch, { onTextReceipt, onTextFinish, media, transferState, readPreview, clockFor } = {}) {
+export async function createBroker(origin, account, transport = globalThis.fetch, { onTextReceipt, onTextFinish, media, transferState, readPreview, clockFor, recordUsage } = {}) {
   const target = new URL(origin)
   if (target.protocol !== 'https:' && !(target.protocol === 'http:' && target.hostname === '127.0.0.1')) throw new Error('服务地址必须使用 HTTPS')
   if (target.pathname !== '/' || target.username || target.password || target.search || target.hash) throw new Error('服务地址不是受支持的站点源')
@@ -95,15 +111,13 @@ export async function createBroker(origin, account, transport = globalThis.fetch
       signal.throwIfAborted()
       body = enforceTokenBudget(body, route.path, budget)
       checkRequestSize(body.byteLength)
-      const response = await send(new URL(route.path + route.query, target), { method: 'POST', headers,
-        body, redirect: 'error',
-        signal: clock ? signal : AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)]) }, isBillingSession(sessionId) ? sessionId : undefined)
+      const response = await observeText({ path: route.path, headers: request.headers, body, signal, record: recordUsage },
+        () => send(new URL(route.path + route.query, target), { method: 'POST', headers,
+          body, redirect: 'error',
+          signal: clock ? signal : AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)]) }, isBillingSession(sessionId) ? sessionId : undefined))
       const requestId = response.headers.get('x-oneapi-request-id') ?? response.headers.get('x-request-id') ?? response.headers.get('new-api-request-id')
       if (isBillingSession(sessionId) && requestId && onTextReceipt) {
-        try {
-          onTextReceipt(sessionId, requestId)
-          recorded = true
-        } catch { /* Receipt persistence cannot interrupt inference. */ }
+        if (reportReceipt(onTextReceipt, sessionId, requestId)) recorded = true
       }
       return response
       }
@@ -153,9 +167,7 @@ export async function createBroker(origin, account, transport = globalThis.fetch
       localClock?.stop()
       requests.delete(abort)
       reply.off('close', closed)
-      if (recorded) {
-        try { onTextFinish?.(sessionId) } catch { /* Billing updates are independent of the response. */ }
-      }
+      if (recorded) reportReceipt(onTextFinish, sessionId)
     }
   })
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })

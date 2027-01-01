@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveBusinessPolicy, routeFor, validateSettings, safeProxyDescription } from '../src/network-policy.mjs'
@@ -86,6 +87,73 @@ test('invalid explicit policies never silently become direct', () => {
 })
 
 const protection = { isEncryptionAvailable: () => true, encryptString: value => Buffer.from(value.split('').reverse().join('')), decryptString: value => value.toString().split('').reverse().join('') }
+test('an invalid automatic proxy cannot overwrite the working route after a failed draft check', async t => {
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier !== 'electron') return next(specifier, context)
+      return { shortCircuit: true, url: 'data:text/javascript,export const net={}' }
+    },
+  })
+  const { ProductNetwork } = await import('../src/network.mjs').finally(() => hooks.deregister())
+  const directory = await mkdtemp(join(tmpdir(), 'prism-network-save-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const environment = { HTTPS_PROXY: 'invalid' }
+  const sessions = { fromPartition: () => ({ async setProxy() {}, setPermissionRequestHandler() {} }) }
+  const start = () => new ProductNetwork({ directory, environment, sessions, protection }).initialize()
+  const initial = await start()
+  assert.equal(initial.state().activeSource, 'invalid')
+  assert.equal((await initial.save({ mode: 'direct' })).pendingRestart, true)
+  const live = await start()
+  const before = live.state()
+  assert.equal(before.activeSource, 'direct')
+  assert.equal(before.pendingRestart, false)
+  const automatic = { mode: 'auto' }
+  await assert.rejects(live.detect(automatic), /HTTPS_PROXY/)
+  await assert.rejects(live.save(automatic), /HTTPS_PROXY/)
+  assert.equal((await start()).state().activeSource, 'direct')
+  assert.deepEqual(live.state(), before)
+  environment.HTTPS_PROXY = 'http://proxy.invalid:8080'
+  const corrected = await start()
+  assert.equal((await corrected.save(automatic)).pendingRestart, true)
+  assert.equal((await start()).state().activeSource, 'environment')
+})
+
+test('failed automatic saves leave the current route visible and the draft editable', async t => {
+  const { JSDOM } = await import('jsdom')
+  const html = await readFile(new URL('../src/network.html', import.meta.url), 'utf8')
+  const dom = new JSDOM(html, {
+    runScripts: 'dangerously',
+    beforeParse(window) {
+      window.myarthubNetwork = {
+        read: async () => ({ mode: 'direct', activeSource: 'direct', pendingRestart: false }),
+        save: async () => { throw new Error('synthetic failure') },
+      }
+    },
+  })
+  t.after(() => dom.window.close())
+  const field = id => dom.window.document.getElementById(id)
+  await new Promise(resolve => setImmediate(resolve))
+  field('mode').value = 'auto'
+  field('mode').dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  field('save').click()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(field('source').textContent, '当前生效：直连')
+  assert.match(field('notice').textContent, /保存失败.*代理环境变量/u)
+  assert.equal(field('mode').value, 'auto')
+  assert.equal(field('save').disabled, false)
+  assert.equal(field('detect').disabled, false)
+})
+
+test('manual bypass accepts the commas, spaces and newlines advertised in the network window', () => {
+  const policy = resolveBusinessPolicy({
+    mode: 'manual', host: 'proxy.invalid', port: 8080, bypass: 'one.invalid, two.invalid three.invalid\nfour.invalid:443',
+  }, {})
+  for (const host of ['one', 'two', 'three', 'four']) {
+    assert.equal(routeFor(policy, 'https://' + host + '.invalid/'), 'direct')
+  }
+  assert.equal(routeFor(policy, 'https://four.invalid:8443/'), 'http://proxy.invalid:8080')
+})
+
 test('network settings protect credentials and never expose them to renderer projections', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'mah-proxy-settings-'))
   const store = new NetworkSettingsStore(directory, protection)

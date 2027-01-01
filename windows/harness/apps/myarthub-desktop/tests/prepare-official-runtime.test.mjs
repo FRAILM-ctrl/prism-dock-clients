@@ -53,6 +53,10 @@ async function fixture({ leafVersion = kernel, missing = false } = {}) {
   await put(source, 'node_modules/@myarthub/desktop-plugin/lib/stale.mjs', '// must not ship\n')
   await put(plugin, 'package.json', { name: '@myarthub/desktop-plugin', version: '0.1.2', type: 'module' })
   await put(plugin, 'cordis.patch.yml', '[]\n')
+  for (const id of ['en','zh','ja','es','fr','de','ru','pt']) {
+    await put(plugin, 'locale/' + id + '.json', { meta: { title: 'Prism Dock', description: 'fixture-' + id } })
+  }
+  await put(plugin, 'locale/unused.json', {})
   for (const name of ['plugin.mjs', 'default-model.mjs', 'client.js']) await put(plugin, 'lib/' + name, 'current-' + name)
   await put(externalSource, 'versions.json', { schemaVersion: 1, node: nodeVersion, pnpm: '11.28.5' })
   await put(externalSource, 'primary-runtime/runtime.json', {
@@ -81,6 +85,9 @@ test('runtime preparation seals the pinned kernel and replaces the cached plugin
   assert.equal(descriptor.sharedPackages.some(entry => entry.name === '@deepseek-ai/dsh-test-nested'), false)
   await access(join(dsh, 'node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-test-nested/lib/index.js'))
   assert.equal(await readFile(join(dsh, 'node_modules/@myarthub/desktop-plugin/lib/plugin.mjs'), 'utf8'), 'current-plugin.mjs')
+  const locales = join(dsh, 'node_modules/@myarthub/desktop-plugin/locale')
+  assert.equal(JSON.parse(await readFile(join(locales, 'zh.json'), 'utf8')).meta.description, 'fixture-zh')
+  await assert.rejects(access(join(locales, 'unused.json')), { code: 'ENOENT' })
   await assert.rejects(access(join(dsh, 'node_modules/@myarthub/desktop-plugin/lib/stale.mjs')), { code: 'ENOENT' })
   const transformed = JSON.parse(await readFile(join(dsh, 'node_modules/@deepseek-ai/dsh/package.json'), 'utf8'))
   assert.equal(transformed.scripts, undefined)

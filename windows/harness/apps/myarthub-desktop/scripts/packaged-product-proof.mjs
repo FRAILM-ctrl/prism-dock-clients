@@ -57,7 +57,7 @@ async function stop() {
   stopping = true
   if (!child || child.exitCode !== null) return
   if (child.connected) {
-    try { child.send({ type: 'shutdown' }) } catch { /* The exit promise owns a concurrent disconnect. */ }
+    try { child.send({ type: 'shutdown' }) } catch (_disconnected) { /* The exit promise owns a concurrent disconnect. */ }
   }
   await Promise.race([exit, pause(10000)])
   if (child.exitCode === null) {

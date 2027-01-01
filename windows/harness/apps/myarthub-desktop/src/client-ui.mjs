@@ -1,4 +1,8 @@
 import { Studio, StudioIcon } from './studio-view.mjs'
+import { UsageView } from './usage-view.mjs'
+import { UsageIcon } from './usage-figures.mjs'
+import { usageCopy } from './usage-copy.mjs'
+import usageStyles from './usage.css'
 import { showModelEditor } from './model-editor.mjs'
 import { installTokenMenu } from './token-limit-dialog.mjs'
 import { installSoftwareUpdate } from './update-ui.mjs'
@@ -6,7 +10,7 @@ import { installSoftwareUpdate } from './update-ui.mjs'
 import { createElement as h, useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { Menu, Tooltip, IconDownloadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { brandTokens } from './theme.mjs'
-import { replyImageAssets } from './reply-images.mjs'
+import { imageMetadata, replyImageGroups, replyDownloads } from './reply-images.mjs'
 import { IMAGE_BATCH_LIMIT_NOTICE } from './image-batch-input.mjs'
 import styles from './client.css'
 export const inject = ['slots', 'locale', 'layout', 'theme', 'sessions']
@@ -40,12 +44,40 @@ function HistoryPreview({ url, alt, retry }) {
   return h('img', { ref, alt, loading: 'lazy', style: { minHeight: 32 }, onError: () => setFailed(true) })
 }
 const safeImages = images => (Array.isArray(images) ? images : []).filter(image => typeof image?.assetId === 'string' && image.assetId).map(image => {
-  try { const url = new URL(image.url); if (url.protocol === 'http:' && url.hostname === '127.0.0.1' && /^\/assets\/[a-f0-9]{48}$/.test(url.pathname)) return image }
-  catch (error) { /* An owned asset remains downloadable without a local preview. */ }
+  let url
+  try { url = new URL(image.url) }
+  catch { return { assetId: image.assetId } }
+  if (url?.protocol === 'http:' && url.hostname === '127.0.0.1' && /^\/assets\/[a-f0-9]{48}$/.test(url.pathname)) return image
+  // An owned asset remains downloadable without a local preview.
   return { assetId: image.assetId }
 })
 Object.assign(copy.zh, { network: '网络设置', balance: '余额', conversationSpend: '本对话消耗' })
 Object.assign(copy.en, { network: 'Network settings', balance: 'Balance', conversationSpend: 'Conversation spend' })
+for (const lang of ['zh', 'en']) Object.assign(copy[lang], usageCopy(lang))
+
+const pendingImage = state => state === 'unknown' || state === 'upload-unknown'
+function canCheckImage(view) {
+  return !!(view?.batchId || view?.operationId) && (pendingImage(view.state) || view.recoverable === true ||
+    Array.isArray(view.children) && view.children.some(child => pendingImage(child?.state)))
+}
+
+function bestImageView(progress, recovered, recorded) {
+  // A recheck can publish a temporary empty/running batch. Preserve completed
+  // siblings and prefer a newer completion over a stale historical snapshot.
+  const candidates = [recovered, progress, recorded].filter(Boolean)
+  const terminal = view => ['partial', 'failed', 'cancelled', 'uploaded', 'not-submitted'].includes(view.state) && !canCheckImage(view)
+  const ranked = [...candidates].sort((a, b) => Number(b.state === 'succeeded') - Number(a.state === 'succeeded') ||
+    (b.images?.length ?? 0) - (a.images?.length ?? 0) ||
+    Number(terminal(b)) - Number(terminal(a)))
+  if (!ranked.length) return
+  const images = new Map()
+  for (const view of ranked) for (const image of safeImages(view.images)) {
+    const previous = images.get(image.assetId)
+    // Persisted preview URLs belong to another process. Only a live broker may issue a new one.
+    if (!previous || !previous.url && image.url) images.set(image.assetId, view === recorded ? { assetId: image.assetId } : image)
+  }
+  return { ...ranked[0], images: [...images.values()] }
+}
 
 function currency(value) {
   if (value == null) return '—'
@@ -57,11 +89,21 @@ export function apply(ctx) {
   const api = window.myarthub
   let snapshot = { tasks: [] }
   const listeners = new Set(), openingPages = new Map()
+  const localReads = new Map()
+  const localReceipt = (sessionId, operationId) => {
+    const key = JSON.stringify([snapshot.account?.id, sessionId, operationId])
+    if (!localReads.has(key)) {
+      const read = Promise.resolve().then(() => api.imageOperation(sessionId, operationId, { localOnly: true }))
+        .finally(() => localReads.delete(key))
+      localReads.set(key, read)
+    }
+    return localReads.get(key)
+  }
   const update = value => { snapshot = value; for (const listener of listeners) listener() }
   const useNative = () => useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener) }, () => snapshot)
   installTokenMenu(ctx, api, useNative)
   installSoftwareUpdate(ctx, api?.softwareUpdate)
-  const run = action => Promise.resolve().then(action).catch(error => update({ ...snapshot, notice: error.message }))
+  const run = action => Promise.resolve().then(action).catch(error => update({ ...snapshot, notice: error.message, quietNotice: false }))
   const navigate = (path, assetId, sessionId) => {
     const key = JSON.stringify([path, assetId, sessionId])
     if (openingPages.has(key)) return openingPages.get(key)
@@ -85,7 +127,7 @@ export function apply(ctx) {
     sync()
     return ctx.locale.subscribe(sync)
   }, 'myarthub: native dialog language')
-  ctx.effect(() => { const style = document.createElement('style'); style.textContent = styles; document.head.append(style); return () => style.remove() }, 'myarthub: feature styles')
+  ctx.effect(() => { const style = document.createElement('style'); style.textContent = styles + '\n' + usageStyles; document.head.append(style); return () => style.remove() }, 'myarthub: feature styles')
   ctx.effect(() => ctx.theme.overrideTokens('@myarthub/desktop-plugin', brandTokens), 'Prism Dock: workspace palette')
   ctx.effect(() => {
     let pending = true
@@ -156,17 +198,26 @@ export function apply(ctx) {
     const nextTheme = ctx.theme.getTheme().active.colorScheme === 'dark' ? 'light' : 'dark'
     const items = [
       { type: 'label', id: 'account-name', text: current.account?.name ?? t('account') },
+      ...(current.quietNotice ? [{ type:'label', id:'account-status', text:current.notice }] : []),
       { type: 'label', id: 'config', text: `${t('version')} ${current.configVersion ?? '—'}` },
       { id:'editModels',label:t('models').includes('模型')?'模型配置':'Model configuration' }, { id: 'models', label: t('models') }, { id: 'recommended', label: t('recommended') }, {id:'network',label:t('network')},
       { id: 'theme', label: t(nextTheme) }, { type: 'separator', id: 'account-separator' }, { id: 'logout', label: t('logout'), danger: true },
     ]
-    return h('div', { className: 'mah-account-group' }, h(Menu, { open, items, side: 'top', portal: true, autoFocus: true, onClose: () => setOpen(false),
+    return h('div', { className: 'mah-account-group', 'data-sidebar-density': 'compact' }, h(Menu, { open, items, side: 'top', portal: true, autoFocus: true, onClose: () => setOpen(false),
       anchor: h('button', { className: 'mah-account', type: 'button', 'aria-label': t('account'), 'aria-expanded': open, disabled: !api, onClick: () => setOpen(!open) }, h('svg', { width: 17, height: 17, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.65, 'aria-hidden': true }, h('circle', { cx: 12, cy: 8, r: 4 }), h('path', { d: 'M4 21v-1a8 6 0 0 1 16 0v1' })), wide ? h('span', { title: current.account?.name }, current.account?.name ?? t('account')) : null, wide ? h('span', { className: 'mah-account-more', 'aria-hidden': true }, '···') : null),
       onSelect: id => { setOpen(false); void run(() => id === 'editModels' ? showModelEditor(api) : id === 'models' ? api.updateModels() : id === 'recommended' ? api.restoreOfficial() : id === 'theme' ? ctx.theme.setTheme(nextTheme) : id==='network'?api.openNetworkSettings():api.logout()) },
     }), wide && current.mediaStatus ? h('div',{className:'mah-account-note',role:'status'},
       current.mediaStatus.preview?h('img',{src:current.mediaStatus.preview,alt:'视频预览',style:{maxWidth:'100%',borderRadius:8}}):null,
       h('div',null,current.mediaStatus.name),h('div',null,current.mediaStatus.message+' · '+Math.round(current.mediaStatus.seconds)+'s'+(current.mediaStatus.bytes?' · '+Math.ceil(current.mediaStatus.bytes/1024)+' KB':''))):null,
-    wide && current.notice ? h('div', { className: 'mah-account-note', role: 'status' }, current.notice) : null)
+    wide && current.notice && !current.quietNotice ? h('div', { className: 'mah-account-note', role: 'status' }, current.notice) : null)
+  }
+
+  const readUsage = api?.readUsage
+  function UsagePanel({ t }) {
+    const { account, usageRevision } = useNative()
+    if (!account) return null
+    return h(UsageView, { key:account.id, read:readUsage, revision:usageRevision,
+      close:()=>ctx.layout.selectPanel(null), t:key=>t('usage.' + key) })
   }
 
   function StudioPanel({ kind }) {
@@ -175,26 +226,55 @@ export function apply(ctx) {
   }
 
   function ImageCard({ phase, block, t, sessionId, callId }) {
-    const current = useNative(), [recovered, setRecovered] = useState(null), [error, setError] = useState(''), [retry, setRetry] = useState(0), [now, setNow] = useState(Date.now())
+    const current = useNative()
+    const metadata = phase === 'result' ? imageMetadata(block) : null
+    if (sessionId && metadata?.sessionId && sessionId !== metadata.sessionId) return h('p', null, t('image.failed'))
+    const session = String(sessionId ?? metadata?.sessionId ?? '')
+    const key = JSON.stringify([current.account?.id, session, callId, metadata?.batchId, metadata?.operationId, metadata?.taskId])
+    return h(OwnedImageCard, { key, current, metadata, phase, block, t, session, callId })
+  }
+
+  function OwnedImageCard({ current, metadata, phase, block, t, session, callId }) {
+    const [recovered, setRecovered] = useState(null), [failed, setFailed] = useState(false), [retry, setRetry] = useState(0), [now, setNow] = useState(Date.now())
     const [saveStates, setSaveStates] = useState({}), saving = useRef(new Set())
-    let metadata = phase === 'result' && block?.meta && typeof block.meta === 'object' ? block.meta : null
-    if (!metadata && phase === 'result' && block?.content?.length === 1 && block.content[0].type === 'text') {
-      try { metadata = JSON.parse(block.content[0].text) }
-      catch (error) { /* Historical non-JSON tool text has no image metadata. */ }
-    }
-    const session = String(metadata?.sessionId ?? sessionId ?? ''), taskId = metadata?.taskId
-    const operationId = metadata?.batchId ?? metadata?.operationId
+    const [checking, setChecking] = useState(false), request = useRef(0), busy = useRef(false)
+    const taskId = metadata?.taskId, operationId = metadata?.batchId ?? metadata?.operationId
+    const readId = metadata?.batchId ?? (metadata?.state ? operationId : undefined)
     useEffect(() => {
-      setError(''); setRecovered(null)
-      if (!api || !session || !taskId && !(metadata?.batchId && ['succeeded', 'partial'].includes(metadata.state))) return
-      let disposed = false
-      const reading = metadata?.batchId ? api.imageOperation(session, metadata.batchId) : api.imageTask(session, taskId)
-      void reading.then(value => { if (!disposed) setRecovered(value) }).catch(error => { if (!disposed) setError(error.message) })
-      return () => { disposed = true }
-    }, [session, taskId, operationId, retry])
+      if (!api || !session || !readId && !taskId) return
+      const id = ++request.current
+      const reading = readId ? localReceipt(session, readId) : api.imageTask(session, taskId, { localOnly: true })
+      void reading.then(value => {
+        if (id !== request.current) return
+        if (!value || value.sessionId !== session || readId && value.operationId !== readId) throw new Error('missing receipt')
+        setRecovered(value)
+        setFailed(false)
+      }).catch(() => { if (id === request.current) setFailed(true) })
+      return () => { request.current++ }
+    }, [session, taskId, readId, retry])
     const matching = (current.tasks ?? []).filter(task => task.sessionId === session && (operationId ? task.operationId === operationId || task.batchId === operationId : taskId ? task.taskId === taskId || task.children?.some(child => child.taskId === taskId) : task.callId === callId))
     const progress = matching.find(task => task.batchId === task.operationId || Array.isArray(task.children)) ?? matching[0]
-    const view = recovered ?? progress ?? metadata
+    const view = bestImageView(progress, recovered, metadata)
+    const error = failed && progress?.state !== 'succeeded' ? t('image.query.failed') : ''
+    const check = async () => {
+      if (busy.current) return
+      const id = ++request.current, original = view.batchId ?? view.operationId
+      busy.current = true
+      setChecking(true)
+      setFailed(false)
+      try {
+        const result = await api.imageOperation(session, original)
+        if (id !== request.current) return
+        if (!result || result.sessionId !== session || result.operationId !== original) throw new Error('missing receipt')
+        setRecovered(result)
+        setFailed(!!(canCheckImage(result) && (result.error || result.children?.some(child => child?.error && pendingImage(child.state)))))
+      } catch {
+        if (id === request.current) setFailed(true)
+      } finally {
+        busy.current = false
+        setChecking(false)
+      }
+    }
     const active = view && !['succeeded', 'partial', 'failed', 'cancelled', 'unknown', 'upload-unknown', 'uploaded', 'not-submitted'].includes(view.state)
     useEffect(() => { if (!active) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer) }, [active])
     const images = safeImages(view?.images)
@@ -224,15 +304,31 @@ export function apply(ctx) {
           state && !pending ? h('p', { className: 'mah-save-feedback', role: state === 'failed' ? 'alert' : 'status' }, t('image.save.' + state)) : null)
       }),
       view?.notice ? h('p', { role: 'status' }, view.notice === IMAGE_BATCH_LIMIT_NOTICE ? t('image.limit') : view.notice) : null,
-      (['unknown', 'upload-unknown'].includes(view?.state) || view?.recoverable || view?.children?.some(child => ['unknown', 'upload-unknown'].includes(child.state))) && view.operationId ? h('button', { className: 'mah-button', type: 'button', 'data-action': 'query-image-operation', disabled: !api, onClick: () => { setError(''); void api.imageOperation(session, view.batchId ?? view.operationId).then(setRecovered).catch(() => setError(t('image.query.failed'))) } }, t(view.state === 'upload-unknown' ? 'image.upload.retry' : 'image.retry')) : null,
-      error ? h('p', { role: 'status' }, error) : null,
-      error && taskId ? h('button', { className: 'mah-button', type: 'button', onClick: () => setRetry(retry + 1) }, t('image.retry')) : null)
+      canCheckImage(view) ? h('button', { className: 'mah-button', type: 'button', 'data-action': 'query-image-operation', disabled: !api || checking, 'aria-busy': checking, onClick: () => { void check() } }, t(view.state === 'upload-unknown' ? 'image.upload.retry' : 'image.retry')) : null,
+      error && view ? h('p', { role: 'status' }, error) : null,
+      error && (taskId || readId) && !canCheckImage(view) ? h('button', { className: 'mah-button', type: 'button', onClick: () => setRetry(retry + 1) }, t('image.retry')) : null)
   }
 
-  function ReplyImageActions({ messageId, useChat, t }) {
-    const serialized = useChat(chat => JSON.stringify(replyImageAssets(chat, messageId)))
+  function ReplyImageActions({ messageId, sessionId, useChat, t }) {
+    const serialized = useChat(chat => JSON.stringify(replyImageGroups(chat, messageId, sessionId)))
     if (!api || serialized === '[]') return null
-    return h(ReplyDownloads, { key: JSON.stringify([messageId, serialized]), images: JSON.parse(serialized), t })
+    return h(ReplyReceipts, { key: JSON.stringify([messageId, serialized]), groups: serialized, t })
+  }
+
+  function ReplyReceipts({ groups, t }) {
+    const current = useNative()
+    const [restored, setRestored] = useState(null)
+    const account = current.account?.id
+    useEffect(() => {
+      let disposed = false
+      const reads = JSON.parse(groups).filter(group => group.operationId)
+        .map(group => localReceipt(group.sessionId, group.operationId).catch(() => null))
+      if (reads.length) void Promise.all(reads).then(views => { if (!disposed) setRestored({ account, views }) })
+      return () => { disposed = true }
+    }, [groups, account])
+    const images = replyDownloads(JSON.parse(groups), current.tasks, restored?.account === account ? restored?.views : undefined)
+    if (!images.length) return null
+    return h(ReplyDownloads, { key: JSON.stringify([account, images]), images, t })
   }
 
   function ReplyDownloads({ images, t }) {
@@ -288,6 +384,10 @@ export function apply(ctx) {
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark' }, PrismMark))
   ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark' }, PrismMark))
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({ name: 'sidebar.footer.action', id: 'myarthub-account', locale: namespace }, Account))
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name:'sidebar.panellist', id:'prism-usage', order:-10, label:()=>translate('usage.nav'), locale:namespace,
+  }, UsageIcon))
+  ctx.slots.inject('main', () => ctx.slots.register({ name:'main', key:'prism-usage', locale:namespace }, UsagePanel))
   for (const [key, kind, label] of [['myarthub-images','image','images'],['myarthub-videos','video','videos'],['myarthub-canvas','library','canvas']]) {
     ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: key, label: () => translate(label), order: 11, locale: namespace }, () => h(StudioIcon, { kind })))
     ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key, locale: namespace }, () => h(StudioPanel, { kind })))

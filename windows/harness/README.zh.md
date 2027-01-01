@@ -1,12 +1,12 @@
-# MyArtHub Desktop
+# Prism Dock for Windows
 
 [English](README.md) | 中文
 
-MyArtHub Desktop **0.2.1** 是面向 Windows x64 的桌面客户端，基于 DeepSeek Harness **0.2.2-rc.2**。本仓库包含桌面客户端及其内核源码。
+本 Windows x64 开发分支将 Prism Dock 与 DeepSeek Harness **0.4.1-alpha.1** 集成，基于 MyArtHub Desktop 并沿用其包名。内核标签不代表 Prism Dock 发行版本。
 
-[客户端说明](apps/myarthub-desktop/README.zh.md) · [Windows 打包](apps/myarthub-desktop/PACKAGING.md) · [更新与发布](apps/myarthub-desktop/UPDATES.md) · [Gitee 发行版](https://gitee.com/myarthub/myarthub-harness/releases)
+[客户端说明](apps/myarthub-desktop/README.zh.md) · [发行说明](DISTRIBUTION.md) · [源码版本](apps/myarthub-desktop/source-lock.json)
 
-客户端从 R2 读取 Windows 稳定版更新清单；本仓库 `updates` 分支为旧客户端提供兼容更新清单。批量生图时，每张图片发送一个独立请求。
+桌面端使用独立的更新清单，用户确认后才下载并校验。本机用量按实际请求统计，批量生图时每张图片独立计数。
 
 ## DeepSeek Harness 上游说明
 

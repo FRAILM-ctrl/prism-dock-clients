@@ -71,7 +71,8 @@ const compiled = await build({
   }],
 })
 
-async function fixture(t, { recovery, approval = false, cached = false, legacySave = false, pending = false } = {}) {
+async function fixture(t, { recovery, approval = false, cached = false, legacySave = false, pending = false,
+  readModels, onCatalogUnavailable, brokenCache = false, initialFiles = {} } = {}) {
   const temp = await fs.mkdtempDisposable(join(tmpdir(), 'prism-services-'))
   t.after(() => temp.remove())
   const directory = temp.path
@@ -79,6 +80,7 @@ async function fixture(t, { recovery, approval = false, cached = false, legacySa
   const context = resolveAccountContext(directory, account.account.id)
   const operations = join(context.directory, 'operations')
   await fs.mkdir(operations, { recursive: true })
+  for (const [file, contents] of Object.entries(initialFiles)) await fs.writeFile(join(context.directory, file), contents)
   const record = { operationId: 'original-operation', accountId: account.account.id, sessionId: 'fixture-session',
     taskId: 'original-task', createdAt: '2026-10-19T00:00:00Z',
     ...(recovery || pending ? { phase: 'task-pending', state: 'queued' }
@@ -91,6 +93,7 @@ async function fixture(t, { recovery, approval = false, cached = false, legacySa
   const review = Promise.withResolvers()
   const configFile = join(context.directory, 'official-models.json')
   if (cached || approval) await fs.writeFile(configFile, JSON.stringify(official))
+  if (brokenCache) await fs.writeFile(configFile, '{broken')
   if (approval) {
     const day = imageQuotaDay()
     await fs.writeFile(join(context.directory, 'image-quota-v1.json'), JSON.stringify({ version: 1, accountId: account.account.id, migrationDay: day,
@@ -118,7 +121,7 @@ async function fixture(t, { recovery, approval = false, cached = false, legacySa
     assert.equal(options.redirect, 'error')
     assert.equal(options.headers.authorization, 'Bearer ' + account.credential)
     assert.equal(options.method, 'GET')
-    if (url.pathname === modelPath) return Response.json(catalog)
+    if (url.pathname === modelPath) return readModels ? readModels(options.signal) : Response.json(catalog)
     throw new Error('Unexpected gateway request')
   }
 
@@ -193,15 +196,18 @@ async function fixture(t, { recovery, approval = false, cached = false, legacySa
       previewUrl: id => 'http://127.0.0.1:1/assets/' + id,
       addImage: () => { throw new Error('No asset download is required') },
       close: async () => { events.push('broker-closed') } },
-    Buffer, URL, process: { resourcesPath: directory, env: {}, platform: process.platform }, console, AbortController, AbortSignal, Response, Headers, TextDecoder,
+    // The real image workflow is imported outside this VM. Use one Error identity
+    // so its errors go through the same native channel as production.
+    Error, Buffer, URL, process: { resourcesPath: directory, env: {}, platform: process.platform }, console, AbortController, AbortSignal, Response, Headers, TextDecoder,
     setTimeout, clearTimeout, setInterval, clearInterval, structuredClone,
   }
   vm.runInNewContext(compiled.outputFiles[0].text, sandbox, { filename: 'services-fixture.cjs' })
   const services = await module.exports.createMyArtHubServices({
-    account, origin: account.origin, root,
+    account, origin: account.origin, root, onCatalogUnavailable,
     vault: { clear: async () => { events.push('vault-cleared') } },
     network: {fetch:transport,createUploadSession:()=>{throw new Error('No upload is expected')}},
   })
+  if (!services) return { services, requests, events, configFile }
   await services.prepareHost()
   if (recovery && recovery !== 'background-recovery') {
     // Let the normal, blocked startup lookup finish before testing an explicit card read.
@@ -230,6 +236,147 @@ test('a preview loads cached models offline and persists the stable compatibilit
   } finally { await f.services.onHostStopping() }
 })
 
+test('missing catalog retries only the model read and admits the account after a successful retry', async t => {
+  let reads = 0
+  const recover = t.mock.fn(async () => true)
+  const f = await fixture(t, {
+    readModels: () => ++reads === 1 ? new Response(null, { status: 503 }) : Response.json(catalog),
+    onCatalogUnavailable: recover,
+  })
+  try {
+    assert.equal(recover.mock.callCount(), 1)
+    assert.equal(reads, 2)
+    assert.equal(f.services.state().mediaModels[0].id, 'gpt-4o')
+    assert.deepEqual(f.events, [])
+  } finally { await f.services.onHostStopping() }
+})
+
+test('abandoning a failed catalog read preserves damaged cache bytes and the stored login', async t => {
+  const recover = t.mock.fn(async () => false)
+  const f = await fixture(t, {
+    brokenCache: true, readModels: () => { throw new Error('private transport detail') },
+    onCatalogUnavailable: recover,
+  })
+  assert.equal(f.services, null)
+  assert.equal(recover.mock.callCount(), 1)
+  assert.equal(recover.mock.calls[0].arguments.length, 0)
+  assert.deepEqual(f.events, [])
+  assert.equal(await fs.readFile(f.configFile, 'utf8'), '{broken')
+})
+
+test('a manual directory read cannot block logout or overwrite the retained directory after stopping', { timeout: 5000 }, async t => {
+  const started = Promise.withResolvers(), reply = Promise.withResolvers()
+  const f = await fixture(t, { cached: true, readModels(signal) { started.resolve(signal); return reply.promise } })
+  f.services.onWindow(workspace(), { restart: async commit => { await f.services.onHostStopping(); await commit() } })
+  const pending = assert.rejects(f.services.action({ action: 'update-models' }), /取消|停止|abort/i)
+  const signal = await started.promise
+  const logout = f.services.action({ action: 'logout' })
+  try {
+    assert.equal((await logout).account, null)
+    assert.equal(signal.aborted, true)
+    reply.resolve(Response.json(catalog))
+    await pending
+    assert.deepEqual(JSON.parse(await fs.readFile(f.configFile, 'utf8')), official)
+  } finally {
+    reply.resolve(Response.json(catalog))
+    await Promise.allSettled([pending, logout])
+  }
+})
+
+test('a late manual result cannot seed a replacement Host or undo its directory update', { timeout: 5000 }, async t => {
+  const old = Promise.withResolvers(), started = Promise.withResolvers()
+  let reads = 0
+  const f = await fixture(t, { cached: true, readModels() {
+    if (++reads === 1) { started.resolve(); return old.promise }
+    return Response.json(catalog)
+  } })
+  const refresh = () => f.services.action({ action: 'update-models' })
+  const stale = assert.rejects(refresh(), /取消|停止|abort/i)
+  try {
+    await started.promise
+    await f.services.onHostStopping()
+    await f.services.prepareHost()
+    const fresh = await refresh()
+    old.resolve(Response.json({ data: [{ id: 'late-text' }, { id: 'late-image', supported_endpoint_types: ['image-generation'] }] }))
+    await stale
+    assert.equal(f.services.state().configVersion, fresh.configVersion)
+    assert.equal(f.services.state().mediaModels[0].id, 'gpt-4o')
+    const models = await f.services.action({ action: 'studio', value: { operation: 'models' } })
+    assert.equal(models.image[0].id, 'gpt-image-2')
+    assert.equal(reads, 2)
+    assert.equal(JSON.parse(await fs.readFile(f.configFile, 'utf8')).content.defaults.text, 'gpt-4o')
+  } finally {
+    old.resolve(Response.json(catalog))
+    await Promise.allSettled([stale, f.services.onHostStopping()])
+  }
+})
+
+test('cancelling logout leaves the shared manual model read usable', { timeout: 5000 }, async t => {
+  const reply = Promise.withResolvers()
+  const f = await fixture(t, { cached: true, readModels: () => reply.promise })
+  f.services.onWindow(workspace(), { restart: async () => false })
+  const reads = [1, 2].map(() => f.services.action({ action: 'update-models' }))
+  try {
+    assert.ok((await f.services.action({ action: 'logout' })).account)
+    reply.resolve(Response.json(catalog))
+    for (const state of await Promise.all(reads)) assert.equal(state.mediaModels[0].id, 'gpt-4o')
+    assert.equal(f.requests.length, 1)
+    assert.deepEqual(f.events, [])
+  } finally {
+    reply.resolve(Response.json(catalog))
+    await Promise.allSettled(reads)
+    await f.services.onHostStopping()
+  }
+})
+
+async function hostRequest(services, action, value) {
+  const reply = Promise.withResolvers()
+  assert.equal(services.onHostMessage({ type: 'myarthub-request', requestId: action, action, value }, reply.resolve), true)
+  return reply.promise
+}
+
+for (const [file, broken] of [['preferences.json','{'], ['preferences.json','null'], ['preferences.json','{"manualDefault":"yes"}'],
+  ['image-quota-v1.json','null'], ['image-quota-v1.json','{}']]) {
+  test('damaged ' + file + ' (' + broken + ') preserves the file, text startup and existing receipts without a new image dispatch', async t => {
+    const f = await fixture(t, { initialFiles: { [file]: broken } })
+    const path = join(f.services.context.directory, file)
+    try {
+      assert.equal(await fs.readFile(path,'utf8'), broken)
+      assert.match(f.services.state().notice, /原文件已保留/)
+      const init = await hostRequest(f.services, 'initialize')
+      assert.equal(init.error, undefined)
+      assert.equal(f.services.state().mediaModels[0].id, 'gpt-4o')
+      if (file === 'preferences.json') {
+        assert.match((await hostRequest(f.services, 'personal-default')).error, /偏好/)
+        await assert.rejects(f.services.action({action: 'restore-official'}), /偏好/)
+      }
+      const sessionId = 'fixture-session'
+      const original = await f.services.action({ action:'image-operation', value:{ sessionId, operationId:'original-operation', localOnly:true } })
+      assert.equal(original.images[0].assetId, 'original-asset')
+      await hostRequest(f.services, 'human-message', { sessionId, messageId:'new', seq:2, content:'one image' })
+      const result = await hostRequest(f.services, 'generate-image', { sessionId, userMessageId:'new', callId:'new-call', prompt:'one image' })
+      assert.match(result.error, /偏好|账本/)
+      assert.equal(f.legacyRequests.length, 0)
+      assert.equal(await fs.readFile(path,'utf8'), broken)
+    } finally { await f.services.onHostStopping() }
+  })
+}
+
+test('an explicit default change preserves unrelated preferences and updates the saved policy', async t => {
+  const f = await fixture(t, { initialFiles: { 'preferences.json': '{"imageBudgetCny":"2.10","manualDefault":false}' } })
+  const read = async () => JSON.parse(await fs.readFile(join(f.services.context.directory, 'preferences.json'),'utf8'))
+  try {
+    assert.equal((await hostRequest(f.services, 'personal-default')).error, undefined)
+    assert.deepEqual(await read(), { imageBudgetCny:'2.10', manualDefault:true })
+    await f.services.action({action:'restore-official'})
+    assert.deepEqual(await read(), { imageBudgetCny:'2.10', manualDefault:false })
+    const path = join(f.services.context.directory, 'preferences.json')
+    await fs.writeFile(path, '{"imageBudgetCny":"0.10","manualDefault":false}')
+    assert.match((await hostRequest(f.services, 'personal-default')).error, /偏好/)
+    assert.deepEqual(await read(), { imageBudgetCny:'0.10', manualDefault:false })
+  } finally { await f.services.onHostStopping() }
+})
+
 test('settled card reads do not query, rewrite receipts or fetch historical content', async t => {
   const f = await fixture(t)
   try {
@@ -249,6 +396,11 @@ test('a pending legacy card cannot issue a non-v1 gateway request or resubmit th
   const f = await fixture(t, { pending: true })
   try {
     for (const action of ['image-task', 'image-operation']) {
+      const value = { sessionId: 'fixture-session', taskId: 'original-task', operationId: 'original-operation', localOnly: true }
+      const local = await f.services.action({ action, value })
+      assert.equal(local.state, 'unknown')
+      assert.equal(local.images.length, 0)
+      await assert.rejects(f.services.action({ action, value: { ...value, sessionId: 'other' } }), /不属于|不可用/)
       await assert.rejects(f.services.action({ action, value: {
         sessionId: 'fixture-session', taskId: 'original-task', operationId: 'original-operation',
       } }), /Prism Dock 网站/)
@@ -322,6 +474,11 @@ for (const action of ['studio', 'save-image']) {
 for (const route of ['cancel', 'host-stop']) {
   test(`studio ${route} closes the review without submitting a paid request`, { timeout: 10000 }, async t => {
     const f = await fixture(t)
+    // Expose the existing desktop decoder under the same module root as the shipped DSH.
+    const modules = join(f.directory, 'app.asar.unpacked', 'dsh', 'node_modules')
+    await fs.mkdir(modules, { recursive: true })
+    await fs.symlink(await fs.realpath(join(root, 'apps', 'desktop', 'node_modules', 'sharp')), join(modules, 'sharp'), 'junction')
+    assert.equal(f.services.hasActiveStudioTask(), false)
     f.services.onWindow(workspace(), {})
     const studio = value => f.services.action({ action: 'studio', value })
     const models = await studio({ operation: 'models' })
@@ -330,12 +487,14 @@ for (const route of ['cancel', 'host-stop']) {
     let stopping
     try {
       const popup = await Promise.race([f.review.promise, generating])
+      assert.equal(f.services.hasActiveStudioTask(), true)
       assert.equal(popup.isVisible(), true)
       assert.equal(popup.summary.model, 'gpt-image-2')
       assert.equal(popup.summary.prompt, 'Blue')
       if (route === 'cancel') popup.review('cancel')
       else stopping = f.services.onHostStopping()
       assert.equal((await generating).status, 'cancelled')
+      assert.equal(f.services.hasActiveStudioTask(), false)
       assert.equal(popup.isDestroyed(), true)
       popup.review('approve')
     } finally { await (stopping ?? f.services.onHostStopping()) }

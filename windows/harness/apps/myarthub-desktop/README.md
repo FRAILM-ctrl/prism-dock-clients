@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Prism Dock keeps chat, local DSH tools, usage, image and video generation, and the library in one workspace. Windows 0.3.6 uses DSH 0.4.1-alpha.1 and Electron 44.11.5, pinned in [source-lock.json](source-lock.json). It keeps the opt-in update flow introduced in Windows 0.3.5.
+Prism Dock keeps chat, local DSH tools, usage, image and video generation, and the library in one workspace. Windows 0.3.7 uses DSH 0.4.1-alpha.1 and Electron 44.11.5, pinned in [source-lock.json](source-lock.json). It keeps the opt-in update flow introduced in Windows 0.3.5.
 
 On supported sites, confirming the same account in the browser renews the original device grant. Signing out locks the local session first, then requests deactivation. An offline sign-out remains pending until retried. Older sites support ordinary login but cannot confirm deactivation or renew the grant. Disable the old device on the website before explicitly approving a new login. Personal keys are not revoked.
 
@@ -24,7 +24,11 @@ Run the connection test in Network settings to check each site's Windows gateway
 <a id="client-behavior"></a>
 ## Client behavior
 
-Prism Dock retains its own Windows app ID, protocol and account directories. The taskbar and tray use the product icon. Closing the workspace hides it; use the Prism Dock tray menu to reopen or quit. Switch between ivory and black in the account menu, or follow the system theme in Settings.
+Prism Dock has its own Windows app ID, protocol and account directories. Closing the workspace hides it. Reopen or quit from the Prism Dock tray menu. **Settings → General → Prism Dock** contains the account menu and Remote. Choose ivory, black or the system theme in Settings.
+
+**Desktop companion** is off until you import and confirm local artwork. Choose a DSH grid (`pet.json` with `atlas.png`), a single PNG, or multiple source ZIPs. The player combines the [grid](https://github.com/ShiZhenan98/dsh-blue-fat-fish-pet), [WebM](https://github.com/PC2005-cloud/dsh-pet) and [numbered frames](https://github.com/minghaoxia61-web/dsh-dafeiyu) by action, with seated variants for the composer. It does not install plugin code or ship the artwork. Check the individual artwork terms, including the noncommercial restriction documented by dsh-pet.
+
+Right-click or hold the companion to search actions, change position or size, pause playback, merge packs or replace the character. Drag to move, scroll to resize and double-click to return to the workspace. Roaming is optional. Docked companions hide while the composer is unavailable. Task reactions use local state, not chat text or extra model requests. Settings only provides setup, visibility and recovery.
 
 Open **Usage** at the top of the sidebar for the active account on this device. Opening, refreshing and filtering do not contact the site or a model. Explore requests, new input, output, total tokens and cache hit rate by date and model. Request details cover the last 30 local calendar days; status only filters those details. Click a heatmap day to inspect hourly usage or Shift-click a second day to preview a range. Apply it to update the main filters. Older records have daily and model summaries only.
 
@@ -38,14 +42,24 @@ The local browser receipt follows the browser color scheme and removes the query
 
 Browser-authorized sessions can start from a cached catalog. While the window is visible, they check the allowed directory about every five minutes and catch up when shown again. Background failures retain the previous list without opening a login prompt; the gateway still enforces current permissions. Manually entered API keys are not polled. Auto labels the standard Gemini Ultra route with `@ultra`; fixed groups keep the original provider ID. Search for `hydrogen` or `gemini-count` to locate counted routes. Names containing brackets or Chinese characters use a supported JSON protocol, not a native Gemini URL.
 
-Select **图像** (Images) or **视频** (Video) in the sidebar and choose a generation model. Controls appear below the prompt. Changing models resets the options. The panels share the model list fetched at sign-in; changing a parameter does not call the website. Refresh the list if permissions change.
+Signing in with a website account on Windows automatically checks in when the workspace opens. Each account can receive 200 points per Beijing calendar day. Each grant lasts 30 days and works only in authorized Windows sessions. See the balance and next expiry in **Settings → General → Prism Dock**. A missing or offline service never blocks the workspace or credits unconfirmed points. Manual keys are excluded.
+
+Anonymous installation statistics are off by default in the same section. With consent, a visible workspace sends a random installation digest, version and platform at most every four hours. No account, key, conversation or file is sent. Turning it off stops reporting. The client retains the digest across upgrades, account switches and consent changes to avoid duplicate counts.
+
+Select **图像** (Images) or **视频** (Video) in the sidebar. Adjust controls below the prompt. The workspace remembers drafts across panels and choices per model, retains supported options after a refresh and discards unsubmitted drafts on exit. Editing reuses the sign-in catalog without contacting the site.
 
 - Images: choose an aspect ratio, pixel size and 1–4 outputs. Supported GPT Image 2 routes also offer custom dimensions and quality. Automatic quality omits `quality`. For example, 1920 × 1088, high quality and three outputs send `size: "1920x1088"`, `quality: "high"` and `n: 3` in a single request.
 - Video: choose an aspect ratio, resolution and duration where supported. The three-tier Seedance 2.5 route supports 480p, 720p and 1080p and 4–30 seconds. The fast and Snow routes show a fixed 720p resolution and allow 4–15 and 5–30 seconds respectively.
 
-The main process validates the selection and shows the model, prompt and parameters in a separate confirmation window. Returning to edit or pressing Escape sends nothing. After approval, the site determines charges. Results and parameters stay in the local account library. Preview and save each image separately; check pending videos by their original task ID. Partial or uncertain outcomes never trigger an automatic resubmission.
+Supported models accept one pasted, dropped or selected static PNG, JPEG or WebP (up to 16 megapixels and 12 MiB each for the input and processed PNG). The client corrects orientation and strips metadata locally. Review the thumbnail, model, prompt and options in a separate window. Return or press Escape to cancel. Only confirmation submits a billable request.
 
-Reasoning choices vary by exact model and native protocol. The menu shows only levels declared by the site for that model or confirmed for its provider; unknown models do not get guessed choices. There is no separate Default option; leave effort unselected to follow the provider default, and click the selected level again to clear it. Select **Persistent · up to 24h** in the reasoning menu for GPT-6.3 Astra or Astra Sale to request sustained reasoning. Responses models can show or hide this choice with `capabilities.persistent`. It sends a hosted `clock` tool and `reasoning.experimental.persistent.deadline` set to `24h`, without fixed effort. The deadline is an upper bound. Long sessions can cost more and still depend on the provider and connection timeouts.
+Search, filter, preview, save and reuse results in the local account library. Reusing settings requires selecting a new reference or explicitly choosing text only. Check a pending video by its original task ID, or follow it every 15 seconds up to ten times while the panel stays open. Partial or uncertain outcomes never trigger automatic resubmission.
+
+Use **Ctrl+Shift+M** in the composer to adjust reasoning. Choices depend on the model and route. Leave the slider unselected or click the current level again to use the provider default. On supported Astra Responses routes, **Ultra** uses Max and can delegate through available tools. It does not grant additional permissions. Combining Ultra with full access requires confirmation.
+
+For **Persistent**, click ∞ or drag to it, hold for 700 ms and release. This sends the hosted `clock` tool and `reasoning.experimental.persistent.deadline` set to `24h` without fixed effort. Support and actual duration depend on the route. Extended or parallel work can consume more quota.
+
+Image, audio and video input depend on the selected route, not the model suffix alone. The client checks the media tracks. Standard GPT-6.3 Astra Responses routes, including the `@sale` alias, offer original MP4 upload (up to 64 MiB per file) or local on-demand reading. Local reading can send requested frames. Native Gemini accepts eligible inline media or file references. Canceling the upload does not send a substitute. Reattach expired video references; the client does not silently reupload them.
 
 Type `/`, choose **Context window**, enter a value such as `128k` or `128000` in the composer and press Enter or click Send. You can also type `/context 128k` directly. The command runs locally without opening a dialog or calling a model. Invalid or out-of-range values stay in the composer for correction. A successful command replaces the current route’s window and sets the default for new chats on this device and account. Smaller routes cap it without changing the saved value. Use `/context max` to restore automatic maximums. Explicit windows on other routes and separate input/output preferences are preserved.
 

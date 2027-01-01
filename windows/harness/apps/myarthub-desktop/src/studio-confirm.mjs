@@ -1,4 +1,4 @@
-/** Independent, main-owned fee confirmation. Workspace IPC cannot approve its own request. */
+/** Main-owned reviews. Workspace IPC cannot approve a fee or a permission combination. */
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -12,19 +12,35 @@ import { brandTokens } from './theme.mjs'
  * @returns {Promise<boolean>} True only on explicit approval in this particular dialog.
  */
 export async function confirmStudio(parent, draft, signal, workspaceScheme) {
+  const {kind,model,prompt,options} = draft
+  const parameters = describeOptions(options) || '按模型设置'
+  const details = {kind,model,prompt,parameters}
+  if (draft.reference) {
+    const {thumb, width, height} = draft.reference
+    details.reference = thumb
+    details.parameters = '参考图 ' + width + ' × ' + height + ' · ' + parameters
+  }
+  return showReview(parent,details,signal,workspaceScheme)
+}
+
+/** Approval only permits using Ultra with existing full access. It never changes the permission preset. */
+export function confirmUltra(parent,signal,scheme,locale) {
+  return showReview(parent,{reviewUltra:true,locale},signal,scheme)
+}
+
+async function showReview(parent,summary,signal,workspaceScheme) {
   if (!parent || parent.isDestroyed() || signal.aborted) return false
   const files = join(app.getAppPath(),'lib')
   const path = join(files,'studio-confirm.html')
   const expected = pathToFileURL(path).href
   const scheme = ['dark','light'].includes(workspaceScheme) ? workspaceScheme : nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
   const popup = new BrowserWindow({ parent, modal:true, show:false, frame:false, resizable:false, skipTaskbar:true,
-    width:456, height:362, title:'Prism Dock', backgroundColor:brandTokens['--dsw-alias-bg-base'][scheme],
+    width:summary.reviewUltra ? 508 : 456, height:summary.reviewUltra ? 226 : 362 + (summary.reference ? 88 : 0), title:'Prism Dock', backgroundColor:brandTokens['--dsw-alias-bg-base'][scheme],
     webPreferences:{ preload:join(files,'studio-confirm-preload.cjs'), sandbox:true, contextIsolation:true,
       nodeIntegration:false, devTools:false, additionalArguments:['--pd-confirm='+expected] } })
   const contents = popup.webContents, owner = parent.webContents
   contents.setWindowOpenHandler(()=>({action:'deny'}))
   contents.on('will-navigate', event=>event.preventDefault())
-  const {kind,model,prompt,options} = draft
   const pending = Promise.withResolvers()
   let settled = false, ready = false
   const finish = approved => {
@@ -53,7 +69,7 @@ export async function confirmStudio(parent, draft, signal, workspaceScheme) {
     if (action === 'ready' && !ready) {
       clearTimeout(timeout)
       ready = true
-      contents.send('pd-studio:summary', { kind, model, prompt, parameters:describeOptions(options) || '按模型设置', scheme })
+      contents.send('pd-studio:summary', { ...summary, scheme })
       popup.show()
     } else finish(ready && action === 'approve' && popup.isVisible())
   })

@@ -1,11 +1,15 @@
 import { createStudio } from './studio.mjs'
-import { confirmStudio } from './studio-confirm.mjs'
+import { confirmStudio, confirmUltra } from './studio-confirm.mjs'
+import * as electron from 'electron'
+import { createDesktopPet } from './desktop-pet.mjs'
+import { petStore } from './pet-store.mjs'
 import { downloadAsset } from './client-gateway.mjs'
 import { createSiteTransport } from './site-transport.mjs'
 import { signIn } from './sign-in.mjs'
 import { TaskClocks } from './task-clocks.mjs'
 import { createMediaRelay } from './media-relay.mjs'
-import { astraUploads, geminiUploads, canReadVideo } from './video-input.mjs'
+import { astraUploads, astraVideoDialog, geminiUploads } from './video-input.mjs'
+import { astraFileRoute, canReadAudio, canReadVideo } from './media-catalog.mjs'
 /** Product-owned account, relay and image services attached to the official desktop lifecycle. */
 import { app, dialog, shell } from 'electron'
 import { mkdir } from 'node:fs/promises'
@@ -36,7 +40,21 @@ import { createUsageHistory } from './usage-history.mjs'
 import { isBillingSession } from './billing-session.mjs'
 import { productIdentity } from './product-identity.mjs'
 import { catalogRelease, fetchCatalog, needsCatalogUpgrade } from './prism-catalog.mjs'
+import { createClientActivity } from './client-activity.mjs'
 import { watchClientCatalog } from './client-catalog-sync.mjs'
+
+/** Admit only the session identifier and the aggregate wait flag from the Host. */
+export function deliverPetWait(pet, value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).length !== 2 || !Object.hasOwn(value, 'sessionId') || !Object.hasOwn(value, 'waiting') ||
+      !isBillingSession(value.sessionId) || value.sessionId.trim() !== value.sessionId ||
+      /[\x00-\x1f\x7f]/.test(value.sessionId) || typeof value.waiting !== 'boolean') {
+    throw new Error('桌宠等待状态无效')
+  }
+  try { void Promise.resolve(pet.waiting(value.sessionId, value.waiting)).catch(() => {}) }
+  catch { /* The optional companion can be closing independently of the turn. */ }
+  return {}
+}
 
 /** Prepare product services before the official Host can initialize its plugins.
  * @param {object} options onCatalogUnavailable may request another read when there is no usable cache.
@@ -92,7 +110,11 @@ let history
 let nativeLifetime = new AbortController()
 let notice = '', info = '', receipts, batches, ledger, ledgerWarning
 function accountInfo(message) { info = message; notice = '' }
-let nativeLocale = 'zh'
+let nativeLocale = 'zh', dialogScheme, reviewingUltra = false
+const pet = createDesktopPet({electron,store:petStore(accountDirectory),locale:()=>nativeLocale,scheme:()=>dialogScheme,notify:publish})
+function startPet() {
+  if (accepting && pageLoaded && window) pet.start(window)
+}
 let saveDialogs = 0
 const imageTasks = new Map(), imageReads = new Map()
 const humanMessages = new Map(), operations = new Map()
@@ -121,7 +143,7 @@ const billing = new ConversationBilling(join(accountDirectory, 'conversation-bil
   throw new Error('请在 Prism Dock 网站查看账单')
 }, publish)
 
-let studioRevision = 0, usageRevision = 0, usage
+let studioRevision = 0, studioCatalogRevision = 0, usageRevision = 0, usage
 function newHistory() {
   return createUsageHistory(accountDirectory, () => {
     usageRevision++
@@ -133,18 +155,37 @@ function newStudio() { return createStudio({
   recordUsage: usage.record,
   download:(url,options)=>downloadAsset(origin,network.fetch,url,options),
   onChange:()=>{studioRevision++;publish()},
+  onModels:()=>{studioCatalogRevision++;if (accepting) publish()},
   confirm: (draft,scheme) => confirmStudio(window,draft,nativeLifetime.signal,scheme),
   async saveAs(defaultPath) {
     const result = await dialog.showSaveDialog(window,{title:'另存素材',defaultPath})
     return result.canceled ? undefined : result.filePath
   },
 }) }
-let studio
+let studio, activity
+function newActivity() {
+  return createClientActivity({
+    account, directory: app.getPath('userData'), version: app.getVersion?.(),
+    signal: nativeLifetime.signal, transport: network.fetch, jobs, publish,
+    async confirm(owner, signal) {
+      const en = nativeLocale === 'en'
+      const result = await dialog.showMessageBox(owner, {
+        type: 'question', title: 'Prism Dock', signal,
+        message: en ? 'Allow anonymous installation statistics?' : '允许匿名安装统计？',
+        detail: en
+          ? 'While the workspace is visible, share a random installation digest, app version and platform at most every 4 hours. No account, keys, chats or files. Applies to this installation. You can turn it off in Settings.'
+          : '工作区可见时，最多每 4 小时发送一次随机安装标识的摘要、版本和平台。不发送账号、密钥、聊天或文件。此设置对本机安装生效，可随时关闭。',
+        buttons: en ? ['Allow', 'Cancel'] : ['允许', '取消'], defaultId: 1, cancelId: 1,
+      })
+      return result.response === 0
+    },
+  })
+}
 function state() {
   const warning = [preferences.warning, ledgerWarning].filter(Boolean).join(' ')
-  return { studioRevision, usageRevision, persistentTasks: account ? clocks.snapshot() : [], account: account?.account ?? null, configVersion: configs?.current?.version, notice: [notice, warning].filter(Boolean).join(' ') || info, quietNotice: !warning && !notice && !!info, mediaStatus, mediaModels: effective?.active.models.filter(m=>m.kind==='text').map(m=>({
-    provider:'myarthub-'+m.protocol,id:m.publicId,audio:m.protocol!=='messages'&&m.capabilities?.audio===true,
-    video:canReadVideo(m), ...(limits.has(m) ? { customLimits: true } : {})
+  return { ...(account && activity?.snapshot()), studioRevision, studioCatalogRevision, usageRevision, pet:pet.snapshot(), persistentTasks: account ? clocks.snapshot() : [], account: account?.account ?? null, configVersion: configs?.current?.version, notice: [notice, warning].filter(Boolean).join(' ') || info, quietNotice: !warning && !notice && !!info, mediaStatus, mediaModels: effective?.active.models.filter(m=>m.kind==='text').map(m=>({
+    provider:'myarthub-'+m.protocol,id:m.publicId,audio:canReadAudio(m),vision:m.capabilities?.vision===true,
+    video:canReadVideo(m), astraFiles:astraFileRoute(m.protocol,m.publicId), ...(limits.has(m) ? { customLimits: true } : {})
   })), tasks: [...imageTasks.values()],
   startup: startup.snapshot(), balanceCny: account ? billing.balanceCny : null, billingRevision: billing.revision } }
 function publish() {
@@ -156,7 +197,8 @@ async function request(path, options = {}, boundAccount = account) {
   if (!path.startsWith('/v1/') || new URL(path, origin).origin !== origin) throw new Error('该操作需要在 Prism Dock 网站中完成')
   const response = await fetch(new URL(path, origin), { ...options, redirect: 'error',
     signal: AbortSignal.any([nativeLifetime.signal, options.signal ?? AbortSignal.timeout(options.method === 'POST' && path === '/api/desktop/tasks' ? 1_620_000 : 30_000)]),
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${boundAccount.credential}`, ...options.headers } })
+    headers: { ...(options.body instanceof FormData ? {} : { 'content-type': 'application/json' }),
+      authorization: `Bearer ${boundAccount.credential}`, ...options.headers } })
   if (!response.ok) {
     const failure = await responseFailure(response)
     if (failure.status === 429 && account === boundAccount) history?.pause(failure)
@@ -210,6 +252,12 @@ function updateModels() {
   manualCatalog = pending
   return pending
 }
+function followWorkspace() {
+  if (!accepting || !pageLoaded || !window) return
+  startPet()
+  activity.attach(window)
+  followCatalog()
+}
 function followCatalog() {
   // Host readiness and the first renderer load may arrive in either order.
   if (!accepting || !pageLoaded || !window || stopCatalogWatch) return
@@ -230,9 +278,10 @@ async function stopServices() {
   channel.close()
   startup.reset()
   nativeLifetime.abort()
+  activity = undefined
   manualCatalog = undefined
   stopCatalogWatch = undefined
-  await clocks.close()
+  await Promise.all([clocks.close(),pet.stop()])
   if (saveDialogs) { notice = '工作区正在停止，请先结束图片保存对话框'; publish() }
   await Promise.all([channel.idle(), jobs.idle()])
   await startupLog.pending
@@ -246,6 +295,7 @@ async function initializeAccount() {
   nativeLifetime = new AbortController()
   usage = newHistory()
   studio = newStudio()
+  activity = await newActivity()
   if (studioPayload) { studio.seed(studioPayload); studioPayload = undefined }
   await mkdir(accountDirectory, { recursive: true })
   receipts = new ImageReceipts(join(accountDirectory, 'operations'), account.account.id)
@@ -283,7 +333,7 @@ async function initializeAccount() {
     try { await applyCatalog(await readCatalog(account, nativeLifetime.signal)) }
     catch {
       effective = overrides.resolve(configs.current.content)
-      notice = '已保留本地模型列表，请联网后更新模型以恢复工具与音频能力'
+      notice = '已保留本地模型列表，联网后请在设置中更新模型列表以刷新图片、音频和视频能力'
     }
   } else {
     effective = overrides.resolve(configs.current.content)
@@ -300,17 +350,25 @@ async function prepareHost() {
     nativeLifetime = new AbortController()
     usage = newHistory()
     studio = newStudio()
+    activity = await newActivity()
   }
-  const hosted=astraUploads(account,fetch,async (files,{signal})=>{
+  const hosted=astraUploads(account,fetch,async (files,selection)=>{
+    if(!window || window.isDestroyed()) throw new Error('请返回工作台确认视频发送方式')
+    const {options,modes}=astraVideoDialog(files.length,selection,nativeLocale)
+    const {response}=await dialog.showMessageBox(window,options)
+    return modes[response] ?? 'cancel'
+  })
+  const confirmInline=async (files,{model,signal})=>{
     if(!window || window.isDestroyed()) throw new Error('请返回工作台确认视频发送方式')
     const {response}=await dialog.showMessageBox(window,{
-      type:'question',title:'Prism Dock',message:'Astra 如何读取视频？',
-      detail:`本次请求含 ${files.length} 个视频（含历史附件）。本地模式仅发送模型请求的画面与音频；整片模式会经本站上传完整 MP4，设置 1 小时后到期。`,
-      buttons:['本地按需读取','上传整片','取消'],defaultId:0,cancelId:2,noLink:true,signal,
+      type:'question',title:'Prism Dock',message:'允许向 '+model+' 发送完整视频吗？',
+      detail:'将通过本站随本次消息发送 '+files.length+' 个完整视频。该线路不提供可复用的视频引用。',
+      buttons:['仅随本次消息发送','取消'],defaultId:1,cancelId:1,noLink:true,signal,
     })
-    return ['client','server','cancel'][response]
-  })
-  const geminiFiles=geminiUploads(account,fetch,async (files,{model,inline,signal})=>{
+    return response===0?'inline':'cancel'
+  }
+  const geminiFiles=geminiUploads(account,fetch,async (files,{model,inline,inlineOnly,signal})=>{
+    if (inlineOnly) return confirmInline(files,{model,signal})
     if(!window || window.isDestroyed()) throw new Error('请返回工作台确认视频发送方式')
     const buttons=inline ? ['上传并复用','仅随本次消息发送','取消'] : ['上传并复用','取消']
     const {response}=await dialog.showMessageBox(window,{
@@ -323,7 +381,7 @@ async function prepareHost() {
     if (inline && response===1) return 'inline'
     return 'cancel'
   })
-  media=createMediaRelay(context.home,join(process.resourcesPath,'media','bin'),info=>{mediaStatus=info;publish()},nativeLifetime.signal,hosted,geminiFiles)
+  media=createMediaRelay(context.home,join(process.resourcesPath,'media','bin'),info=>{mediaStatus=info;publish()},nativeLifetime.signal,hosted,geminiFiles,confirmInline)
   history = imageReadQueue(nativeLifetime.signal)
   const reader = history, accountOwner = account
   const readPreview = previewReads((id, signal) => reader.read(async bound => {
@@ -339,7 +397,7 @@ async function prepareHost() {
   })
   accepting = true
   channel.open()
-  followCatalog()
+  followWorkspace()
   // The window can finish loading before the host finishes opening. Do not
   // move an already-ready workspace back into the timed host stage: that
   // re-arms the 180s startup timeout and can interrupt long-running tools.
@@ -407,13 +465,33 @@ async function nativeOperation(action, value) {
   if (!accepting) throw new Error('工作区正在停止，本次操作未执行')
   if (action === 'initialize') return { origin: broker.origin, access: broker.access, epoch: broker.epoch,
     content: limits.project(effective.active, configs.current.content), manualDefault: preferences.value.manualDefault }
-  if (action === 'media-open') return media.open(value)
+  if (action === 'confirm-ultra') {
+    if (reviewingUltra || !pageLoaded || !window || window.isDestroyed()) return {confirmed:false}
+    reviewingUltra=true
+    try {
+      const owner=window
+      const approved=await confirmUltra(owner,nativeLifetime.signal,dialogScheme,nativeLocale)
+      return {confirmed:approved && accepting && owner===window}
+    } finally { reviewingUltra=false }
+  }
+  if (action === 'media-open') {
+    const route = effective.active.models.find(m => m.kind === 'text' && m.publicId === value.model && m.protocol === value.protocol)
+    if (!route) throw new Error('模型已更改，请重新选择媒体支持的模型')
+    try {
+      return await media.open({ ...value, audio:value.audio && canReadAudio(route), video:value.video && canReadVideo(route) })
+    } catch (error) {
+      mediaStatus=undefined
+      publish()
+      throw error
+    }
+  }
   if (action === 'media-close') {media.close(value.token);mediaStatus=undefined;publish();return {}}
   if (action === 'personal-default') { await preferences.setManual(true); return {} }
   if (action === 'persistent-interrupt') {
     if(isBillingSession(value?.sessionId))clocks.interrupt(value.sessionId)
     return {}
   }
+  if (action === 'pet-wait') return deliverPetWait(pet, value)
   if (action === 'billing-links') {
     if (!Array.isArray(value) || value.length > 200) throw new Error('会话关系无效')
     for (const link of value) if (link) billing.link(link)
@@ -426,6 +504,7 @@ async function nativeOperation(action, value) {
     else clocks.end(value.sessionId)
     if (action === 'billing-turn-start') billing.beginTurn(value.sessionId)
     else billing.endTurn(value.sessionId)
+    pet.turn(value.sessionId,action === 'billing-turn-start',value.outcome)
     return {}
   }
   if (action === 'human-message') {
@@ -523,7 +602,14 @@ async function action(input) {
   }
   if (input.action === 'startup-diagnostic') return jobs.run(async () => { await startupLog.pending; const result = await shell.openPath(startupLog.filename); if (result) throw new Error('启动诊断文件打开失败'); return state() })
   if (!account) throw new Error('请先登录 Prism Dock')
+  if (input.action === 'desktop-pet') return jobs.run(()=>pet.action(input.value))
+  if (input.action === 'dialog-scheme') {
+    if (input.value==='dark' || input.value==='light') dialogScheme=input.value
+    return {}
+  }
   if (input.action === 'update-models') return updateModels()
+  if (input.action === 'points-refresh') return activity.refreshPoints()
+  if (input.action === 'installation-statistics') return jobs.run(() => activity.setStatistics(input.value))
   if (input.action === 'usage-read') return jobs.run(() => usage.read(input.value))
   if (input.action === 'studio') return jobs.run(() => studio.action(input.value))
   if(input.action==='model-config'){
@@ -568,6 +654,7 @@ return {
   onHostMessage: (message, send) => channel.handle(message, send),
   onHostStopping: stopServices,
   onWindow: (next, lifecycle) => {
+    activity?.detach()
     stopCatalogWatch?.()
     stopCatalogWatch = undefined
     pageLoaded = false
@@ -575,9 +662,9 @@ return {
     next.webContents.on('did-finish-load', () => {
       if (window !== next) return
       pageLoaded = true
-      startup.advance('ready'); publish(); followCatalog()
+      startup.advance('ready'); publish(); followWorkspace()
     })
-    next.once('closed', () => { if (window === next) window = undefined })
+    next.once('closed', () => { if (window === next) { window = undefined; void pet.stop() } })
   },
 }
 }

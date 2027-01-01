@@ -54,6 +54,19 @@ export interface CancelOptions {
   keepInbox?: boolean | undefined
 }
 
+/** Optional interactive review of one proposed change. No part of a review writes the choice. */
+export interface SelectionReview {
+  /**
+   * Reject to cancel. Synchronous callers must refuse the change instead of starting this operation.
+   * @param signal - cancellation of the owning operation.
+   */
+  confirm(signal?: AbortSignal): Promise<void>
+  /** Throw if the reviewed state changed. Called synchronously immediately before the write. */
+  validate(): void
+  /** Observe a successful local write. Must not throw. */
+  committed(): void
+}
+
 /** Agent-owned access to the model choice for future steps. */
 export interface Model {
   /**
@@ -317,6 +330,15 @@ declare module './types.ts' {
 
 declare module '@deepseek-ai/cordis' {
   interface Events {
+    /**
+     * Request a review inside the Host's selection lock, after route validation.
+     * @param agent - live target of the ordinary or delegated selection.
+     * @param selection - proposed complete next choice.
+     * @returns the first applicable review, or undefined to proceed synchronously.
+     * @mode bail
+     */
+    'model-selection/review'(agent: Agent, selection: Readonly<ModelSelection>): SelectionReview | undefined
+
     // ---- lifecycle ----
     /**
      * An entered agent is ready for per-agent initialization after factory setup.

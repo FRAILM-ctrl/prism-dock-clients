@@ -4,7 +4,7 @@
     "tag": "dsh-v0.4.1-alpha.1",
     "commit": "c66d0951286d8351e85186dc50d660ae2703ba4c"
   },
-  "previousProductCommit": "0e1d39b4834ee969706f183fbc9e27d935aae18d",
+  "previousProductCommit": "04222fa8af7b5cfa8b6fd8c9fdcbd29bdde82ca7",
   "scope": "All tracked source differences and non-ignored new files; this generated inventory itself excluded. Build artifacts, secrets, local evidence and user data excluded.",
   "removedPatches": [
     "rc.5 Host fork/standalone-process replacement",
@@ -68,11 +68,11 @@
     "packages/client/ui-model-selection/README.i18n.yaml": "Document model-specific choices and provider defaults.",
     "packages/client/ui-model-selection/README.md": "Document model-specific choices and provider defaults.",
     "packages/client/ui-model-selection/README.zh.md": "Document model-specific choices and provider defaults.",
-    "packages/client/ui-model-selection/src/client/ModelSelect.tsx": "Show per-route reasoning levels, switches and persistent mode. Clear a choice on second click and follow provider defaults when unset.",
+    "packages/client/ui-model-selection/src/client/ModelSelect.tsx": "Present available route levels and provider defaults, keyboard selection, the separate persistent action and hold-to-select.",
     "packages/client/ui-model-selection/src/client/index.ts": "Discard incompatible explicit reasoning choices when changing models through the slash menu.",
-    "packages/client/ui-model-selection/src/client/locales.ts": "Localize the thinking menu, switch states and unset behavior without a separate default level.",
+    "packages/client/ui-model-selection/src/client/locales.ts": "Localize supported effort labels, persistence, keyboard hints, reset and usage guidance.",
     "packages/client/ui-model-selection/tests/browser-plugin.client.spec.ts": "Check reasoning selection cleanup through the model command.",
-    "packages/client/ui-model-selection/tests/model-select.client.spec.tsx": "Cover per-route choices, clearing, switching, and non-adjustable routes.",
+    "packages/client/ui-model-selection/tests/model-select.client.spec.tsx": "Check the per-route reasoning interface, pointer and keyboard selection, provider defaults and persistent mode.",
     "packages/client/ui-primitives/README.i18n.yaml": "Synchronize the product-adjusted documentation and translation metadata.",
     "packages/client/ui-primitives/README.md": "Resolves Windows absolute paths and file URIs safely in local file previews; includes fixtures and documentation.",
     "packages/client/ui-primitives/README.zh.md": "Resolves Windows absolute paths and file URIs safely in local file previews; includes fixtures and documentation.",
@@ -92,8 +92,8 @@
     "packages/client/ui-sidebar/README.i18n.yaml": "Synchronize the product-adjusted documentation and translation metadata.",
     "packages/client/ui-sidebar/README.md": "Synchronize the product-adjusted documentation and translation metadata.",
     "packages/client/ui-sidebar/README.zh.md": "Synchronize the product-adjusted documentation and translation metadata.",
-    "packages/client/ui-sidebar/src/client/SidebarRoot.module.css": "Keep footer actions aligned and a scrollable sidebar usable at small heights, with room for the product navigation.",
-    "packages/client/ui-sidebar/src/client/SidebarRoot.tsx": "Derive odd launcher count from live panel pins and More when restoring the compact sidebar or drawer.",
+    "packages/client/ui-sidebar/src/client/SidebarRoot.module.css": "Keep footer actions aligned and a scrollable sidebar usable at small heights, with room for the product navigation. Keep the optional footer layout and original Settings control aligned at both sidebar widths.",
+    "packages/client/ui-sidebar/src/client/SidebarRoot.tsx": "Derive odd launcher count from live panel pins and More when restoring the compact sidebar or drawer. Render an optional distribution footer layout with the standard registered actions as a fallback.",
     "packages/client/ui-sidebar/tests/panel-list.client.spec.tsx": "Check launcher layout metadata before and after a pin changes in wide and collapsed states.",
     "packages/compaction/compaction-basic/README.i18n.yaml": "Document optional per-route budgets and the unchanged default policy for other adapters.",
     "packages/compaction/compaction-basic/README.md": "Document optional per-route budgets and the unchanged default policy for other adapters.",
@@ -114,7 +114,24 @@
     "packages/llm/llm/src/file-projection.ts": "Hold weak Host-only file projection references shared by the adapter and request projector.",
     "packages/llm/llm/src/index.ts": "Give native model adapters an identity-only lookup on the existing adapter class, not an extra public plugin entry export.",
     "scripts/doc-budgets.manifest.json": "Track the independent desktop distribution guide.",
-    "scripts/gen-cordis-catalog.ts": "Connect the new route budget event and type to the compaction subsystem reference."
+    "scripts/gen-cordis-catalog.ts": "Connect the new route budget event and type to the compaction subsystem reference.",
+    "packages/api/session-controller/src/commands.ts": "Confirm optional model changes against the live session before applying and persisting them.",
+    "packages/api/session-controller/src/index.ts": "Forward selection cancellation to the optional local model review.",
+    "packages/api/session-controller/tests/session-models.host.spec.ts": "Check that rejecting a reviewed model choice preserves the active session selection.",
+    "packages/client/ui-model-selection/src/client/ModelSelect.module.css": "Style the compact reasoning slider, binary choices, persistent motion and reduced-motion states.",
+    "packages/client/ui-model-selection/tests/model-menu-pane.client.spec.tsx": "Check the per-route reasoning interface, pointer and keyboard selection, provider defaults and persistent mode.",
+    "packages/client/ui-sidebar/src/client/FooterActions.tsx": "Render all or a single registered footer action without duplicating plugin behavior.",
+    "packages/client/ui-sidebar/src/client/contract/slots.ts": "Declare and register generic footer placement slots so a distribution can reuse existing actions in settings.",
+    "packages/client/ui-sidebar/src/client/index.ts": "Declare and register generic footer placement slots so a distribution can reuse existing actions in settings.",
+    "packages/client/ui-sidebar/tests/__snapshots__/sidebar-snapshot.client.spec.tsx.snap": "Verify the configurable footer slot, registered defaults and fallback layout.",
+    "packages/client/ui-sidebar/tests/apply.client.spec.tsx": "Verify the configurable footer slot, registered defaults and fallback layout.",
+    "packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx": "Verify the configurable footer slot, registered defaults and fallback layout.",
+    "packages/core/agent/src/runtime-types.ts": "Declare optional review and commit callbacks shared by session and subagent model selection.",
+    "packages/interaction/permission-presets/src/index.ts": "Allow an optional confirmation before applying a preset and prevent synchronous changes that require interactive review.",
+    "packages/interaction/permission-presets/tests/permission-presets.spec.ts": "Check permission review before committing preset changes and preserve ordinary selection behavior.",
+    "packages/interaction/permission-presets/tests/projection.spec.ts": "Check permission review before committing preset changes and preserve ordinary selection behavior.",
+    "packages/subagent/subagent/src/manager.ts": "Review subagent model changes before selection and recheck authority and lifetime after interactive confirmation.",
+    "packages/subagent/subagent/tests/continuation.spec.ts": "Exercise reviewed model updates and cancellations on an existing subagent."
   },
   "files": [
     {
@@ -526,6 +543,10 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/activity-settings.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/src/billing-session.mjs",
       "kind": "product-extension"
     },
@@ -547,6 +568,10 @@
     },
     {
       "path": "apps/myarthub-desktop/src/chromium-fetch.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/client-activity.mjs",
       "kind": "product-extension"
     },
     {
@@ -583,6 +608,10 @@
     },
     {
       "path": "apps/myarthub-desktop/src/default-model.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/desktop-pet.mjs",
       "kind": "product-extension"
     },
     {
@@ -650,6 +679,10 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/install-stats.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/src/login-preload.mjs",
       "kind": "product-extension"
     },
@@ -666,7 +699,15 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/media-catalog.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/src/media-codec.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/media-files.mjs",
       "kind": "product-extension"
     },
     {
@@ -722,6 +763,58 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/pet-actions.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet-anchor.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet-library.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet-motion.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet-panel.cjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet-placement.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet-preload.cjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet-preview.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet-settings.css",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet-settings.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet-store.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet.css",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/pet.html",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/src/plugin.mjs",
       "kind": "product-extension"
     },
@@ -762,6 +855,10 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/settings-footer.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/src/sign-in.mjs",
       "kind": "product-extension"
     },
@@ -790,11 +887,23 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/studio-drafts.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/src/studio-options.mjs",
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/studio-results.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/src/studio-view.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/studio.css",
       "kind": "product-extension"
     },
     {
@@ -835,6 +944,14 @@
     },
     {
       "path": "apps/myarthub-desktop/src/transfer.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/ultra-guard.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/src/ultra.mjs",
       "kind": "product-extension"
     },
     {
@@ -902,6 +1019,10 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/src/windows-points.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/start-local.cmd",
       "kind": "product-extension"
     },
@@ -926,6 +1047,10 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/tests/client-activity.test.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/tests/client-catalog-sync.test.mjs",
       "kind": "product-extension"
     },
@@ -943,6 +1068,10 @@
     },
     {
       "path": "apps/myarthub-desktop/tests/default-model.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/desktop-pet.test.mjs",
       "kind": "product-extension"
     },
     {
@@ -1062,6 +1191,14 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/tests/media-catalog.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/media-consistency.test.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/tests/media-stream.test.mjs",
       "kind": "product-extension"
     },
@@ -1110,6 +1247,22 @@
       "kind": "product-extension"
     },
     {
+      "path": "apps/myarthub-desktop/tests/pet-anchor.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/pet-library.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/pet-motion.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/pet-wait.test.mjs",
+      "kind": "product-extension"
+    },
+    {
       "path": "apps/myarthub-desktop/tests/plugin-compaction.test.mjs",
       "kind": "product-extension"
     },
@@ -1151,6 +1304,10 @@
     },
     {
       "path": "apps/myarthub-desktop/tests/service-lifecycle.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/settings-footer.client.spec.tsx",
       "kind": "product-extension"
     },
     {
@@ -1199,6 +1356,14 @@
     },
     {
       "path": "apps/myarthub-desktop/tests/ui-image-card.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/ultra-guard.test.mjs",
+      "kind": "product-extension"
+    },
+    {
+      "path": "apps/myarthub-desktop/tests/ultra.test.mjs",
       "kind": "product-extension"
     },
     {
@@ -1370,6 +1535,18 @@
       "kind": "distribution-documentation"
     },
     {
+      "path": "packages/api/session-controller/src/commands.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/api/session-controller/src/index.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/api/session-controller/tests/session-models.host.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
       "path": "packages/attachment/attachment-local/src/file-store.ts",
       "kind": "upstream-distribution-hook"
     },
@@ -1446,6 +1623,10 @@
       "kind": "distribution-documentation"
     },
     {
+      "path": "packages/client/ui-model-selection/src/client/ModelSelect.module.css",
+      "kind": "upstream-distribution-hook"
+    },
+    {
       "path": "packages/client/ui-model-selection/src/client/ModelSelect.tsx",
       "kind": "upstream-distribution-hook"
     },
@@ -1459,6 +1640,10 @@
     },
     {
       "path": "packages/client/ui-model-selection/tests/browser-plugin.client.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "packages/client/ui-model-selection/tests/model-menu-pane.client.spec.tsx",
       "kind": "distribution-regression"
     },
     {
@@ -1542,6 +1727,10 @@
       "kind": "distribution-documentation"
     },
     {
+      "path": "packages/client/ui-sidebar/src/client/FooterActions.tsx",
+      "kind": "upstream-distribution-hook"
+    },
+    {
       "path": "packages/client/ui-sidebar/src/client/SidebarRoot.module.css",
       "kind": "upstream-distribution-hook"
     },
@@ -1550,7 +1739,27 @@
       "kind": "upstream-distribution-hook"
     },
     {
+      "path": "packages/client/ui-sidebar/src/client/contract/slots.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-sidebar/src/client/index.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/client/ui-sidebar/tests/__snapshots__/sidebar-snapshot.client.spec.tsx.snap",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "packages/client/ui-sidebar/tests/apply.client.spec.tsx",
+      "kind": "distribution-regression"
+    },
+    {
       "path": "packages/client/ui-sidebar/tests/panel-list.client.spec.tsx",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx",
       "kind": "distribution-regression"
     },
     {
@@ -1606,12 +1815,28 @@
       "kind": "distribution-regression"
     },
     {
+      "path": "packages/core/agent/src/runtime-types.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
       "path": "packages/extensions/cordis-client-runner/src/client/slot-catalog.ts",
       "kind": "upstream-distribution-hook"
     },
     {
       "path": "packages/extensions/cordis-host-runner/src/api-catalog.ts",
       "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/interaction/permission-presets/src/index.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/interaction/permission-presets/tests/permission-presets.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
+      "path": "packages/interaction/permission-presets/tests/projection.spec.ts",
+      "kind": "distribution-regression"
     },
     {
       "path": "packages/llm/llm/src/content.ts",
@@ -1702,6 +1927,14 @@
       "kind": "distribution-documentation"
     },
     {
+      "path": "packages/subagent/subagent/src/manager.ts",
+      "kind": "upstream-distribution-hook"
+    },
+    {
+      "path": "packages/subagent/subagent/tests/continuation.spec.ts",
+      "kind": "distribution-regression"
+    },
+    {
       "path": "pnpm-lock.yaml",
       "kind": "product-workspace-lock"
     },
@@ -1736,7 +1969,7 @@
   ],
   "prismDock": {
     "base": "6b42460275aec178af0ba3845d5d93b11d786e8d",
-    "description": "Prism Dock Windows 0.3.6 x64. Pinned DSH 0.4.1-alpha.1 with account-scoped local usage, compact workspace navigation, model budgets and /context, previews, media recovery, same-device renewal with explicit browser consent, sign-out deactivation on supported sites, the dedicated gateway and consent-based update checks.",
+    "description": "Prism Dock Windows 0.3.7 x64 (PC-STUDIO-27 and PC-FIX-26), based on DSH 0.4.1-alpha.1. Extends compatible image, audio and video routes, explicit video consent, local Ultra review and reasoning controls, account and Remote actions in Settings, and opt-in local desktop companion controls. No third-party character assets. Adds an editable media studio, explicit reference image confirmation, retrieval of original video tasks, Windows account check-in and optional anonymous installation activity.",
     "files": [
       {
         "path": ".gitignore",
@@ -1860,19 +2093,19 @@
       },
       {
         "path": "apps/myarthub-desktop/PACKAGING.md",
-        "sha256": "f7f5874da77d0613e188ba7cd155e835e9678d00dda5c3cc59cea6133308c5c9"
+        "sha256": "b61b562b678d0ae9c4d0cc17ccfeebccf46cba08e4f123d889f85951370592de"
       },
       {
         "path": "apps/myarthub-desktop/README.i18n.yaml",
-        "sha256": "e5ac8c2a654410e88f73c750d9c04d172669620b5edd88763d3f79110273acb5"
+        "sha256": "6e1b5eaa3880e6c0350a5c2d082f55f2be215299b52993932550cc25eeab4573"
       },
       {
         "path": "apps/myarthub-desktop/README.md",
-        "sha256": "a1afed4716e74218d9c83b9bb2c2dc15087deeb07d9b55307750d582aac527be"
+        "sha256": "265d4815aa6504cc0707ecba451496f10a975fbdd8849a91ba89143d95c88e01"
       },
       {
         "path": "apps/myarthub-desktop/README.zh.md",
-        "sha256": "7e42ed5a26de1188c6d9592022328532815ebaa886a29965e7e52edb00f02ed8"
+        "sha256": "fe41bdf3b733f2627be97d543458265b03a3fa627dbd6c9c4040434d9ab55dca"
       },
       {
         "path": "apps/myarthub-desktop/UPDATES.md",
@@ -1892,7 +2125,7 @@
       },
       {
         "path": "apps/myarthub-desktop/package.json",
-        "sha256": "59753ffb9ce9f4165a29ff2860f840f85cedbbda9f83df635c6b33fea0d0d7df"
+        "sha256": "89462578245eb5152670b7ee58493c4cac583a95e24c706b9dd2246848ad437c"
       },
       {
         "path": "apps/myarthub-desktop/resources/icon.ico",
@@ -1920,11 +2153,11 @@
       },
       {
         "path": "apps/myarthub-desktop/scripts/build.mjs",
-        "sha256": "b2c2cd92a65a051b6c5d8b13d2488941e6671fc7ce5e8215c8ac45e4a0b189ce"
+        "sha256": "9e4b37d71b3567101be6f13518c6b489f3215fcb31ec85ed6e778d34efea3048"
       },
       {
         "path": "apps/myarthub-desktop/scripts/package-windows.mjs",
-        "sha256": "466d1da9967c67818c0ec3108b48474dc4d82e98243a8ff43a81dc3997ad494e"
+        "sha256": "3910290e7d752661888472798fec8e68c946e873aad09286e6c7df54303af3bc"
       },
       {
         "path": "apps/myarthub-desktop/scripts/packaged-browser-entry-proof.mjs",
@@ -1963,6 +2196,10 @@
         "sha256": "e8a52de3bc42bc4cb3c1499c061e39e6dd9fbbb0994db9467091098362a10c9b"
       },
       {
+        "path": "apps/myarthub-desktop/src/activity-settings.mjs",
+        "sha256": "189ff19913418a5718e57b30f7261dd29bea81e3b289fcf8c54e0c5dc1dec4c1"
+      },
+      {
         "path": "apps/myarthub-desktop/src/billing.mjs",
         "sha256": "110df4ad6a3134a5e3025992b0c529cb2a719eb4611835f4f7fb7b291d39ae87"
       },
@@ -1979,6 +2216,10 @@
         "sha256": "a962ff0b435c60b4480d67d0d9abd02a52124661f9649c957fd421a9286e3f22"
       },
       {
+        "path": "apps/myarthub-desktop/src/client-activity.mjs",
+        "sha256": "14d38e5dacc1ceba2ebd28e4a8573e6d4cde9a3c840e58abdc4cc33f3394ae1a"
+      },
+      {
         "path": "apps/myarthub-desktop/src/client-catalog-sync.mjs",
         "sha256": "0fe6676fbefa0ccfcd2fac22632d6d4383224a96777f55c4e7a3b9f9c3903a29"
       },
@@ -1988,7 +2229,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/client-ui.mjs",
-        "sha256": "e05fd0c5cf7fe5c80f250bc9f1b55287f2afed958a4b396b007a30b463ee90ab"
+        "sha256": "4e1453ddb722b547db39b21c2ab0a7eadbaea3efbd5e2dd55d5b0fc7adc0080a"
       },
       {
         "path": "apps/myarthub-desktop/src/client-update-config.mjs",
@@ -1996,7 +2237,7 @@
       },
       {
         "path": "apps/myarthub-desktop/src/client.css",
-        "sha256": "ed4104e06627b028f4fd6fddce3209705fcf7601efa6b41bb56db0f85d52128d"
+        "sha256": "067f0ed8b3b651fbd228eb0243094142958c1c1a35973c12bba5b5b05629968e"
       },
       {
         "path": "apps/myarthub-desktop/src/config.mjs",
@@ -2009,6 +2250,10 @@
       {
         "path": "apps/myarthub-desktop/src/default-model.mjs",
         "sha256": "a160d9493559c1bb3051f7c7a3aae784d73274d6d31888ce20be42a6055b0e2a"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/desktop-pet.mjs",
+        "sha256": "78b047c55d0165bf6b6a8381d8f15194c52f856b72138a95d8704f634b4c35be"
       },
       {
         "path": "apps/myarthub-desktop/src/image-batch-input.mjs",
@@ -2036,7 +2281,11 @@
       },
       {
         "path": "apps/myarthub-desktop/src/inference-route.mjs",
-        "sha256": "19bb84f710de7267ae538d4207ea3f2918c8b80e0ea67b137158d03a5a36c91d"
+        "sha256": "014c2e1039076fbb598f4a7f3b805c21fc1e67cff5ef7f2c289d382cee0c63ef"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/install-stats.mjs",
+        "sha256": "b166845b1abe5aa934fe0b44f71ec1b804f6f1ba63922d51c1b1b6a35a993446"
       },
       {
         "path": "apps/myarthub-desktop/src/login-return.mjs",
@@ -2048,15 +2297,27 @@
       },
       {
         "path": "apps/myarthub-desktop/src/media-attachments.mjs",
-        "sha256": "cc425baca361689fd133f62614247fd254f1000cc5c08d2f0495fea5d8e255f0"
+        "sha256": "db0ea61d37341c14aaf98b1a2a025567e20c7e18b8c59013cebc2be8590b681f"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/media-catalog.mjs",
+        "sha256": "fd3830c1826887c9db6611e4e0455542152d5411c90927aa1b67752b031a6dd4"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/media-codec.mjs",
+        "sha256": "8bf63f1c7a87f607413ff89f94530a89653fe18e906a33b8dd54d72402171fe0"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/media-files.mjs",
+        "sha256": "ed2f820a72f3254153ad6247f9d942dbde8f1348d7d16fe43f69786e73628754"
       },
       {
         "path": "apps/myarthub-desktop/src/media-relay.mjs",
-        "sha256": "06ce80f17f53acd4f918eac50a3b0b6800710209fe621774023ce4c288e3c94c"
+        "sha256": "6cbe0e47f3e78b49a05bcc63b82832d2b7235fa12bda6cf08d413f086fb5300a"
       },
       {
         "path": "apps/myarthub-desktop/src/model-editor.mjs",
-        "sha256": "fce7faac83951bf8c1a892a975a89016bdbea4df7372f5ccb6588e7f07250481"
+        "sha256": "524fdbca1fef2a385a0af539bd910ec5ac05097f84c9f24f17ea79b7079b51e5"
       },
       {
         "path": "apps/myarthub-desktop/src/model-efforts.mjs",
@@ -2065,6 +2326,10 @@
       {
         "path": "apps/myarthub-desktop/src/model-overrides.mjs",
         "sha256": "e68c43687a08b00c20b7d537cc6f463b57aad1abaf40cc6c0373cb8569b8bc13"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/native-channel.mjs",
+        "sha256": "558ce0db15156550b6ee0d507ff145159a2696ccd9a8d78b96a2f826b83b5dab"
       },
       {
         "path": "apps/myarthub-desktop/src/network-errors.mjs",
@@ -2092,23 +2357,75 @@
       },
       {
         "path": "apps/myarthub-desktop/src/persistent.mjs",
-        "sha256": "660019616e12f95fc28af57d7205b754adacd763c975f69956ac05e2ef72d59d"
+        "sha256": "315aa4b1611e4fa48c5c750844126ea58d12cab35fb372f5581b573d3eeece72"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet-actions.mjs",
+        "sha256": "7c6dd609d120a23ed645b31fbb3354ba52ef5a43c439da542c42a4256881f85c"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet-anchor.mjs",
+        "sha256": "a3b4e6e375bc2a1a65e1d356aa83d36f70f8c220d202f3f992cf2028a7f442d8"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet-library.mjs",
+        "sha256": "b9bae3250fcbfc71e9be12d46c0e25e4e0f50231a7bf01c30c2a363259465af4"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet-motion.mjs",
+        "sha256": "4d8906d102dd3873d49d3da28e53bc58c4ebc2086aeaf9d06e8e1da41630146b"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet-panel.cjs",
+        "sha256": "06d56bdcce23bc33ab9ce598f7765db36b0614deb6aa6a4e64c72c10d8b3c569"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet-placement.mjs",
+        "sha256": "80fe3ad4613de239cb0374ed87c98524381c7cd1488eb933b043a4379653bd09"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet-preload.cjs",
+        "sha256": "0510c42c96b970e001edad8bb1919dffc5fa96b3a29e8aa4173641ce2eef93b1"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet-preview.mjs",
+        "sha256": "d16cba1bbad67844cf62d8a067dc69b675cb710965e675dbcac99e476b951a88"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet-settings.css",
+        "sha256": "0e8bc79549734343a1f3fb56cba7590e09787e202256c535c9af12358291b91a"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet-settings.mjs",
+        "sha256": "ae0d0a765f0fc486bbc8c5e7b5391b1ba26b5550b75c11c719ffb3fb4b35e4e1"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet-store.mjs",
+        "sha256": "4ee0132500591e11ec8397db94adbac01265a0b5f337bd3235fcf36e60a2a00d"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet.css",
+        "sha256": "3ae1bbc64f0798ffded6aa0b36e73347fb5d0cc728a15ecde7c1327c26365b8d"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/pet.html",
+        "sha256": "a6848ebdf3155b049851a1e1fc2392c20ee33c78ce9a2dc5ca6ee32c131dc7c2"
       },
       {
         "path": "apps/myarthub-desktop/src/plugin.mjs",
-        "sha256": "53ef80b73406525430daed22b64edefb32c194a0dbbe908ab18d1ef056956a88"
+        "sha256": "7c8287a2c551c3c1cf6d0eeedd7fc9c9b8966294b82ba01c32848c18283e6ef6"
       },
       {
         "path": "apps/myarthub-desktop/src/preload-api.mjs",
-        "sha256": "70d705bc09df0ac643321cf42f533e612badc679b60fa17ddff3427ee15608b8"
+        "sha256": "a83b039ebcbafb6bc8670c847af5e1c4dcf357a7087adbb1491591760740174f"
       },
       {
         "path": "apps/myarthub-desktop/src/preload.mjs",
-        "sha256": "b9ab6ce99c73cba5b274a3a9ee107fd9dee7426fb7b99e7c7b1fdf9ee149ad7a"
+        "sha256": "229e9bcd1f4b0be4c9a8585c2e91d76a9ca80871cb8de971ed214dcb0f52f370"
       },
       {
         "path": "apps/myarthub-desktop/src/prism-catalog.mjs",
-        "sha256": "78dd3959fdf1352f968bd18b3cffbdab826c212ecf5b8806fbf703ce2ce303e7"
+        "sha256": "ec389d9cc4235d66312f3249610eb405ddfea15ffd122c6ec2747d59bf625824"
       },
       {
         "path": "apps/myarthub-desktop/src/prism-site.mjs",
@@ -2128,11 +2445,15 @@
       },
       {
         "path": "apps/myarthub-desktop/src/request-tokens.mjs",
-        "sha256": "467c82afe8e5d605fc484c9113c1c32ebb963487d081f5575109c8e96caf8f61"
+        "sha256": "12703c2c61519699bbd364f4aaa28c4b3fed46d9378563864a4e437f906f70e8"
       },
       {
         "path": "apps/myarthub-desktop/src/services.mjs",
-        "sha256": "ca71996cfed1432d6a51223b16fe0390f4fb33f2a4bcf1d6b0451a5ec5c7153e"
+        "sha256": "899c790e8e3fb0bd8fcd27b459bc229558b4e6e1fed3ee6be7bb201122b7e036"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/settings-footer.mjs",
+        "sha256": "f3f07e1bff7990528aca420b9a611e2491fbd3331f5eee9e0ca80f58e22bb6de"
       },
       {
         "path": "apps/myarthub-desktop/src/sign-in.mjs",
@@ -2148,27 +2469,39 @@
       },
       {
         "path": "apps/myarthub-desktop/src/studio-confirm-preload.mjs",
-        "sha256": "aca474382249abc0217c4dc5aa8e5b44f2594995f6e05f6287069c6cda57bbbc"
+        "sha256": "4bed76681e05495a40552eb1cf1fb2ff68d49d56cde4ca93372c241ba563b4a2"
       },
       {
         "path": "apps/myarthub-desktop/src/studio-confirm.html",
-        "sha256": "677e97cd8e46ed8c83efeeb3b6f81be6de14c586ddbe56261c3a1d4154dbe8b9"
+        "sha256": "1f82ff4048b0901b1d3403612533073e88e426e72f72154d2800bec0b73ceb78"
       },
       {
         "path": "apps/myarthub-desktop/src/studio-confirm.mjs",
-        "sha256": "c0bbfab3fd14586f4bf054d7c81071e3c6df712448300cf32e4014c91e6ea8e7"
+        "sha256": "696d8db292ffa54617db9822a4dbba9e142f24aa9667c7617f4e06a2df34ea5f"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/studio-drafts.mjs",
+        "sha256": "02b8899390550d2683ea2649668e7aaea9d9df86e61372e0e9c827194382da43"
       },
       {
         "path": "apps/myarthub-desktop/src/studio-options.mjs",
-        "sha256": "f538f85b61931c3f799013d7439cf23d13479f073b1a4a85cddf930599872bd8"
+        "sha256": "921bf82a844f3a42c57a371b6a6fd0ddeea94c75d97dbb388e1be7aea5a6e3a7"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/studio-results.mjs",
+        "sha256": "cf2b4e85776c90f77b28de4b02866b76f7c4414b4606701fafe34447285eaf8b"
       },
       {
         "path": "apps/myarthub-desktop/src/studio-view.mjs",
-        "sha256": "690cd749c8018a8eaac63a38630fbdcad77e7dbc85b417c1d6cbc3fa9c1ffe2c"
+        "sha256": "31a6c7c9c28e44de50b978d44f66c978d458918534bfc674a1a6cd3cedf61367"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/studio.css",
+        "sha256": "89a45434bac99487ac013be7ee83ce4eda3d31fd3f6387e48e1a21b9dfb16a78"
       },
       {
         "path": "apps/myarthub-desktop/src/studio.mjs",
-        "sha256": "e01cdef65bd399d514d34e948c13a31380ffb76d13ffcd42ed93485eddc97ec2"
+        "sha256": "19e28b059b2b9641ca6a1ca5e347dca15a9beb2b322b70c75dbfc89c2e27363c"
       },
       {
         "path": "apps/myarthub-desktop/src/task-clocks.mjs",
@@ -2201,6 +2534,14 @@
       {
         "path": "apps/myarthub-desktop/src/transfer.mjs",
         "sha256": "64dd4fcf8f5cbdc2e65e8000d129ba5d9c099fa0b6eaf36cd5274f4cb45d9e91"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/ultra-guard.mjs",
+        "sha256": "a7749b2771888deabdeea3afcdea80b3996e17bf8c813835674fbc09875ac838"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/ultra.mjs",
+        "sha256": "3f8f53e7d41747399f4681a8ab35d2824511e6e5bd0a773d6dc665d6768b6dc7"
       },
       {
         "path": "apps/myarthub-desktop/src/update-release.mjs",
@@ -2264,7 +2605,11 @@
       },
       {
         "path": "apps/myarthub-desktop/src/video-input.mjs",
-        "sha256": "fa063f1d9a4d825be262a5161513ea29d67154f20d71dd1fbc5c8709a346c0e9"
+        "sha256": "c44028ba5bd5b9bf2f0a09b6fa928ff81e1d2d080d3b3e7d04cbf666d522dcad"
+      },
+      {
+        "path": "apps/myarthub-desktop/src/windows-points.mjs",
+        "sha256": "3a0742210f2f29a52948940aef9829b6d8bd57a2995708eaa4e8dad2b3843c83"
       },
       {
         "path": "apps/myarthub-desktop/tests/browser-entry.test.mjs",
@@ -2273,6 +2618,10 @@
       {
         "path": "apps/myarthub-desktop/tests/build-client.test.mjs",
         "sha256": "0243c08681ee8a351d27af1b9244eb8dea16a6a056bbd882bf5e9423fe86c7c5"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/client-activity.test.mjs",
+        "sha256": "af154c63fbc0e072326d3a3865a97665dbfe0f4d81c385bbe6e00a4f1746cdde"
       },
       {
         "path": "apps/myarthub-desktop/tests/client-catalog-sync.test.mjs",
@@ -2289,6 +2638,10 @@
       {
         "path": "apps/myarthub-desktop/tests/default-model.test.mjs",
         "sha256": "1a3ae789852bd89ff6a3f9048523a26f82098b8ec704bc8c27915d1fc4a73f28"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/desktop-pet.test.mjs",
+        "sha256": "ef28637cd19668bbbb9c1b17276051da24ac8df6c9dd6c312065305ae2b7ece6"
       },
       {
         "path": "apps/myarthub-desktop/tests/device-logout.test.mjs",
@@ -2339,12 +2692,20 @@
         "sha256": "f5891d58694ac70c742b6264677d417aeca0e605aea51a4ef7becfd7e81a0c82"
       },
       {
+        "path": "apps/myarthub-desktop/tests/media-catalog.test.mjs",
+        "sha256": "22ece7f60bba247747859a423bf7c115db7e65b867f4a417f3153032ed9bce44"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/media-consistency.test.mjs",
+        "sha256": "90288dd866edd61052800d96d958084ef136c6db8dc1f98bbf2ae960619e8751"
+      },
+      {
         "path": "apps/myarthub-desktop/tests/model-efforts.test.mjs",
         "sha256": "bd561ab8a61b7ab26e04827da46314f6e9b2e05e923f478f7fcd6f6bb40dbbfb"
       },
       {
         "path": "apps/myarthub-desktop/tests/model-media.test.mjs",
-        "sha256": "f7e64b4130992f0c2656eb252efdd1056b9bf37f647801d7b68e497208aad807"
+        "sha256": "5b399dfd0a9399a2af1a2e6b9a5ae1bfe1bf79c9e8352bdedb3592b3d3eb0054"
       },
       {
         "path": "apps/myarthub-desktop/tests/network-electron.test.mjs",
@@ -2375,6 +2736,22 @@
         "sha256": "e55d04a376a34cb22cd211fe9f1a25d1b4fd3f1395a6aebff06b2378c3a343f4"
       },
       {
+        "path": "apps/myarthub-desktop/tests/pet-anchor.test.mjs",
+        "sha256": "32de07a63ea0f6a83897a9778e986a5a74d831a08b6cebfe30a444c8bd77824f"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/pet-library.test.mjs",
+        "sha256": "6c783f484a92d1ec5cfc7d0be598cd7b96f61f84014fd534bdbd8d5c9b6df446"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/pet-motion.test.mjs",
+        "sha256": "d2f31f6f8557a103c41240a00b8e979233f48d6074d8f91cfa3f3e8e56a2acd8"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/pet-wait.test.mjs",
+        "sha256": "79a68431f29aa324ebbb22fdb82ae82105f37e6262e37c6be0362792fd2a35ec"
+      },
+      {
         "path": "apps/myarthub-desktop/tests/plugin-compaction.test.mjs",
         "sha256": "80e20c8511f8745c9b2926e3b2b37de2f42dd85c7eaabb085ac95e2bb2f4002c"
       },
@@ -2392,7 +2769,7 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/prism-video.test.mjs",
-        "sha256": "57190d387e2285b737847a667c84212f4f9519def77b8b6c5151eea6058591a2"
+        "sha256": "eb6b2be767467b69b81950b69a9c47d1fd3a58d40aedc2af112673e141c1d18d"
       },
       {
         "path": "apps/myarthub-desktop/tests/profile-recovery.test.mjs",
@@ -2415,6 +2792,10 @@
         "sha256": "5b2fe09a01994ef08831bb09f5faf120a9fdfb05317c7b6806b6a277fd818560"
       },
       {
+        "path": "apps/myarthub-desktop/tests/settings-footer.client.spec.tsx",
+        "sha256": "33637224b0f9a7ca4f0f98d50c1924d370a1083a0e66e4f5b35c75f03cb4b6b6"
+      },
+      {
         "path": "apps/myarthub-desktop/tests/sign-in.test.mjs",
         "sha256": "48140947845e4c5b0804fd5ba372e03e0c38e4d906268c7728757204e4240478"
       },
@@ -2424,11 +2805,11 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/studio.test.mjs",
-        "sha256": "3db33b60332d0f57df8464f9b221ca0da7035069214b975b7d78f12e19d50c27"
+        "sha256": "3995e10727e0978f2ce67b097b3e12ee60fd5b6cd09c6978e399ec1cb1ef3952"
       },
       {
         "path": "apps/myarthub-desktop/tests/text-adapter.test.mjs",
-        "sha256": "356219180c56f8032b909bc97bf7ff52096981e15f8096190e7e74a11f8f31bb"
+        "sha256": "6e46d392767b5f4a009b88c11a4f74f473560d5ce0cf95965c18e9218e36311e"
       },
       {
         "path": "apps/myarthub-desktop/tests/text-retry.test.mjs",
@@ -2452,7 +2833,15 @@
       },
       {
         "path": "apps/myarthub-desktop/tests/ui-image-card.test.mjs",
-        "sha256": "18b864792b6c8b9a07f9f47f3852b1b28f793c8892b6df492756ab7c069b0cc7"
+        "sha256": "73452457a9b2766c4428265f00f5a45d91723ad2da94f156d875db07ecdd72cb"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/ultra-guard.test.mjs",
+        "sha256": "77a3da03dddc75fabc52d8ecaf22ef37aec972974bec45d56cc3f579157b4f65"
+      },
+      {
+        "path": "apps/myarthub-desktop/tests/ultra.test.mjs",
+        "sha256": "0c1b36e8bca20d78cf9fac0b188316091ab267086cfeecfa13d0b57fcaf0076e"
       },
       {
         "path": "apps/myarthub-desktop/tests/update-ui.test.mjs",
@@ -2525,6 +2914,18 @@
       {
         "path": "packages/README.zh.md",
         "sha256": "683f6ff0212dde6d39715879ec79b6b7e8d33053f2695e653628b2c2247079da"
+      },
+      {
+        "path": "packages/api/session-controller/src/commands.ts",
+        "sha256": "f9b4960beefc3c07a5d4dbc0dff67b501180840ad378ccdee9ae1715a043b21d"
+      },
+      {
+        "path": "packages/api/session-controller/src/index.ts",
+        "sha256": "a68dfffe8c9114cda6689a2beac0c0b91ba965776fdffd7babbdaa7f5946b514"
+      },
+      {
+        "path": "packages/api/session-controller/tests/session-models.host.spec.ts",
+        "sha256": "e76873681a8725e87bfc987e803833ee7dd6ac0b290320cd62805dd1db77828c"
       },
       {
         "path": "packages/attachment/attachment-local/src/file-store.ts",
@@ -2603,8 +3004,12 @@
         "sha256": "4513356ff172bf12eed6e0570535a142bbba704b6aaddbc12395a1429773189b"
       },
       {
+        "path": "packages/client/ui-model-selection/src/client/ModelSelect.module.css",
+        "sha256": "a5761e97ed616f182a2961ee6d649421beba30879b8bc0ca527e763f285b6b49"
+      },
+      {
         "path": "packages/client/ui-model-selection/src/client/ModelSelect.tsx",
-        "sha256": "a862a1310307e7af47d153c4d0818a723433abe267c3a7f5f7e0339a940b11a3"
+        "sha256": "972bad6e9ab28a34726888c2541529c2b5e3147851727b710937eb3511867c7b"
       },
       {
         "path": "packages/client/ui-model-selection/src/client/index.ts",
@@ -2612,15 +3017,19 @@
       },
       {
         "path": "packages/client/ui-model-selection/src/client/locales.ts",
-        "sha256": "63d87e3720d4ad0a32865eb45717e63e6dc6ede9ca48571693062bde98116f61"
+        "sha256": "dfca0408ae4e2e8a8a1dfdb16cbf140b3bb3bceebd866e75fa3439040f841464"
       },
       {
         "path": "packages/client/ui-model-selection/tests/browser-plugin.client.spec.ts",
         "sha256": "da7f5fe94448887c63adad56d2ab75771a4a3d9b712637fa62cae87220dadd20"
       },
       {
+        "path": "packages/client/ui-model-selection/tests/model-menu-pane.client.spec.tsx",
+        "sha256": "20ee6ad4c92d734911578aba0b50511ea15238c495ae9093dcb97d868f793915"
+      },
+      {
         "path": "packages/client/ui-model-selection/tests/model-select.client.spec.tsx",
-        "sha256": "1851d978b91571cafe7dc52adc580d54097d591d626c8e432c8caab583c5c021"
+        "sha256": "96073aead59e70767ceb0ca37f0db8b39ce96856ada2556db882f14c2b012d1b"
       },
       {
         "path": "packages/client/ui-primitives/README.i18n.yaml",
@@ -2699,16 +3108,40 @@
         "sha256": "d580f42de7d9eaf0b4fa4b4a7f6bc8ddfb1606d45f81b6297a49f0618157b266"
       },
       {
+        "path": "packages/client/ui-sidebar/src/client/FooterActions.tsx",
+        "sha256": "38946e8216f2b758085cc4294caf7ce1a2f5ffa2372c545cde57a64d0a431c5a"
+      },
+      {
         "path": "packages/client/ui-sidebar/src/client/SidebarRoot.module.css",
-        "sha256": "950ed556135dad99ae256b566b54745693fa48a647cee79986f7b6ca04b674e7"
+        "sha256": "b7af3353a003ca6dcfd19f1b4f9c3e5d0a387c3a1d903dcb3beaf1cabbe68d00"
       },
       {
         "path": "packages/client/ui-sidebar/src/client/SidebarRoot.tsx",
-        "sha256": "2bbe807d8a2a8e2ae892c59ec4f60020de1e8a0d0d2b1519f86f560a8c622383"
+        "sha256": "2598c9098667ffea13e07bddd4a5df308013f11814272c2fc688964964ad9093"
+      },
+      {
+        "path": "packages/client/ui-sidebar/src/client/contract/slots.ts",
+        "sha256": "87f5e51aa053d909ee39978fea478e427d3729f4fd333e173bc8305d239f7366"
+      },
+      {
+        "path": "packages/client/ui-sidebar/src/client/index.ts",
+        "sha256": "6f3bd8b8f8af94a03b68e04c0ac05766b9a92b9631815df80023a70f38e80ff9"
+      },
+      {
+        "path": "packages/client/ui-sidebar/tests/__snapshots__/sidebar-snapshot.client.spec.tsx.snap",
+        "sha256": "ca6a98f0c86525ca5dd23639d01c102ee4d6a07ceeec9f00565a70b60ccd29b6"
+      },
+      {
+        "path": "packages/client/ui-sidebar/tests/apply.client.spec.tsx",
+        "sha256": "6f1f26002a73a2075c8b8b65e38f7c5509bb6dd15c80759c4ec3968af4cce5fa"
       },
       {
         "path": "packages/client/ui-sidebar/tests/panel-list.client.spec.tsx",
         "sha256": "c99fd1d822130677638b65382e9c8cde8f9f26e3d1bc2a2137d7e1232cab7f2c"
+      },
+      {
+        "path": "packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx",
+        "sha256": "4d26c6ce2545f632138e26695c9e1afe63f83ffaccb3f335b899a037f0507ebe"
       },
       {
         "path": "packages/compaction/compaction-basic/README.i18n.yaml",
@@ -2763,12 +3196,28 @@
         "sha256": "01317b7ae516960ee900853b506001af7be50d58ab54742d8cbeb3a6e459ff07"
       },
       {
+        "path": "packages/core/agent/src/runtime-types.ts",
+        "sha256": "2ab9e52da24c09b7933b8d270b6c36bd338757b5439171c3cb40b295dba75d5b"
+      },
+      {
         "path": "packages/extensions/cordis-client-runner/src/client/slot-catalog.ts",
         "sha256": "3a8f31b72dbd241d3e3eab80b9016ff9fb74860de828dbd03128de2a1481e07a"
       },
       {
         "path": "packages/extensions/cordis-host-runner/src/api-catalog.ts",
         "sha256": "236e8c8e67feab54e7764b31e1c5b3d4d3eba58f2c2832273b17e5a86249f416"
+      },
+      {
+        "path": "packages/interaction/permission-presets/src/index.ts",
+        "sha256": "b6e772a93986f1aebfb372f24dbe733d5a1a9f767922e0702525badceb4a5063"
+      },
+      {
+        "path": "packages/interaction/permission-presets/tests/permission-presets.spec.ts",
+        "sha256": "64725de93e59a379a09d0cf8f1815f5b60d0a4594281d92890d61885dbd21081"
+      },
+      {
+        "path": "packages/interaction/permission-presets/tests/projection.spec.ts",
+        "sha256": "63058f5ac3fb7178021e9cd1be657bfe3b83089213fce05d9202a1f4ae6ba56c"
       },
       {
         "path": "packages/llm/llm/src/content.ts",
@@ -2831,8 +3280,16 @@
         "sha256": "d8b1c0f478bc5421f10fb222bf53c0030f0964017b00f2dd5dc727637d2b486a"
       },
       {
+        "path": "packages/subagent/subagent/src/manager.ts",
+        "sha256": "fab4c3e6149d202b2a2fe2a9376ed87ea5092cdac0456921423f3ca1623cf430"
+      },
+      {
+        "path": "packages/subagent/subagent/tests/continuation.spec.ts",
+        "sha256": "72992746a21f7179fab0aff5440dfab0443457b51768494896f97f9d44ee8290"
+      },
+      {
         "path": "pnpm-lock.yaml",
-        "sha256": "2df0b820367eef74a5dd98abc4aec6f740617dc52f2b64b753e540341cdfa01b"
+        "sha256": "445745d214ceb25ae07081af0ec12a180b3478a635df5a96ae876a5e13fa2ed7"
       },
       {
         "path": "scripts/doc-budgets.manifest.json",

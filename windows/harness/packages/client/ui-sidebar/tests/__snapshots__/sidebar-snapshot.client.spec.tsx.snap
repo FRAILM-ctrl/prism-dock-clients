@@ -95,9 +95,21 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       >
         <div
           data-plugin=""
-          data-slot="sidebar.footer.action"
+          data-slot="sidebar.footer.layout"
           style="display: contents;"
-        />
+        >
+          <div
+            data-plugin=""
+            data-slot-factory="sidebar.footer.actions"
+            style="display: contents;"
+          >
+            <div
+              data-plugin=""
+              data-slot="sidebar.footer.action"
+              style="display: contents;"
+            />
+          </div>
+        </div>
       </div>
       <div
         class="settingsArea"
@@ -268,9 +280,21 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       >
         <div
           data-plugin=""
-          data-slot="sidebar.footer.action"
+          data-slot="sidebar.footer.layout"
           style="display: contents;"
-        />
+        >
+          <div
+            data-plugin=""
+            data-slot-factory="sidebar.footer.actions"
+            style="display: contents;"
+          >
+            <div
+              data-plugin=""
+              data-slot="sidebar.footer.action"
+              style="display: contents;"
+            />
+          </div>
+        </div>
       </div>
       <div
         class="settingsArea"
@@ -400,9 +424,21 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
       >
         <div
           data-plugin=""
-          data-slot="sidebar.footer.action"
+          data-slot="sidebar.footer.layout"
           style="display: contents;"
-        />
+        >
+          <div
+            data-plugin=""
+            data-slot-factory="sidebar.footer.actions"
+            style="display: contents;"
+          >
+            <div
+              data-plugin=""
+              data-slot="sidebar.footer.action"
+              style="display: contents;"
+            />
+          </div>
+        </div>
       </div>
       <div
         class="settingsArea"
@@ -573,9 +609,21 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
       >
         <div
           data-plugin=""
-          data-slot="sidebar.footer.action"
+          data-slot="sidebar.footer.layout"
           style="display: contents;"
-        />
+        >
+          <div
+            data-plugin=""
+            data-slot-factory="sidebar.footer.actions"
+            style="display: contents;"
+          >
+            <div
+              data-plugin=""
+              data-slot="sidebar.footer.action"
+              style="display: contents;"
+            />
+          </div>
+        </div>
       </div>
       <div
         class="settingsArea"
@@ -746,9 +794,21 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
       >
         <div
           data-plugin=""
-          data-slot="sidebar.footer.action"
+          data-slot="sidebar.footer.layout"
           style="display: contents;"
-        />
+        >
+          <div
+            data-plugin=""
+            data-slot-factory="sidebar.footer.actions"
+            style="display: contents;"
+          >
+            <div
+              data-plugin=""
+              data-slot="sidebar.footer.action"
+              style="display: contents;"
+            />
+          </div>
+        </div>
       </div>
       <div
         class="settingsArea"

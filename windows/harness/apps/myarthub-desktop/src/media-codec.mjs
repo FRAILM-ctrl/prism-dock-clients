@@ -8,7 +8,7 @@ const run=promisify(execFile)
 const MiB=1024**2
 export const audioTypes={wav:'audio/wav', mp3:'audio/mpeg', m4a:'audio/mp4', flac:'audio/flac',webm:'audio/webm',ogg:'audio/ogg'}
 export const dataURL=(mime,b)=>'data:'+mime+';base64,'+b.toString('base64')
-const formats='mov,matroska,webm,wav,mp3,flac,ogg,m4a,mp4,3gp,3g2,mj2'
+const formats='mov,matroska,webm,wav,mp3,flac,ogg,m4a,mp4,3gp,3g2,mj2,aac,aiff'
 export function codec(dir) {
   return async (probe,path,args,signal,maxBuffer=48*MiB)=>{
     try {
@@ -24,7 +24,7 @@ export function codec(dir) {
     }
   }
 }
-export async function inspectAttachment(home,ref,exec,signal) {
+export async function inspectAttachment(home,ref,exec,signal,makePreview=true) {
   const hash=/^sha256:([a-f0-9]{64})$/.exec(ref.attachmentId)?.[1]
   if(!hash || typeof ref.name!=='string'||!Number.isSafeInteger(ref.bytes))throw Error('附件标识无效')
   const root=await realpath(home)
@@ -33,7 +33,7 @@ export async function inspectAttachment(home,ref,exec,signal) {
   const digest=createHash('sha256')
   for await(const block of createReadStream(path,{signal}))digest.update(block)
   if(digest.digest('hex')!==hash)throw Error('附件内容已变更，请重新添加')
-  const info=JSON.parse(await exec(true,path,['-show_entries','format=duration:stream=codec_type,width,height,avg_frame_rate,duration:stream_disposition=attached_pic','-of','json'],signal,1024*1024))
+  const info=JSON.parse(await exec(true,path,['-show_entries','format=duration,format_name:format_tags=major_brand:stream=codec_type,width,height,avg_frame_rate,duration:stream_disposition=attached_pic','-of','json'],signal,1024*1024))
   const video=info.streams.find(s=>s.codec_type==='video'&&!s.disposition?.attached_pic)
   const audio=info.streams.find(s=>s.codec_type==='audio')
   const duration=Number(info.format.duration??video?.duration??audio?.duration)
@@ -41,8 +41,12 @@ export async function inspectAttachment(home,ref,exec,signal) {
   const [n,d]=String(video?.avg_frame_rate).split('/').map(Number)
   const meta={duration_seconds:duration,width:video?.width,height:video?.height,source_fps:n/d||0,has_audio:!!audio}
   const ext=ref.name.split('.').pop().toLowerCase()
-  const preview=video?dataURL('image/jpeg',await exec(false,path,['-frames:v','1','-vf','scale=224:126:force_original_aspect_ratio=decrease','-c:v','mjpeg','-f','image2pipe'],signal,MiB)):undefined
-  return {path,meta,ext,kind:video?'video':'audio',preview}
+  const preview=video&&makePreview?dataURL('image/jpeg',await exec(false,path,['-frames:v','1','-vf','scale=224:126:force_original_aspect_ratio=decrease','-c:v','mjpeg','-f','image2pipe'],signal,MiB)):undefined
+  // MP4, QuickTime and 3GP share a demuxer. Unidentified brands are still
+  // readable locally but must not be labelled video/mp4 for Astra Files.
+  const mp4=info.format.format_name?.split(',').includes('mp4') &&
+    /^(?:iso[m0-9]|mp4[12]|avc[13]|dash|MSNV|XAVC|M4V[ HP]|F4V )$/.test(info.format.tags?.major_brand)
+  return {path,meta,ext,kind:video?'video':'audio',preview,mp4:!!mp4}
 }
 const wav=['-vn','-ac','1','-ar','16000','-c:a','pcm_s16le','-f','wav']
 function fixWav(buf){
@@ -56,8 +60,11 @@ export async function encodeAudio(file,protocol,exec,signal){
   if(protocol==='responses'&&meta.duration_seconds>1200)throw Error('Responses 音频单段不能超过 20 分钟')
   const convert=!audioTypes[ext] || protocol==='chat'&&!['wav','mp3'].includes(ext) ||
     protocol==='responses'&&ext==='flac'||protocol==='gemini'&&['webm','m4a'].includes(ext)
-  if(!convert&&(await stat(path)).size> (protocol==='gemini'?15000000:37.5*MiB)) throw Error('音频超过内联限制，请缩短录音')
+  const limit=protocol==='gemini'?15000000:37.5*MiB
+  if((convert?meta.duration_seconds*32000:(await stat(path)).size)>limit) throw Error('音频超过内联限制，请缩短录音')
   const bytes=convert?fixWav(await exec(false,path,wav,signal)):await readFile(path,{signal})
+  if(bytes.length>limit)throw Error('音频超过内联限制，请缩短录音')
+  if(!convert && file.attachmentId!=='sha256:'+createHash('sha256').update(bytes).digest('hex'))throw Error('音频已变更，请重新添加')
   const format=convert?'wav':ext
   const mime=audioTypes[format]
   if(protocol==='gemini')return {inlineData:{mimeType:mime,data:bytes.toString('base64')}}

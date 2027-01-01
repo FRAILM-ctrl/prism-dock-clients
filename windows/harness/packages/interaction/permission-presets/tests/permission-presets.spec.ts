@@ -574,12 +574,36 @@ describe('new-session default', () => {
 })
 
 describe('PermissionPresetService.setPreset', () => {
+  it('honors cancellation even if a delayed review accepts, then permits a fresh reviewed switch', async () => {
+    const ctx = await mountedStore()
+    const session = (await ctx.agents.create({ sessionId: brandString<SessionId>('set-preset-abort') })).agent.session
+    const request = { sessionId: session.id, preset: 'danger-full-access' }
+    const before = session.seq
+    const stop = new AbortController()
+    const accepted = Promise.withResolvers<void>()
+    const observed: string[] = []
+    ctx.on('permission-presets/review', () => ({
+      confirm: () => accepted.promise,
+      validate() { observed.push(ctx.permissionPresets.current(session)) },
+      committed() { observed.push(ctx.permissionPresets.current(session)) },
+    }))
+    const pending = ctx.permissionPresets.setPreset(request, stop.signal)
+    expect(session.seq).toBe(before)
+    stop.abort()
+    accepted.resolve()
+    await expect(pending).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    expect(session.seq).toBe(before)
+    expect(observed).toEqual([])
+    await expect(ctx.permissionPresets.setPreset(request)).resolves.toEqual({ currentValue: request.preset })
+    expect(observed).toEqual(['workspace-write', request.preset])
+  })
+
   it('switches a live Session and reports the selection it reads back', async () => {
     const ctx = await mountedStore()
     const session = (await ctx.agents.create({ sessionId: brandString<SessionId>('set-preset-live') })).agent.session
     expect(ctx.permissionPresets.current(session)).toBe('workspace-write')
 
-    expect(ctx.permissionPresets.setPreset({ sessionId: session.id, preset: 'danger-full-access' }))
+    expect(await ctx.permissionPresets.setPreset({ sessionId: session.id, preset: 'danger-full-access' }))
       .toEqual({ currentValue: 'danger-full-access' })
     expect(ctx.permissionPresets.current(session)).toBe('danger-full-access')
     expect(session.snapshotEvents().at(-1)).toMatchObject({ type: 'approval/policy', data: { policy: 'never' } })
@@ -590,7 +614,7 @@ describe('PermissionPresetService.setPreset', () => {
     const session = (await ctx.agents.create({ sessionId: brandString<SessionId>('set-preset-same') })).agent.session
     const before = session.snapshotEvents().length
 
-    expect(ctx.permissionPresets.setPreset({ sessionId: session.id, preset: 'workspace-write' }))
+    expect(await ctx.permissionPresets.setPreset({ sessionId: session.id, preset: 'workspace-write' }))
       .toEqual({ currentValue: 'workspace-write' })
     expect(session.snapshotEvents()).toHaveLength(before)
   })
@@ -600,15 +624,15 @@ describe('PermissionPresetService.setPreset', () => {
     const session = (await ctx.agents.create({ sessionId: brandString<SessionId>('set-preset-unknown') })).agent.session
     const before = session.snapshotEvents().length
 
-    expect(() => ctx.permissionPresets.setPreset({ sessionId: session.id, preset: 'plan' }))
-      .toThrow(expect.objectContaining({ code: 'gateway/bad-request' }))
+    await expect(ctx.permissionPresets.setPreset({ sessionId: session.id, preset: 'plan' }))
+      .rejects.toThrow(expect.objectContaining({ code: 'gateway/bad-request' }))
     expect(session.snapshotEvents()).toHaveLength(before)
   })
 
   it('refuses a Session this process does not hold live', async () => {
     const ctx = await mountedStore()
-    expect(() => ctx.permissionPresets.setPreset({ sessionId: brandString<SessionId>('set-preset-absent'), preset: 'workspace-write' }))
-      .toThrow(expect.objectContaining({ code: 'gateway/bad-request' }))
+    await expect(ctx.permissionPresets.setPreset({ sessionId: brandString<SessionId>('set-preset-absent'), preset: 'workspace-write' }))
+      .rejects.toThrow(expect.objectContaining({ code: 'gateway/bad-request' }))
   })
 
   it('surfaces a listener veto during the switch with its own message', async () => {
@@ -619,15 +643,15 @@ describe('PermissionPresetService.setPreset', () => {
       if ((args[1] as { type?: string }).type === 'sandbox/mode') throw new Error('close the terminal first')
     })
 
-    expect(() => ctx.permissionPresets.setPreset({ sessionId: session.id, preset: 'danger-full-access' }))
-      .toThrow(expect.objectContaining({ code: 'gateway/bad-request', message: 'close the terminal first' }))
+    await expect(ctx.permissionPresets.setPreset({ sessionId: session.id, preset: 'danger-full-access' }))
+      .rejects.toThrow(expect.objectContaining({ code: 'gateway/bad-request', message: 'close the terminal first' }))
   })
 
   it('a wire call names only the Session, so no Agent notice is queued', async () => {
     const ctx = await mountedStore()
     const { agent } = await ctx.agents.create({ sessionId: brandString<SessionId>('set-preset-wire') })
 
-    ctx.permissionPresets.setPreset({ sessionId: agent.session.id, preset: 'danger-full-access' })
+    await ctx.permissionPresets.setPreset({ sessionId: agent.session.id, preset: 'danger-full-access' })
     expect(ctx.permissionPresets.current(agent.session)).toBe('danger-full-access')
     expect(agent.session.snapshotEvents().some(event =>
       JSON.stringify(event).includes('changed the approval policy'))).toBe(false)

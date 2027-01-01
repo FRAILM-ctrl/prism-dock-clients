@@ -331,6 +331,29 @@ describe('Web session model selection', () => {
     await ctx.fiber.dispose()
   })
 
+  it('does not publish or save an unapproved selection and releases admission after refusal', async () => {
+    const { ctx, agent, sessionId } = await harness()
+    registerTextOnly(ctx)
+    const remote = await createSessionTestRemote(ctx, {
+      defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }), cwd: '/tmp',
+    })
+    const select = () => remote.selectModel(request({ sessionId, provider: 'text-only', model: 'plain' }))
+    const before = agent.model.current()
+    const committed = vi.fn()
+    const dispose = ctx.on('model-selection/review', (target, selection) => {
+      expect(target).toBe(agent)
+      expect(selection.model).toBe('plain')
+      return { confirm: async () => { throw new Error('declined') }, validate: vi.fn(), committed }
+    })
+    expect(await select()).toMatchObject({ ok: false, error: { message: 'declined' } })
+    expect(agent.model.current()).toEqual(before)
+    expect(ctx.agentDefaultModel.currentSelection()).toEqual(before)
+    expect(committed).not.toHaveBeenCalled()
+    dispose()
+    expect(expectValue(await select()).selected.model).toBe('plain')
+    await ctx.fiber.dispose()
+  })
+
   it('restores an unlisted logged selection without adding it to the catalog', async () => {
     const { ctx, sessionId } = await harness({
       provider: 'deepseek-official',

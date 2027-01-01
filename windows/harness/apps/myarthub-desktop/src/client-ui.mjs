@@ -1,11 +1,18 @@
 import { Studio, StudioIcon } from './studio-view.mjs'
+import { createStudioDrafts } from './studio-drafts.mjs'
 import { UsageView } from './usage-view.mjs'
 import { UsageIcon } from './usage-figures.mjs'
 import { usageCopy } from './usage-copy.mjs'
 import usageStyles from './usage.css'
+import { astraDraftRestriction, mediaKind } from './media-files.mjs'
 import { showModelEditor } from './model-editor.mjs'
 import { installTokenMenu } from './token-limit-dialog.mjs'
 import { installSoftwareUpdate } from './update-ui.mjs'
+import { ActivitySettings, activityCopy, CheckinNotice } from './activity-settings.mjs'
+import { PetSettings, petCopy } from './pet-settings.mjs'
+import { installPetAnchor } from './pet-anchor.mjs'
+import petStyles from './pet-settings.css'
+import { installSettingsFooter } from './settings-footer.mjs'
 /** Distribution UI uses the original DSH slots, theme service and layout controller. */
 import { createElement as h, useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { Menu, Tooltip, IconDownloadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -13,6 +20,7 @@ import { brandTokens } from './theme.mjs'
 import { imageMetadata, replyImageGroups, replyDownloads } from './reply-images.mjs'
 import { IMAGE_BATCH_LIMIT_NOTICE } from './image-batch-input.mjs'
 import styles from './client.css'
+import studioStyles from './studio.css'
 export const inject = ['slots', 'locale', 'layout', 'theme', 'sessions']
 const namespace = 'myarthub'
 const copy = {
@@ -20,6 +28,20 @@ const copy = {
   en: { account: 'Prism Dock account', models: 'Update model configuration', recommended: 'Restore official defaults', logout: 'Sign out', images: 'Images', videos: 'Video', canvas: 'Library', opening: 'Opening the default browser…', opened: 'Opened in the default browser', openFailed: 'Could not open the default browser. Try again later.', back: 'Back to chat', retry: 'Retry', light: 'Switch to warm ivory', dark: 'Switch to black', version: 'Official model configuration', seconds: 's', elapsed: 'Duration', waiting: 'Waiting', 'image.pending': 'Preparing image generation', 'image.failed': 'Image task needs review', 'image.result': 'Prism Dock image result', 'image.alt': 'Generated image', 'image.saved': 'Reading the original task and images…', 'image.video': 'Open video studio', 'image.canvas': 'Open library', 'image.retry': 'Check original task', 'image.query.failed': 'Could not check the original operation. Try again later.', 'image.upload.retry': 'Check original upload', 'image.save': 'Save locally', 'image.save.pending': 'Saving image', 'image.save.saved': 'Image saved', 'image.save.cancelled': 'Save cancelled', 'image.save.failed': 'Could not save image', 'stage.accepted': 'Accepted', 'stage.submitting': 'Submitting', 'stage.submitted': 'Submitted', 'stage.queued': 'Queued', 'stage.running': 'Generating', 'stage.copying': 'Saving assets', 'stage.succeeded': 'Completed', 'stage.failed': 'Incomplete', 'stage.unknown': 'Result unknown; not resubmitted', 'stage.upload-unknown': 'Upload result unknown; edit not submitted', 'stage.uploaded': 'Source uploaded; edit not submitted', 'stage.not-submitted': 'Image task not submitted' },
 }
 Object.assign(copy.zh, { updates: '检查 Prism Dock 更新', 'stage.partial': '部分完成', 'stage.cancelled': '已取消', 'stage.preparing': '正在准备', 'image.preview.unavailable': '预览暂不可用，可下载原图', 'image.download': '下载图片', 'image.choice': '图片 {number}', 'image.limit': IMAGE_BATCH_LIMIT_NOTICE })
+Object.assign(copy.zh, {
+  'media.audio': '音频输入', 'media.video': '视频输入', 'media.wait': '正在读取模型能力',
+  'media.original': '原视频', 'media.local': '仅本地按需读取', 'media.limit': '原片需为不超过 64 MiB 的 MP4',
+  'media.localRoute': '此线路仅支持本地按需读取',
+  'media.unsupported': '当前模型不能读取此附件，请切换模型或移除',
+  'media.persistent': '持续模式 · 最长 24 小时，完成即停止。多次调用会产生额外费用。',
+})
+Object.assign(copy.en, {
+  'media.audio': 'Audio input', 'media.video': 'Video input', 'media.wait': 'Checking model inputs',
+  'media.original': 'Original video', 'media.local': 'On-demand local reading only', 'media.limit': 'Original uploads require MP4 up to 64 MiB each',
+  'media.localRoute': 'This route only supports on-demand local reading',
+  'media.unsupported': 'This model cannot read this attachment. Switch models or remove it.',
+  'media.persistent': 'Persistent mode · Up to 24 hours, stops on completion. Additional calls may cost more.',
+})
 Object.assign(copy.en, { updates: 'Check Prism Dock updates', 'stage.partial': 'Partially completed', 'stage.cancelled': 'Cancelled', 'stage.preparing': 'Preparing', 'image.preview.unavailable': 'Preview unavailable; original image can be downloaded', 'image.download': 'Download image', 'image.choice': 'Image {number}', 'image.limit': 'Each request generates up to 10 images' })
 function HistoryPreview({ url, alt, retry }) {
   const ref = useRef(null)
@@ -53,7 +75,15 @@ const safeImages = images => (Array.isArray(images) ? images : []).filter(image 
 })
 Object.assign(copy.zh, { network: '网络设置', balance: '余额', conversationSpend: '本对话消耗' })
 Object.assign(copy.en, { network: 'Network settings', balance: 'Balance', conversationSpend: 'Conversation spend' })
-for (const lang of ['zh', 'en']) Object.assign(copy[lang], usageCopy(lang))
+Object.assign(copy.zh, {
+  editModels: '模型配置', signedOut: '未登录', signInHint: '请在 Prism Dock 启动时的登录窗口登录',
+  preview: '视频预览',
+})
+Object.assign(copy.en, {
+  editModels: 'Model configuration', signedOut: 'Signed out', signInHint: 'Sign in from the window shown when Prism Dock starts',
+  preview: 'Video preview',
+})
+for (const lang of ['zh', 'en']) Object.assign(copy[lang], usageCopy(lang), petCopy[lang], activityCopy[lang])
 
 const pendingImage = state => state === 'unknown' || state === 'upload-unknown'
 function canCheckImage(view) {
@@ -99,10 +129,16 @@ export function apply(ctx) {
     }
     return localReads.get(key)
   }
-  const update = value => { snapshot = value; for (const listener of listeners) listener() }
+  let drafts = createStudioDrafts()
+  const update = value => {
+    if (value.account?.id !== snapshot.account?.id) drafts = createStudioDrafts()
+    snapshot = value
+    for (const listener of listeners) listener()
+  }
   const useNative = () => useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener) }, () => snapshot)
   installTokenMenu(ctx, api, useNative)
   installSoftwareUpdate(ctx, api?.softwareUpdate)
+  ctx.effect(() => installPetAnchor(window, api, listeners, () => snapshot.pet), 'Prism Dock: composer pet anchor')
   const run = action => Promise.resolve().then(action).catch(error => update({ ...snapshot, notice: error.message, quietNotice: false }))
   const navigate = (path, assetId, sessionId) => {
     const key = JSON.stringify([path, assetId, sessionId])
@@ -127,7 +163,7 @@ export function apply(ctx) {
     sync()
     return ctx.locale.subscribe(sync)
   }, 'myarthub: native dialog language')
-  ctx.effect(() => { const style = document.createElement('style'); style.textContent = styles + '\n' + usageStyles; document.head.append(style); return () => style.remove() }, 'myarthub: feature styles')
+  ctx.effect(() => { const style = document.createElement('style'); style.textContent = styles + '\n' + studioStyles + '\n' + usageStyles + '\n' + petStyles; document.head.append(style); return () => style.remove() }, 'myarthub: feature styles')
   ctx.effect(() => ctx.theme.overrideTokens('@myarthub/desktop-plugin', brandTokens), 'Prism Dock: workspace palette')
   ctx.effect(() => {
     let pending = true
@@ -136,7 +172,7 @@ export function apply(ctx) {
     return () => { pending = false; unsubscribe?.(); listeners.clear() }
   }, 'myarthub: native projections')
 
-  function LocalMedia({file,native}) {
+  function LocalMedia({file,label,note}) {
     const [info,setInfo]=useState({})
     useEffect(()=>{
       const url=URL.createObjectURL(file)
@@ -152,27 +188,31 @@ export function apply(ctx) {
       el.src=url
       return ()=>{el.onloadedmetadata=el.onloadeddata=null;el.removeAttribute('src');el.load();URL.revokeObjectURL(url)}
     },[file])
-    return h('span',{style:{display:'inline-flex',alignItems:'center',gap:6}},
-      info.preview?h('img',{src:info.preview,width:48,height:27,alt:'视频缩略图'}):null,
-      (native?'原生理解':'普通文件')+' · '+file.name+' · '+Math.ceil(file.size/1024)+' KB'+(Number.isFinite(info.seconds)?' · '+info.seconds.toFixed(1)+'s':''))
+    return h('span',{className:'mah-media-tag',title:[file.name,note].filter(Boolean).join(' · ')},
+      info.preview?h('img',{src:info.preview,width:32,height:18,alt:''}):null,
+      label+(Number.isFinite(info.seconds)?' · '+info.seconds.toFixed(1)+'s':''))
   }
   function MediaDock({directory,input,conversation}){
     const {mediaModels}=useNative()
     const selection=useSyncExternalStore(fn=>directory.subscribe(fn),()=>directory.getSnapshot())?.current
     const draft=useSyncExternalStore(fn=>input.subscribe(fn),()=>input.getSnapshot())
     const model=mediaModels?.find(m=>m.id===selection?.model&&m.provider===selection?.provider)
-    const [hint,setHint]=useState(false)
-    useEffect(()=>{
-      api?.setMediaInput?.(!!model?.audio,!!model?.video)
-      let timer
-      const show=()=>{setHint(true);clearTimeout(timer);timer=setTimeout(()=>setHint(false),6000)}
-      window.addEventListener('mah-file-reference',show)
-      return ()=>{window.removeEventListener('mah-file-reference',show);clearTimeout(timer);api?.setMediaInput?.(false,false)}
-    },[model?.audio,model?.video])
-    const files=conversation.resolveDraftAttachments(draft?.attachmentIds??[]).filter(a=>a.kind==='file'&&/\.(wav|mp3|ogg|m4a|webm|flac|mp4|mov|mkv)$/i.test(a.file.name))
+    const files=conversation.resolveDraftAttachments(draft?.attachmentIds??[])
+      .filter(a=>a.kind==='file' && mediaKind(a.file.name,a.file.type))
     const persistent=selection?.reasoningEffort==='persistent' && selection.provider==='myarthub-responses'
-    if(!files.length&&!hint&&!persistent)return null
-    return h('span',{className:'mah-media-draft'},persistent?h('span',{className:'mah-persistent-hint'},'持续推理 · 最长 24 小时，完成即停止。多次调用会产生额外费用。'):null,hint?'当前模型将以普通文件引用处理':null,...files.map(a=>h(LocalMedia,{key:a.id,file:a.file,native:(a.file.type.startsWith('video/')||/\.(mp4|mov|mkv)$/i.test(a.file.name))?model?.video:model?.audio})))
+    if(!files.length&&!persistent)return null
+    const restriction=astraDraftRestriction(model?.astraFiles,files)
+    return h('span',{className:'mah-media-draft',role:'status'},
+      persistent?h('span',{className:'mah-persistent-hint'},translate('media.persistent')):null,
+      ...files.map(({id,file})=>{
+        const kind=mediaKind(file.name,file.type)
+        let label=translate('media.wait')
+        if (model) label=translate(model[kind]?'media.'+kind:'media.unsupported')
+        else if (mediaModels && selection) label=translate('media.unsupported')
+        const video = model?.video && kind==='video'
+        if(video) label+=' · '+translate(restriction?'media.local':'media.original')
+        return h(LocalMedia,{key:id,file,label,note:video&&restriction?translate(restriction):null})
+      }))
   }
   function PersistentStatus({task,zh}) {
     const [now,tick]=useState(Date.now)
@@ -193,23 +233,51 @@ export function apply(ctx) {
       h('button', { type:'button', onClick: () => run(() => navigate('/wallet')) }, zh ? '我的钱包' : 'Wallet'))
   }
 
-  function Account({ wide, t }) {
+  function Account({ t, useTheme }) {
     const current = useNative(), [open, setOpen] = useState(false)
-    const nextTheme = ctx.theme.getTheme().active.colorScheme === 'dark' ? 'light' : 'dark'
+    const nextTheme = useTheme(theme => theme.active.colorScheme) === 'dark' ? 'light' : 'dark'
+    const name = current.account?.name || t('account')
     const items = [
-      { type: 'label', id: 'account-name', text: current.account?.name ?? t('account') },
+      { type: 'label', id: 'account-name', text: name },
       ...(current.quietNotice ? [{ type:'label', id:'account-status', text:current.notice }] : []),
-      { type: 'label', id: 'config', text: `${t('version')} ${current.configVersion ?? '—'}` },
-      { id:'editModels',label:t('models').includes('模型')?'模型配置':'Model configuration' }, { id: 'models', label: t('models') }, { id: 'recommended', label: t('recommended') }, {id:'network',label:t('network')},
-      { id: 'theme', label: t(nextTheme) }, { type: 'separator', id: 'account-separator' }, { id: 'logout', label: t('logout'), danger: true },
+      ...(current.account ? [
+        { type: 'label', id: 'config', text: `${t('version')} ${current.configVersion ?? '—'}` },
+        { id: 'editModels', label: t('editModels') }, { id: 'models', label: t('models') },
+        { id: 'recommended', label: t('recommended') },
+      ] : []),
+      { id: 'network', label: t('network') }, { id: 'theme', label: t(nextTheme) },
+      ...(current.account ? [
+        { type: 'separator', id: 'account-separator' }, { id: 'logout', label: t('logout'), danger: true },
+      ] : []),
     ]
-    return h('div', { className: 'mah-account-group', 'data-sidebar-density': 'compact' }, h(Menu, { open, items, side: 'top', portal: true, autoFocus: true, onClose: () => setOpen(false),
-      anchor: h('button', { className: 'mah-account', type: 'button', 'aria-label': t('account'), 'aria-expanded': open, disabled: !api, onClick: () => setOpen(!open) }, h('svg', { width: 17, height: 17, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.65, 'aria-hidden': true }, h('circle', { cx: 12, cy: 8, r: 4 }), h('path', { d: 'M4 21v-1a8 6 0 0 1 16 0v1' })), wide ? h('span', { title: current.account?.name }, current.account?.name ?? t('account')) : null, wide ? h('span', { className: 'mah-account-more', 'aria-hidden': true }, '···') : null),
-      onSelect: id => { setOpen(false); void run(() => id === 'editModels' ? showModelEditor(api) : id === 'models' ? api.updateModels() : id === 'recommended' ? api.restoreOfficial() : id === 'theme' ? ctx.theme.setTheme(nextTheme) : id==='network'?api.openNetworkSettings():api.logout()) },
-    }), wide && current.mediaStatus ? h('div',{className:'mah-account-note',role:'status'},
-      current.mediaStatus.preview?h('img',{src:current.mediaStatus.preview,alt:'视频预览',style:{maxWidth:'100%',borderRadius:8}}):null,
+    function select(id) {
+      setOpen(false)
+      switch (id) {
+        case 'editModels': return run(() => showModelEditor(api))
+        case 'models': return run(() => api.updateModels())
+        case 'recommended': return run(() => api.restoreOfficial())
+        case 'network': return run(() => api.openNetworkSettings())
+        case 'theme': return run(() => ctx.theme.setTheme(nextTheme))
+        case 'logout': return run(() => api.logout())
+      }
+    }
+    return h('div', { className: 'mah-account-group' }, h(Menu, {
+      className: 'mah-account-menu', open, items, side: 'bottom', align: 'end', portal: true, autoFocus: true,
+      onClose: () => setOpen(false), onSelect: select,
+      anchor: h('button', {
+        className: 'mah-account', type: 'button', 'aria-label': t('account'), 'aria-haspopup': 'menu',
+        'aria-expanded': open, disabled: !api, onClick: () => setOpen(value => !value),
+      }, h('svg', { width: 17, height: 17, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.65, 'aria-hidden': true },
+        h('circle', { cx: 12, cy: 8, r: 4 }), h('path', { d: 'M4 21v-1a8 6 0 0 1 16 0v1' })),
+      h('span', { title: name }, name),
+      current.account === null ? h('span', null, t('signedOut')) : null,
+      h('span', { className: 'mah-account-more', 'aria-hidden': true }, '···')),
+    }),
+    current.account === null ? h('div', { className: 'mah-account-note' }, t('signInHint')) : null,
+    current.mediaStatus ? h('div',{className:'mah-account-note',role:'status'},
+      current.mediaStatus.preview?h('img',{src:current.mediaStatus.preview,alt:t('preview'),style:{maxWidth:'100%',borderRadius:8}}):null,
       h('div',null,current.mediaStatus.name),h('div',null,current.mediaStatus.message+' · '+Math.round(current.mediaStatus.seconds)+'s'+(current.mediaStatus.bytes?' · '+Math.ceil(current.mediaStatus.bytes/1024)+' KB':''))):null,
-    wide && current.notice && !current.quietNotice ? h('div', { className: 'mah-account-note', role: 'status' }, current.notice) : null)
+    current.notice && !current.quietNotice ? h('div', { className: 'mah-account-note', role: 'status' }, current.notice) : null)
   }
 
   const readUsage = api?.readUsage
@@ -221,8 +289,11 @@ export function apply(ctx) {
   }
 
   function StudioPanel({ kind }) {
-    const { studioRevision } = useNative()
-    return h(Studio, { key: kind, kind, call: api?.studio, revision: studioRevision, close: () => ctx.layout.selectPanel(null) })
+    const { account, studioRevision, studioCatalogRevision } = useNative()
+    return h(Studio, { key:JSON.stringify([account?.id,kind]), kind, drafts, call:api?.studio,
+      revision:studioRevision, catalogRevision:studioCatalogRevision,
+      open:next=>ctx.layout.selectPanel({image:'myarthub-images',video:'myarthub-videos',library:'myarthub-canvas'}[next]),
+      close:()=>ctx.layout.selectPanel(null) })
   }
 
   function ImageCard({ phase, block, t, sessionId, callId }) {
@@ -375,7 +446,7 @@ export function apply(ctx) {
       return {sessionId,media:input&&directory?{directory,input,conversation}:undefined}
     },
   }, ({media})=>media?h(MediaDock,media):null))
-  ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name' }, () => h('span', { className: 'mah-brand' }, 'Prism Dock')))
+  ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name' }, () => h('span', { className: 'mah-brand', 'data-sidebar-density': 'compact' }, 'Prism Dock')))
   function PrismMark({ size = 24 }) {
     return h('svg', { className:'pd-mark', width: size, height: size, viewBox: '0 0 48 48', 'aria-hidden': true },
       h('rect', { width: 48, height: 48, rx: 7, fill: '#f4efdf' }),
@@ -383,7 +454,39 @@ export function apply(ctx) {
   }
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark' }, PrismMark))
   ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark' }, PrismMark))
-  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({ name: 'sidebar.footer.action', id: 'myarthub-account', locale: namespace }, Account))
+  installSettingsFooter(ctx.slots, namespace, Account)
+  const settingsItem='settings.general.group.prism-dock.item'
+  ctx.slots.inject(settingsItem, () => ctx.slots.register({
+    name:settingsItem, id:'prism-activity', order:10, locale:namespace,
+  }, function Activity({ t }) {
+    const { account, points, statisticsEnabled } = useNative()
+    if (!account || typeof statisticsEnabled !== 'boolean') return null
+    return h(ActivitySettings, { key: account.id, points, enabled: statisticsEnabled, api, t })
+  }))
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name:'shell.overlay', id:'prism-checkin', order:90, locale:namespace,
+  }, function DailyCheckin({ t }) {
+    const { account, points } = useNative()
+    return h(CheckinNotice, { key: account?.id, points, t })
+  }))
+  ctx.slots.inject(settingsItem,()=>ctx.slots.register({
+    name:settingsItem, id:'prism-companion', order:20, locale:namespace,
+  },function Companion({t}) {
+    const {pet}=useNative()
+    return h(PetSettings,{pet,t,apply:api?.desktopPet})
+  }))
+  ctx.effect(()=>{
+    if (!api?.setDialogScheme) return
+    let previous
+    const sync=()=>{
+      const scheme=ctx.theme.getTheme().active.colorScheme
+      if (scheme === previous) return
+      previous=scheme
+      void run(()=>api.setDialogScheme(scheme))
+    }
+    sync()
+    return ctx.on('theme/change',sync)
+  },'Prism Dock: native review palette')
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name:'sidebar.panellist', id:'prism-usage', order:-10, label:()=>translate('usage.nav'), locale:namespace,
   }, UsageIcon))

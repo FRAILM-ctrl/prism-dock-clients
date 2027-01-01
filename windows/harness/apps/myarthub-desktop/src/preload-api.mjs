@@ -21,6 +21,10 @@ export function createStateApi() {
 export function createWorkspaceApi() {
   return Object.freeze({
     ...createStateApi(),
+    desktopPet: (command,value) => call('desktop-pet',{command,value}),
+    setDialogScheme: scheme => call('dialog-scheme',scheme),
+    refreshPoints: () => call('points-refresh'),
+    setInstallationStatistics: enabled => call('installation-statistics', enabled),
     readUsage: filter => call('usage-read', filter),
     softwareUpdate: Object.freeze({
       read: updateAction('read'),

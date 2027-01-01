@@ -173,9 +173,10 @@ export class SessionCommandController {
   /**
    * Validate and record one Session model selection; save the default in the background.
    * @param request - Session identity and requested model selection.
+   * @param signal - cancellation before the reviewed selection is committed.
    * @returns the normalized selection recorded for the Session, without waiting for default persistence.
    */
-  async selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue> {
+  async selectModel(request: SessionSelectModelRequest, signal?: AbortSignal): Promise<SessionSelectModelValue> {
     const agent = await this.resolveAgent(request.sessionId)
     return this.agents.serializeImageAdmission(agent, async () => {
       try {
@@ -188,7 +189,20 @@ export class SessionCommandController {
             : { reasoningEffort: brandString<ReasoningEffortId>(request.reasoningEffort) }),
         }
         await this.ctx.llm.resolveCallConfig(selected)
+        signal?.throwIfAborted()
+        const review = this.ctx.bail(this.ctx, 'model-selection/review', agent, selected)
+        if (review !== undefined) {
+          const lifetime = this.lifetime.signal
+          const cancellation = signal === undefined ? lifetime : AbortSignal.any([lifetime, signal])
+          await review.confirm(cancellation)
+          cancellation.throwIfAborted()
+          if (this.ctx.agents.get(agent.id) !== agent) {
+            throw new RemoteError('session/not-found', 'Session closed during model selection', { sessionId: agent.id })
+          }
+          review.validate()
+        }
         agent.model.select(selected)
+        review?.committed()
         void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
           this.ctx.logger.warn(
             `session-controller: model selection changed for the Session but the default was not saved: ${String(error)}`,

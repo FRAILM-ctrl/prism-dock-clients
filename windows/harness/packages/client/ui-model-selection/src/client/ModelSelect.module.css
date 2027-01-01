@@ -141,6 +141,535 @@
   width: min(240px, calc(100vw - 24px));
 }
 
+/* Inherit the desktop's opaque raised surface and the shared menu elevation. */
+.prismMenu {
+  width: min(328px, calc(100vw - 24px));
+  min-width: min(328px, calc(100vw - 24px));
+}
+
+.prismPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 8px 4px 4px;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  --paper: var(--dsw-alias-hovercard-label-primary);
+  --ink: var(--dsw-alias-bg-presentation-stage);
+  --blue: var(--dsw-alias-trajectory-accent);
+  --violet: var(--dsw-alias-state-done-primary);
+  --purple: light-dark(var(--violet), color-mix(in oklab, var(--violet) 86%, var(--ink)));
+  --indigo: color-mix(in oklch, var(--blue), var(--purple));
+  --night: color-mix(in oklab, var(--purple) 54%, var(--ink));
+  --glint: linear-gradient(105deg, transparent 40%, color-mix(in srgb, var(--paper) 16%, transparent), transparent 60%)
+    0 0 / 280% 100% no-repeat;
+}
+
+.powerHeader {
+  order: -1;
+  position: relative;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 30px;
+  min-height: 26px;
+  color: light-dark(color-mix(in oklab, var(--blue) 84%, var(--ink)), color-mix(in oklab, var(--blue) 52%, var(--paper)));
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  text-align: center;
+}
+
+.powerHeader[data-ultra] {
+  color: var(--violet);
+}
+
+.powerHeader[data-persistent],
+.powerHeader[data-charging] {
+  color: light-dark(var(--violet), color-mix(in oklab, var(--violet) 68%, var(--paper)));
+}
+
+.prismModel,
+.reset,
+.segment,
+.clearEffort,
+.infinity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.prismModel {
+  justify-self: center;
+  gap: 3px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: var(--dsw-radius-sm);
+  text-align: center;
+}
+
+.route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  white-space: normal;
+}
+
+.hint,
+.quota {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.quota {
+  display: grid;
+  grid-template-rows: 1fr;
+  font-weight: 400;
+  text-align: center;
+}
+
+.quota > span {
+  overflow: hidden;
+}
+
+.reset {
+  position: absolute;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+.clearEffort {
+  min-height: 28px;
+  color: var(--dsw-alias-state-business-primary);
+  font-size: 12px;
+}
+
+.power {
+  padding: 6px 10px 7px;
+}
+
+.controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  margin: 0 auto;
+  user-select: none;
+  touch-action: pan-y;
+  isolation: isolate;
+  --diameter: 32px;
+  --radius: calc(var(--diameter) / 2);
+  --travel: calc(var(--diameter) + 8px);
+  --join: var(--reach);
+  --pull: calc(19px * var(--join));
+}
+
+.controls[data-persistent]::before,
+.slider::before,
+.fill {
+  position: absolute;
+  top: calc(50% - 14px);
+  height: 28px;
+  border-radius: 999px;
+  corner-shape: round;
+}
+
+.controls[data-persistent]::before {
+  content: '';
+  inset-inline: 0;
+  z-index: -1;
+  background: var(--glint),
+    linear-gradient(105deg, var(--night), color-mix(in oklab, var(--purple) 60%, var(--night)), var(--night));
+  filter: saturate(1.4);
+}
+
+.slider {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  max-width: calc(274px - var(--diameter));
+  height: 36px;
+  margin-inline: var(--radius);
+  cursor: pointer;
+  border-radius: var(--dsw-radius-md);
+}
+
+.slider::before {
+  content: '';
+  inset-inline: calc(-1 * var(--radius));
+  background: var(--dsw-alias-border-l3);
+}
+
+.controls[data-persistent] .slider::before {
+  background: transparent;
+}
+
+.fill {
+  left: calc(-1 * var(--radius));
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  background: var(--blue);
+  filter: saturate(1.85);
+  pointer-events: none;
+}
+
+.fill[data-ultra] {
+  background: var(--glint),
+    linear-gradient(105deg, color-mix(in oklab, var(--blue) 91%, var(--ink)), var(--indigo) 34%, var(--purple) 85%);
+  filter: saturate(1.4);
+}
+
+.controls[data-link] .fill {
+  margin-right: calc(-1 * var(--pull));
+}
+
+/* A finite glint travels inside the fill. Static dust remains when motion is disabled. */
+.controls[data-persistent]::after,
+.fill[data-ultra]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: round;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 12% 32%, var(--paper) 1px, transparent 1.6px),
+    radial-gradient(circle at 76% 71%, var(--paper) 1px, transparent 1.5px),
+    radial-gradient(circle at 32% 78%, var(--paper) 0.7px, transparent 1.1px),
+    radial-gradient(circle at 88% 28%, var(--paper) 0.8px, transparent 1.3px),
+    radial-gradient(circle at 59% 45%, var(--paper) 0.6px, transparent 1px);
+  background-size: 79px 28px, 103px 28px, 47px 28px, 61px 28px, 37px 28px;
+  opacity: 0.7;
+}
+
+.controls[data-persistent]::after {
+  top: calc(50% - 14px);
+  height: 28px;
+  border-radius: 999px;
+  corner-shape: round;
+  z-index: -1;
+  background-size: 113px 28px, 137px 28px, 71px 28px, 97px 28px, 53px 28px;
+  opacity: 0.55;
+}
+
+.tick,
+.thumb,
+.bridge {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.tick {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+}
+
+.tick::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-label-tertiary);
+  opacity: 0.7;
+}
+
+.tick[data-filled]::before {
+  background: var(--paper);
+  opacity: 0.46;
+}
+
+.controls[data-persistent] .tick::before {
+  opacity: 0;
+}
+
+.infinity,
+.thumb {
+  box-sizing: border-box;
+  width: var(--diameter);
+  height: var(--diameter);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--paper);
+  box-shadow: 0 2px 6px var(--dsw-alias-bg-mask-2), 0 0 0 0.5px var(--dsw-alias-border-l2);
+}
+
+.thumb {
+  pointer-events: none;
+  transform: translate(calc(-50% + var(--pull)), -50%) scale(var(--zoom, 1));
+}
+
+.controls[data-dragging]:not([data-persistent]) .thumb {
+  --zoom: 1.15;
+}
+
+.thumb[data-ultra]::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  background:
+    radial-gradient(circle at 30% 9%, var(--violet) 1.4px, transparent 2px),
+    radial-gradient(circle at 54% 5%, var(--indigo) 1px, transparent 1.5px),
+    radial-gradient(circle at 79% 15%, var(--violet) 1.7px, transparent 2.2px),
+    radial-gradient(circle at 93% 38%, var(--indigo) 1px, transparent 1.5px),
+    radial-gradient(circle at 87% 78%, var(--violet) 1.2px, transparent 1.8px),
+    radial-gradient(circle at 60% 94%, var(--indigo) 1.6px, transparent 2px),
+    radial-gradient(circle at 32% 91%, var(--violet) 1.1px, transparent 1.7px);
+  opacity: 0.72;
+}
+
+.controls[data-persistent] .thumb {
+  transform: translate(calc(-50% + var(--travel)), -50%);
+  box-shadow: none;
+}
+
+.bridge {
+  width: var(--travel);
+  height: var(--diameter);
+  right: var(--radius);
+  pointer-events: none;
+  fill: var(--paper);
+  opacity: 0;
+  transform-origin: right;
+  transform: translateY(-50%) scaleX(0);
+}
+
+.controls[data-link] .bridge {
+  transform: translateY(-50%) scale(calc(1 - var(--join) * 0.48), calc(0.72 + var(--join) * 0.28));
+  opacity: min(1, var(--join) * 3);
+}
+
+.infinity {
+  position: relative;
+  flex: none;
+  padding: 0;
+  color: color-mix(in oklab, var(--paper) 42%, var(--ink));
+}
+
+.controls[data-charging] .infinity {
+  box-shadow: none;
+}
+
+.controls[data-persistent] .infinity {
+  color: var(--purple);
+  box-shadow: none;
+}
+
+.modeLabel {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding-inline: 12px;
+}
+
+.controls[data-persistent] .modeLabel {
+  color: var(--paper);
+}
+
+.segments {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l1);
+}
+
+.segments[data-pair] {
+  max-width: 252px;
+}
+
+.segment {
+  flex: 1;
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  corner-shape: round;
+  color: var(--dsw-alias-label-secondary);
+  text-align: center;
+  white-space: normal;
+}
+
+.segment[aria-checked='true'] {
+  background: var(--glint), linear-gradient(105deg,
+    color-mix(in oklab, var(--blue) 89%, var(--ink)), color-mix(in oklab, var(--indigo) 90%, var(--ink)));
+  box-shadow: 0 1px 3px var(--dsw-alias-bg-mask-2);
+  color: var(--paper);
+  font-weight: 500;
+}
+
+.segment[data-off][aria-checked='true'] {
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+}
+
+.controls[data-persistent] .segment {
+  color: var(--paper);
+}
+
+.slider[aria-disabled='true'],
+.segment:disabled,
+.clearEffort:disabled,
+.reset:disabled,
+.infinity:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pluginOptions:not(:empty) {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.prismPanel [role='menuitem']:focus-visible,
+.slider:focus-visible,
+.segment:focus-visible,
+.infinity:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .prismModel:hover,
+  .reset:enabled:hover,
+  .clearEffort:enabled:hover {
+    color: var(--dsw-alias-state-business-primary);
+  }
+
+  .segment[aria-checked='false']:enabled:hover {
+    background: color-mix(in srgb, currentColor 7%, transparent);
+  }
+
+  .controls[data-link]:not([data-dragging]):has(.infinity:enabled:hover) {
+    --join: max(0.24, var(--reach));
+  }
+}
+
+@media (pointer: coarse) {
+  .controls,
+  .slider {
+    min-height: 44px;
+  }
+
+  .segment {
+    min-height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .quota {
+    animation: expand 160ms ease-out;
+  }
+
+  .quota[data-charging] > span {
+    animation: prompt 180ms ease-out;
+  }
+
+  .controls[data-persistent]::after,
+  .fill[data-ultra]::after {
+    animation: stardust 1.8s ease-out;
+  }
+
+  .controls[data-persistent]::before,
+  .fill[data-ultra] {
+    animation: sweep 660ms ease-out;
+  }
+
+  .segment {
+    transition: background-color 130ms ease-out, color 130ms ease-out;
+  }
+
+  .segments[data-pair] .segment[aria-checked='true']:not([data-off]) {
+    animation: sweep 480ms ease-out;
+  }
+
+  .thumb[data-ultra]::after {
+    animation: scatter 720ms ease-out;
+  }
+
+  /* Never interpolate the finger position. Only snap after release. */
+  .controls:not([data-dragging]) .fill {
+    transition: right 140ms ease-out, margin-right 140ms ease-out;
+  }
+
+  .thumb {
+    transition: left 140ms ease-out, transform 140ms ease-out;
+  }
+
+  .controls[data-dragging] .thumb {
+    transition: transform 90ms ease-out;
+  }
+
+  .bridge {
+    transition: transform 150ms ease-out, opacity 120ms ease-out;
+  }
+
+  .controls[data-dragging][data-persistent] .bridge {
+    animation: merge 170ms ease-out both;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .powerHeader[data-charging] [data-effort-value] {
+    background: linear-gradient(100deg, var(--violet) 44%, var(--dsw-alias-label-tertiary) 53%) 0 0 / 230% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: sweep var(--hold-time) linear;
+  }
+}
+
+@keyframes expand {
+  from { grid-template-rows: 0fr; opacity: 0; }
+}
+
+@keyframes prompt {
+  from { opacity: 0; }
+}
+
+@keyframes sweep {
+  from { background-position-x: 100%; }
+  to { background-position-x: 0; }
+}
+
+@keyframes scatter {
+  from { transform: scale(0.75) rotate(-24deg); opacity: 0; }
+  45% { transform: scale(1.23) rotate(-8deg); opacity: 1; }
+}
+
+@keyframes stardust {
+  from { background-position-x: -16px, 15px, -8px, 14px, -6px; opacity: 0.3; }
+  35% { opacity: 0.85; }
+  to { background-position-x: 0, 0, 0, 0, 0; }
+}
+
+@keyframes merge {
+  from { transform: translateY(-50%) scaleX(0.52); opacity: 1; }
+  to { transform: translateY(-50%) scaleX(0); opacity: 0; }
+}
+
 /* Fallbacks keep the card inside the window: above or below the trigger on its
    right or left edge, then over it on its right edge, then anywhere in the
    window. The last option always fits, so a resize never keeps an earlier

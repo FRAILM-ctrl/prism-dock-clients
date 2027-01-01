@@ -3,9 +3,8 @@
  * layout-owned `sidebar` slot, plus the holes this shell declares. The shell
  * owns column geometry, the brand row, New Session, and global panel rows;
  * everything between the workspace section header and the list bottom is the
- * `sidebar.workspaces` registrant's (ui-workspace), and the foot is the
- * `sidebar.settings` registrant's (ui-settings), followed by optional footer
- * actions in `sidebar.footer.action`.
+ * `sidebar.workspaces` registrant's (ui-workspace). The footer contains
+ * `sidebar.footer.layout` (all actions by default) and `sidebar.settings`.
  */
 import type { RefCallback } from 'react'
 import type {
@@ -19,6 +18,12 @@ import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotFactoryMap {
+    /** Render the original footer actions, optionally selecting one registered id. */
+    'sidebar.footer.actions': {
+      scope: 'root'
+      props: SidebarFooterActionOwnerProps & { readonly id?: string }
+      children: { 'sidebar.footer.action': { kind: 'list'; scope: 'root' } }
+    }
     /** Reuse a registered panel icon in navigation rows and menus. */
     'sidebar.panel.icon': {
       scope: 'root'
@@ -82,10 +87,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * The sidebar passes only its column state — it holds no settings state.
      */
     'sidebar.settings': { kind: 'single'; scope: 'root'; owner: SidebarSettingsOwnerProps }
-    /**
-     * Optional actions beside Settings at the sidebar foot. Declared by this
-     * package's 'sidebar' entry; each action receives only the column state.
-     */
+    /** Override footer placement without replacing the Settings trigger. Defaults to all actions. */
+    'sidebar.footer.layout': { kind: 'single'; scope: 'root'; owner: SidebarFooterActionOwnerProps }
+    /** Actions declared by the footer factory. Each receives the available width mode. */
     'sidebar.footer.action': { kind: 'list'; scope: 'root'; owner: SidebarFooterActionOwnerProps }
     /**
      * HOC layer around the inner content of the New-session row — the Tooltip
@@ -278,7 +282,7 @@ export type SidebarRootComponentProps =
     | 'sidebar.panellist.actions'
     | 'sidebar.workspaces'
     | 'sidebar.settings'
-    | 'sidebar.footer.action'
+    | 'sidebar.footer.layout'
     | 'sidebar.session.action'
   >
   & PropsRenderFactories & InjectFace<SidebarRootInjected> & PropsLocale<'sidebar'>

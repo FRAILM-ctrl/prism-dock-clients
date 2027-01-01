@@ -17,6 +17,11 @@ await build({ entryPoints: [root + '/src/preload.mjs'], outfile: root + '/lib/pr
 await build({ entryPoints: [root + '/src/login-preload.mjs'], outfile: root + '/lib/login-preload.cjs', bundle: true, platform: 'node', format: 'cjs', external: ['electron'] })
 await build({ entryPoints: [root + '/src/network-preload.mjs'], outfile: root + '/lib/network-preload.cjs', bundle: true, platform: 'node', format: 'cjs', external: ['electron'] })
 await build({ entryPoints: [root + '/src/studio-confirm-preload.mjs'], outfile: root + '/lib/studio-confirm-preload.cjs', bundle: true, platform: 'node', format: 'cjs', external: ['electron'] })
+await build({ entryPoints: [root + '/src/pet-preload.cjs'], outfile: root + '/lib/pet-preload.cjs',
+  bundle: true, platform: 'node', format: 'cjs', target: 'node24', external: ['electron'] })
+for (const asset of ['pet.html','pet.css']) {
+  await copyFile(root + '/src/' + asset, root + '/lib/' + asset)
+}
 await copyFile(root + '/src/studio-confirm.html', root + '/lib/studio-confirm.html')
 for (const name of ['preload-app', 'preload-mandatory', 'preload-platform-account', 'preload-update-dialog', 'preload-welcome']) {
   await build({ entryPoints: [official + '/src/' + name + '.ts'], outfile: root + '/lib/' + name + '.cjs',

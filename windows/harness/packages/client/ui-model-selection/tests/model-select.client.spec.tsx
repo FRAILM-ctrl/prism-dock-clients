@@ -229,6 +229,10 @@ describe('ModelSelect reasoning effort', () => {
   const switches = {
     efforts: [{ id: 'enabled', name: 'Enable thinking' }, { id: 'disabled', name: 'Disable thinking' }],
   }
+  const astra = { provider: 'myarthub-responses', model: 'gpt-6.3-astra@sale' }
+  const power = {
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'persistent'].map(id => ({ id, name: id })),
+  }
 
   function effortRow(value: string, label = zh['menu.effort']) {
     const row = screen.getByRole('menuitem', { name: name => name.startsWith(label) })
@@ -261,45 +265,505 @@ describe('ModelSelect reasoning effort', () => {
     return { trigger: screen.getByRole('button'), select, refresh, directory }
   }
 
-  it('keeps the model-decided hint in the Prism root menu and clears a reselected level', async () => {
-    const identity = { provider: 'myarthub-responses', model: 'gpt-6.3-astra' }
-    const { trigger, select } = mountRoute(identity, {
-      efforts: [{ id: 'high', name: 'High' }, { id: 'persistent', name: 'Persistent · 24h' }],
-    })
-    expect(trigger.textContent).toBe(identity.model)
-    expect(trigger.getAttribute('aria-label')).toBe('选择模型，当前 gpt-6.3-astra')
-    for (const label of ['由模型决定', '高']) {
+  it('shows the full route, only the ordinary steps and an opt-in switch in the Prism root', async () => {
+    const { trigger, select } = mountRoute(astra, { ...power, defaultEffort: 'persistent' })
+    expect(trigger.textContent).toBe(astra.model)
+    for (const selected of [false, true]) {
       fireEvent.click(trigger)
-      fireEvent.click(effortRow(label))
-      const levels = screen.getAllByRole('menuitemradio')
-      expect(levels.map(item => item.textContent)).toEqual(['高', '持续推理 · 最长 24 小时'])
-      expect(levels[0]!.getAttribute('aria-checked')).toBe(String(label === '高'))
-      fireEvent.click(levels[0]!)
+      expect(screen.getByRole('menuitem', { name: /gpt-6\.3-astra@sale/ }).textContent).toBe(astra.model)
+      const scale = screen.getByRole('group', { name: '思考强度', description: selected ? '高' : '由模型决定' })
+      const { slider, pointer } = track()
+      expect(within(scale).queryByRole('menuitemradio')).toBeNull()
+      expect(slider.querySelectorAll('[title]')).toHaveLength(5)
+      expect(within(slider).getByTitle('Max')).toBeTruthy()
+      expect(screen.queryByText(zh['effort.quota'])).toBeNull()
+      expect(screen.getByRole('switch', { name: '持续模式', checked: false }).title).toBe('持续模式 · 最长 24 小时')
+      expect(screen.queryByRole('menuitem', { name: /思考强度/ })).toBeNull()
+      if (selected) fireEvent.click(screen.getByRole('menuitem', { name: zh['effort.reset'] }))
+      else {
+        fireEvent.pointerDown(slider, { ...pointer, clientX: 170 })
+        fireEvent.pointerUp(slider, { ...pointer, clientX: 170 })
+      }
       await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
     }
-    expect(select.mock.calls).toEqual([[{ ...identity, reasoningEffort: 'high' }], [identity]])
-    expect(trigger.textContent).toBe(identity.model)
+    expect(select.mock.calls).toEqual([[{ ...astra, reasoningEffort: 'high' }], [astra]])
+    expect(trigger.textContent).toBe(astra.model)
     fireEvent.click(trigger)
-    expect(effortRow('由模型决定').hasAttribute('disabled')).toBe(false)
+    expect(screen.getByText('由模型决定')).toBeTruthy()
+  })
+
+  function track() {
+    const slider = screen.getByRole('slider', { name: '思考强度' })
+    // jsdom has no layout or native pointer capture. Five ticks land at 50, 110, 170, 230 and 290.
+    vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(50, 0, 240, 36))
+    const mode = screen.queryByRole('switch')
+    if (mode) vi.spyOn(mode, 'getBoundingClientRect').mockReturnValue(new DOMRect(314, 2, 32, 32))
+    const capture = vi.fn()
+    Object.defineProperty(slider, 'setPointerCapture', { value: capture })
+    const pointer = { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, clientY: 18 }
+    return { slider, pointer, capture }
+  }
+
+  const withUltra = {
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'].map(id => ({ id, name: id })),
+  }
+
+  function holdClock() {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    return (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
+  }
+
+  it('tracks the finger between stops, then snaps back without clearing the starting effort', () => {
+    const { trigger, select } = mountRoute({ ...astra, reasoningEffort: 'medium' }, power)
+    fireEvent.click(trigger)
+    const { slider, pointer } = track()
+    const thumb = () => slider.querySelector<HTMLElement>('[data-thumb]')!.style.left
+    fireEvent.pointerDown(slider, { ...pointer, clientX: 110 })
+    for (const [clientX, position] of [[122, '30%'], [134, '35%']] as const) {
+      fireEvent.pointerMove(slider, { ...pointer, clientX })
+      expect(slider.getAttribute('aria-valuetext')).toBe('中')
+      expect(thumb()).toBe(position)
+    }
+    fireEvent.pointerUp(slider, { ...pointer, clientX: 134 })
+    expect(thumb()).toBe('25%')
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('keeps Ultra distinct from the switch even in the connecting gap and on the way back', async () => {
+    const advance = holdClock()
+    const { trigger, select } = mountRoute(astra, withUltra)
+    fireEvent.click(trigger)
+    const { slider, pointer } = track()
+    const mode = screen.getByRole('switch')
+    expect(slider.getAttribute('aria-valuemax')).toBe('6')
+    const model = screen.getByRole('menuitem', { name: /gpt-6\.3-astra@sale/ })
+    const expectPrompt = (text: string) => {
+      const prompt = screen.getByRole('status')
+      expect(prompt.textContent).toBe(text)
+      expect(model.compareDocumentPosition(prompt)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(prompt.compareDocumentPosition(slider)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+    const move = (x: number) => fireEvent.pointerMove(slider, { ...pointer, clientX: x })
+    fireEvent.pointerDown(slider, { ...pointer, clientX: 50 })
+    move(242)
+    expect(screen.getByRole('heading', { name: 'Max' })).toBeTruthy()
+    expect(screen.queryByText(zh['effort.quota'])).toBeNull()
+    move(290)
+    expectPrompt('使用额度消耗更快')
+    expect(slider.querySelector('[data-ultra]')).not.toBeNull()
+    move(309)
+    expect(slider.getAttribute('aria-valuetext')).toBe('Ultra')
+    expect(mode.closest('[data-persistent]')).toBeNull()
+    move(315)
+    advance(1000)
+    expect(screen.getByRole('heading', { name: 'Ultra' })).toBeTruthy()
+    expect(screen.queryByText(zh['effort.hold'])).toBeNull()
+    move(330)
+    expect(screen.getByRole('heading', { name: 'Persistent' })).toBeTruthy()
+    expectPrompt('继续按住即可启用')
+    expect(mode.closest('[data-persistent]')).toBeNull()
+    advance(700)
+    expect(mode.closest('[data-persistent]')).not.toBeNull()
+    expect(mode.getAttribute('aria-checked')).toBe('false')
+    expect(screen.queryByText(zh['effort.quota'])).toBeNull()
+    expect(screen.queryByText(zh['effort.hold'])).toBeNull()
+    move(290)
+    expect(mode.closest('[data-persistent]')).toBeNull()
+    expect(screen.getByText(zh['effort.quota'])).toBeTruthy()
+    expect(select).not.toHaveBeenCalled()
+    vi.useRealTimers()
+    fireEvent.pointerUp(slider, { ...pointer, clientX: 308 })
+    await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    expect(select.mock.calls).toEqual([[{ ...astra, reasoningEffort: 'ultra' }]])
+  })
+
+  it('drags to infinity and back from the switch, committing only at each release', async () => {
+    const advance = holdClock()
+    const { trigger, select } = mountRoute({ ...astra, reasoningEffort: 'max' }, withUltra)
+    fireEvent.click(trigger)
+    const { slider, pointer } = track()
+    const mode = screen.getByRole('switch')
+    fireEvent.pointerDown(slider, { ...pointer, clientX: 242 })
+    fireEvent.pointerMove(slider, { ...pointer, clientX: 290 })
+    fireEvent.pointerMove(slider, { ...pointer, clientX: 330 })
+    advance(400)
+    fireEvent.pointerMove(slider, { ...pointer, clientX: 332 })
+    advance(299)
+    expect(slider.getAttribute('aria-valuetext')).toBe('Ultra')
+    expect(screen.getByText(zh['effort.hold'])).toBeTruthy()
+    advance(1)
+    expect(slider.getAttribute('aria-valuetext')).toBe('Persistent')
+    expect(mode.getAttribute('aria-checked')).toBe('false')
+    expect(select).not.toHaveBeenCalled()
+    vi.useRealTimers()
+    fireEvent.pointerUp(slider, { ...pointer, clientX: 330 })
+    fireEvent.click(mode, { detail: 1 })
+    await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    expect(select.mock.calls).toEqual([[{ ...astra, reasoningEffort: 'persistent' }]])
+    fireEvent.click(trigger)
+    const back = track()
+    fireEvent.pointerDown(screen.getByRole('switch', { checked: true }), { ...pointer, clientX: 330 })
+    expect(back.capture).toHaveBeenCalledWith(pointer.pointerId)
+    fireEvent.pointerMove(back.slider, { ...pointer, clientX: 337 })
+    expect(screen.queryByText(zh['effort.hold'])).toBeNull()
+    expect(back.slider.getAttribute('aria-valuetext')).toBe('Persistent')
+    fireEvent.pointerMove(back.slider, { ...pointer, clientX: 290 })
+    fireEvent.pointerMove(back.slider, { ...pointer, clientX: 146 })
+    expect(screen.getByRole('heading', { name: '高' })).toBeTruthy()
+    expect(select).toHaveBeenCalledTimes(1)
+    fireEvent.pointerUp(back.slider, { ...pointer, clientX: 146 })
+    await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    expect(select.mock.calls[1]).toEqual([{ ...astra, reasoningEffort: 'high' }])
+    expect(select).toHaveBeenCalledTimes(2)
+  })
+
+  it('taps the switch to toggle once and never falls back to Ultra on a missed release', async () => {
+    const { trigger, select } = mountRoute(astra, withUltra)
+    for (const checked of [false, true]) {
+      fireEvent.click(trigger)
+      const { slider, pointer } = track()
+      const mode = screen.getByRole('switch', { checked })
+      const tap = { ...pointer, pointerType: 'mouse', clientX: 330 }
+      fireEvent.pointerDown(mode, tap)
+      fireEvent.pointerUp(slider, { ...tap, clientY: 80 })
+      expect(select).toHaveBeenCalledTimes(Number(checked))
+      fireEvent.pointerDown(mode, tap)
+      fireEvent.pointerUp(slider, tap)
+      fireEvent.click(mode, { detail: 1 })
+      await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    }
+    expect(select.mock.calls).toEqual([[{ ...astra, reasoningEffort: 'persistent' }], [astra]])
+  })
+
+  it('requires one uninterrupted hold and never falls back to Ultra on an early release', () => {
+    const advance = holdClock()
+    const { trigger, select } = mountRoute({ ...astra, reasoningEffort: 'high' }, withUltra)
+    fireEvent.click(trigger)
+    const { slider, pointer } = track()
+    const dock = { ...pointer, clientX: 330 }
+    for (const duration of [0, 400, 700]) {
+      fireEvent.pointerDown(slider, { ...pointer, clientX: 146 })
+      fireEvent.pointerMove(slider, dock)
+      advance(duration)
+      fireEvent.pointerMove(slider, { ...pointer, clientX: 310 })
+      expect(screen.getByRole('heading', { name: 'Ultra' })).toBeTruthy()
+      fireEvent.pointerMove(slider, dock)
+      advance(699)
+      expect(screen.getByText(zh['effort.hold'])).toBeTruthy()
+      fireEvent.pointerUp(slider, dock)
+      advance(1000)
+      expect(screen.getByRole('heading', { name: '高' })).toBeTruthy()
+      expect(select).not.toHaveBeenCalled()
+    }
+  })
+
+  it('drops the hold if the route withdraws persistent without changing any ordinary stops', () => {
+    const advance = holdClock()
+    const { trigger, select, refresh } = mountRoute(astra, withUltra)
+    fireEvent.click(trigger)
+    const { slider, pointer } = track()
+    fireEvent.pointerDown(slider, { ...pointer, clientX: 290 })
+    fireEvent.pointerMove(slider, { ...pointer, clientX: 330 })
+    advance(500)
+    expect(screen.getByText(zh['effort.hold'])).toBeTruthy()
+    refresh({ efforts: withUltra.efforts.filter(level => level.id !== 'persistent') })
+    advance(700)
+    const next = track()
+    fireEvent.pointerUp(next.slider, { ...pointer, clientX: 330 })
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.getByRole('heading', { name: '由模型决定' })).toBeTruthy()
+    fireEvent.pointerDown(next.slider, { ...pointer, clientX: 290 })
+    fireEvent.pointerMove(next.slider, { ...pointer, clientX: 330 })
+    advance(1000)
+    expect(screen.getByRole('heading', { name: 'Ultra' })).toBeTruthy()
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('cancels an infinity preview and ignores its later release or synthesized click', () => {
+    const advance = holdClock()
+    const { trigger, select } = mountRoute({ ...astra, reasoningEffort: 'ultra' }, withUltra)
+    fireEvent.click(trigger)
+    const { slider, pointer } = track()
+    const mode = screen.getByRole('switch')
+    for (const cancel of ['Escape', 'pointercancel', 'lostpointercapture']) {
+      fireEvent.pointerDown(slider, { ...pointer, clientX: 290 })
+      fireEvent.pointerMove(slider, { ...pointer, clientX: 330 })
+      advance(cancel === 'Escape' ? 500 : 800)
+      if (cancel === 'Escape') fireEvent.keyDown(slider, { key: 'Escape' })
+      else if (cancel === 'pointercancel') fireEvent.pointerCancel(slider, pointer)
+      else fireEvent.lostPointerCapture(slider, pointer)
+      advance(1000)
+      fireEvent.pointerUp(slider, { ...pointer, clientX: 330 })
+      fireEvent.click(mode, { detail: 1 })
+      expect(screen.getByRole('heading', { name: 'Ultra' })).toBeTruthy()
+      expect(mode.getAttribute('aria-checked')).toBe('false')
+      expect(select).not.toHaveBeenCalled()
+    }
+  })
+
+  it('toggles the Prism panel with Ctrl+Shift+M, yielding to composition, modals and consumed input', () => {
+    const { trigger, select } = mountRoute(astra, power)
+    expect(trigger.title).toBe('选择推理强度  Ctrl+Shift+M')
+    expect(trigger.getAttribute('aria-keyshortcuts')).toBe('Control+Shift+M')
+    const chord = { key: 'M', code: 'KeyM', ctrlKey: true, shiftKey: true }
+    for (const extra of [{ repeat: true }, { isComposing: true }, { altKey: true }, { metaKey: true }, { shiftKey: false }]) {
+      expect(fireEvent.keyDown(document, { ...chord, ...extra })).toBe(true)
+    }
+    trigger.addEventListener('keydown', event => { event.preventDefault() }, { once: true })
+    fireEvent.keyDown(trigger, chord)
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    dialog.setAttribute('aria-modal', 'true')
+    document.body.append(dialog)
+    try { expect(fireEvent.keyDown(dialog, chord)).toBe(true) } finally { dialog.remove() }
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(fireEvent.keyDown(document, chord)).toBe(false)
+    const slider = screen.getByRole('slider')
+    fireEvent.keyDown(slider, { key: 'End' })
+    expect(fireEvent.keyDown(slider, chord)).toBe(false)
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('leaves Ctrl+Shift+M and the original trigger title alone outside Prism', () => {
+    const { trigger } = mountRoute({ provider: 'other', model: 'model' }, power)
+    expect(trigger.title).toBe('model · Default')
+    expect(fireEvent.keyDown(trigger, { key: 'M', code: 'KeyM', ctrlKey: true, shiftKey: true })).toBe(true)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('previews a captured drag locally and commits only the tick under the releasing finger', async () => {
+    const { trigger, select, directory } = mountRoute(astra, power)
+    fireEvent.click(trigger)
+    const { slider, pointer, capture } = track()
+    expect(slider.getAttribute('aria-valuetext')).toBe('由模型决定')
+    expect(slider.getAttribute('aria-valuemax')).toBe('5')
+    expect(slider.querySelector('[data-thumb]')).toBeNull()
+    fireEvent.pointerDown(slider, { ...pointer, clientX: 50 })
+    expect(capture).toHaveBeenCalledWith(7)
+    expect(document.activeElement).toBe(slider)
+    for (const [clientX, label] of [[110, '中'], [230, '极高'], [550, 'Max'], [-10, '轻度']] as const) {
+      fireEvent.pointerMove(slider, { ...pointer, clientX })
+      expect(slider.getAttribute('aria-valuetext')).toBe(label)
+      expect(screen.getByRole('group', { name: '思考强度', description: label })).toBeTruthy()
+      expect(slider.querySelectorAll('[data-thumb]')).toHaveLength(1)
+      expect(screen.queryByRole('menuitemradio', { checked: true })).toBeNull()
+    }
+    fireEvent.pointerUp(slider, { ...pointer, pointerId: 8, clientX: 300 })
+    expect(select).not.toHaveBeenCalled()
+    expect(directory.getSnapshot().current).toEqual(astra)
+    fireEvent.pointerUp(slider, { ...pointer, clientX: 170 })
+    fireEvent.click(slider)
+    await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    expect(select.mock.calls).toEqual([[{ ...astra, reasoningEffort: 'high' }]])
+  })
+
+  it.each(['Escape', 'pointercancel', 'lostpointercapture'])('discards a drag on %s even if a release follows', (reason) => {
+    const { trigger, select } = mountRoute({ ...astra, reasoningEffort: 'medium' }, power)
+    fireEvent.click(trigger)
+    const { slider, pointer } = track()
+    fireEvent.pointerDown(slider, { ...pointer, clientX: 110 })
+    fireEvent.pointerMove(slider, { ...pointer, clientX: 290 })
+    expect(slider.getAttribute('aria-valuetext')).toBe('Max')
+    if (reason === 'Escape') fireEvent.keyDown(slider, { key: 'Escape' })
+    else if (reason === 'pointercancel') fireEvent.pointerCancel(slider, pointer)
+    else fireEvent.lostPointerCapture(slider, pointer)
+    fireEvent.pointerUp(slider, { ...pointer, clientX: 290 })
+    fireEvent.click(slider)
+    expect(screen.getByRole('slider', { value: { now: 2, text: '中' } })).toBe(slider)
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('chooses and clears by tapping a tick, but does not clear by dragging away and back', async () => {
+    const { trigger, select } = mountRoute(astra, power)
+    for (const selected of [false, true]) {
+      fireEvent.click(trigger)
+      const { slider, pointer } = track()
+      const mouse = { ...pointer, pointerType: 'mouse', clientX: 230 }
+      if (selected) {
+        fireEvent.pointerDown(slider, mouse)
+        fireEvent.pointerMove(slider, { ...mouse, clientX: 50 })
+        fireEvent.pointerUp(slider, mouse)
+        expect(select).toHaveBeenCalledTimes(1)
+      }
+      fireEvent.pointerDown(slider, mouse)
+      fireEvent.pointerUp(slider, mouse)
+      await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    }
+    expect(select.mock.calls).toEqual([[{ ...astra, reasoningEffort: 'xhigh' }], [astra]])
+  })
+
+  it('invalidates an in-progress drag if the directory reorders the stops or locks the menu', () => {
+    const { trigger, select, refresh, directory } = mountRoute(astra, power)
+    fireEvent.click(trigger)
+    const { slider, pointer } = track()
+    fireEvent.pointerDown(slider, { ...pointer, clientX: 110 })
+    refresh({ efforts: [...power.efforts].reverse() })
+    const updated = track()
+    fireEvent.pointerUp(updated.slider, { ...pointer, clientX: 170 })
+    expect(updated.slider.getAttribute('aria-valuetext')).toBe('由模型决定')
+    fireEvent.pointerDown(updated.slider, { ...pointer, clientX: 110 })
+    expect(updated.slider.getAttribute('aria-valuetext')).toBe('极高')
+    act(() => { directory.update(draft => { draft.pending = { ...astra, reasoningEffort: 'persistent' } }) })
+    expect(updated.slider.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.pointerUp(updated.slider, { ...pointer, clientX: 290 })
+    expect(select).not.toHaveBeenCalled()
   })
 
   it('keeps Team visible when switching to persistent reasoning and clearing it', async () => {
-    const identity = { provider: 'myarthub-responses', model: 'gpt-6.3-astra' }
-    const { trigger, select } = mountRoute({ ...identity, reasoningEffort: 'high' }, {
-      efforts: [{ id: 'high', name: 'High' }, { id: 'persistent', name: 'Persistent' }],
-    }, t, true)
-    expect(trigger.title).toBe(`${identity.model} · 高 · Team`)
+    const { trigger, select } = mountRoute({ ...astra, reasoningEffort: 'high' }, power, t, true)
+    expect(trigger.getAttribute('aria-label')).toContain(`${astra.model} · 高 · Team`)
     fireEvent.click(trigger)
-    fireEvent.click(effortRow('高'))
-    fireEvent.click(screen.getByRole('menuitemradio', { name: zh['effort.persistent'] }))
+    fireEvent.click(screen.getByRole('switch', { name: '持续模式', checked: false }))
     await waitFor(() => { expect(trigger.getAttribute('aria-expanded')).toBe('false') })
-    expect(trigger.title).toBe(`${identity.model} · ${zh['effort.persistent']} · Team`)
+    expect(trigger.getAttribute('aria-label')).toContain(`${astra.model} · 持续模式 · Team`)
     fireEvent.click(trigger)
-    fireEvent.click(effortRow(zh['effort.persistent']))
-    fireEvent.click(screen.getByRole('menuitemradio', { checked: true, name: zh['effort.persistent'] }))
+    expect(screen.queryByRole('menuitemradio', { checked: true })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Persistent' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { checked: true, name: '持续模式' }))
     await waitFor(() => { expect(trigger.getAttribute('aria-expanded')).toBe('false') })
-    expect(trigger.title).toBe(`${identity.model} · Team`)
-    expect(select.mock.calls).toStrictEqual([[{ ...identity, reasoningEffort: 'persistent' }], [identity]])
+    expect(trigger.getAttribute('aria-label')).toContain(`${astra.model} · Team`)
+    expect(select.mock.calls).toStrictEqual([[{ ...astra, reasoningEffort: 'persistent' }], [astra]])
+  })
+
+  it('moves between rows vertically and along the scale without committing until activation', async () => {
+    const { trigger, select } = mountRoute({ ...astra, reasoningEffort: 'persistent' }, power)
+    fireEvent.click(trigger)
+    const model = screen.getByRole('menuitem', { name: /@sale/ })
+    const slider = screen.getByRole('slider', { name: '思考强度' })
+    const toggle = screen.getByRole('switch', { checked: true })
+    const press = (key: string, target: HTMLElement) => {
+      fireEvent.keyDown(document.activeElement!, { key })
+      expect(document.activeElement).toBe(target)
+    }
+    press('ArrowDown', model)
+    press('ArrowDown', slider)
+    const preview = (key: string, label: string) => {
+      press(key, slider)
+      expect(slider.getAttribute('aria-valuetext')).toBe(label)
+    }
+    preview('ArrowRight', '轻度')
+    preview('ArrowRight', '中')
+    preview('End', 'Max')
+    preview('ArrowRight', 'Max')
+    preview('ArrowLeft', '极高')
+    preview('Home', '轻度')
+    preview('ArrowLeft', '轻度')
+    press('ArrowDown', toggle)
+    press('ArrowUp', slider)
+    expect(slider.getAttribute('aria-valuetext')).toBe('Persistent')
+    preview('End', 'Max')
+    expect(select).not.toHaveBeenCalled()
+    fireEvent.keyDown(slider, { key: 'Tab' })
+    await waitFor(() => { expect(trigger.getAttribute('aria-expanded')).toBe('false') })
+    expect(select.mock.calls).toStrictEqual([[{ ...astra, reasoningEffort: 'max' }]])
+    fireEvent.click(trigger)
+    expect(screen.getByRole('switch', { checked: false })).toBeTruthy()
+    press('ArrowDown', screen.getByRole('menuitem', { name: /@sale/ }))
+    press('ArrowDown', screen.getByRole('slider', { value: { text: 'Max' } }))
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => { expect(document.activeElement).toBe(trigger) })
+    expect(select).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels keyboard previews and lets Tab leave an untouched slider without changing the effort', async () => {
+    const { trigger, select } = mountRoute({ ...astra, reasoningEffort: 'high' }, power)
+    fireEvent.click(trigger)
+    const slider = screen.getByRole('slider')
+    fireEvent.keyDown(trigger, { key: 'Tab' })
+    expect(document.activeElement).toBe(slider)
+    fireEvent.keyDown(slider, { key: 'Home' })
+    expect(slider.getAttribute('aria-valuetext')).toBe('轻度')
+    fireEvent.keyDown(slider, { key: 'Escape' })
+    expect(slider.getAttribute('aria-valuetext')).toBe('高')
+    fireEvent.keyDown(slider, { key: 'Tab' })
+    expect(document.activeElement).toBe(screen.getByRole('switch'))
+    expect(select).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    fireEvent.keyDown(slider, { key: ' ' })
+    await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    expect(select.mock.calls).toEqual([[astra]])
+    fireEvent.click(trigger)
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'Tab' })
+    expect(document.activeElement).toBe(screen.getByRole('switch'))
+    expect(select).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers one clearable label instead of a one-position slider', async () => {
+    const level = { id: 'custom', name: 'Provider-specific extended reasoning' }
+    const { trigger, select } = mountRoute(astra, { efforts: [level] })
+    for (const checked of [false, true]) {
+      fireEvent.click(trigger)
+      expect(screen.queryByRole('slider')).toBeNull()
+      fireEvent.keyDown(trigger, { key: 'ArrowUp' })
+      if (checked) fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+      expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: level.name, checked }))
+      fireEvent.click(document.activeElement!)
+      await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    }
+    expect(select.mock.calls).toEqual([[{ ...astra, reasoningEffort: 'custom' }], [astra]])
+  })
+
+  it('keeps a persistent-only route usable and recovers a withdrawn switch without auto-selecting', async () => {
+    const current = { ...astra, reasoningEffort: 'persistent' }
+    const { trigger, refresh, select } = mountRoute(current, { efforts: [{ id: 'persistent', name: 'Persistent' }] })
+    fireEvent.click(trigger)
+    expect(screen.queryByRole('slider')).toBeNull()
+    expect(screen.queryByRole('menuitemradio')).toBeNull()
+    expect(screen.queryByText(zh['effort.unavailable'])).toBeNull()
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(screen.getByRole('switch', { checked: true }))
+    refresh({ efforts: [{ id: 'custom', name: 'Provider choice' }] })
+    expect(screen.queryByRole('slider')).toBeNull()
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: zh['effort.clearStale'] }))
+    expect(select).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Provider choice', checked: false }))
+    await waitFor(() => { expect(trigger.getAttribute('aria-expanded')).toBe('false') })
+    expect(select.mock.calls).toEqual([[{ ...astra, reasoningEffort: 'custom' }]])
+  })
+
+  it('retains the exact route under a display name and returns from search to the Prism model button', async () => {
+    const { trigger, directory, select } = mountRoute(astra, power)
+    act(() => { directory.update(draft => {
+      draft.groups = [{ id: astra.provider, name: 'Prism', models: [
+        { id: astra.model, name: 'Astra', reasoning: power },
+        ...modelGroups(4)[0]!.models.slice(1),
+      ] }]
+    }) })
+    fireEvent.click(trigger)
+    const model = screen.getByRole('menuitem', { name: /@sale/ })
+    expect(within(model).getByText('Astra')).toBeTruthy()
+    expect(within(model).getByText(astra.model)).toBeTruthy()
+    fireEvent.click(model)
+    const search = screen.getByRole('searchbox')
+    expect(document.activeElement).toBe(search)
+    fireEvent.change(search, { target: { value: '@sale' } })
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(1)
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /@sale/ }))
+    expect(select).not.toHaveBeenCalled()
+    fireEvent.click(document.activeElement!)
+    const reopened = screen.getByRole('searchbox')
+    fireEvent.change(reopened, { target: { value: 'Model 4' } })
+    fireEvent.keyDown(reopened, { key: 'Enter' })
+    await waitFor(() => { expect(trigger.getAttribute('aria-expanded')).toBe('false') })
+    expect(select.mock.calls).toEqual([[{ provider: astra.provider, model: 'model-4' }]])
+    fireEvent.click(trigger)
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('keeps provider-owned persistent labels in the non-Prism effort pane', () => {
+    const { trigger } = mountRoute({ provider: 'other', model: astra.model }, {
+      efforts: [{ id: 'persistent', name: 'Provider mode' }],
+    })
+    fireEvent.click(trigger)
+    expect(screen.queryByRole('switch')).toBeNull()
+    fireEvent.click(effortRow('Default'))
+    expect(screen.getByRole('menuitemradio', { name: 'Provider mode' })).toBeTruthy()
   })
 
   it.each([{ language: 'zh', copy: zh }, { language: 'en', copy: en }])(
@@ -308,25 +772,29 @@ describe('ModelSelect reasoning effort', () => {
         key => key in copy ? copy[key as keyof typeof copy] : key)
       expect(trigger.textContent).toBe(route.model)
       fireEvent.click(trigger)
-      fireEvent.click(effortRow(copy['effort.modelDecides'], copy['menu.effort']))
+      expect(screen.getByText(copy['effort.modelDecides'])).toBeTruthy()
+      expect(screen.queryByRole('switch')).toBeNull()
+      fireEvent.keyDown(trigger, { key: 'ArrowUp' })
       const levels = screen.getAllByRole('menuitemradio')
-      expect(levels.map(item => item.textContent)).toEqual([copy['effort.enabled'], copy['effort.disabled']])
+      expect(levels.map(item => item.textContent)).toEqual([copy['effort.disabled'], copy['effort.enabled']])
       expect(levels.map(item => item.getAttribute('aria-checked'))).toEqual(['false', 'false'])
+      expect(screen.queryByRole('slider')).toBeNull()
       expect(document.activeElement).toBe(levels[0])
-      fireEvent.keyDown(levels[0]!, { key: 'ArrowDown' })
+      fireEvent.keyDown(levels[0]!, { key: 'ArrowRight' })
       expect(document.activeElement).toBe(levels[1])
-      fireEvent.keyDown(levels[1]!, { key: 'Tab' })
+      fireEvent.keyDown(levels[1]!, { key: 'Home' })
+      fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
       await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
       expect(select).toHaveBeenLastCalledWith({ ...route, reasoningEffort: 'disabled' })
       expect(trigger.textContent).toBe(route.model + copy['effort.disabled'])
       fireEvent.click(trigger)
-      fireEvent.click(effortRow(copy['effort.disabled'], copy['menu.effort']))
+      expect(screen.getByRole('menuitemradio', { checked: true }).textContent).toBe(copy['effort.disabled'])
       fireEvent.click(screen.getByRole('menuitemradio', { name: copy['effort.enabled'] }))
       await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
       expect(select).toHaveBeenLastCalledWith({ ...route, reasoningEffort: 'enabled' })
       fireEvent.click(trigger)
-      fireEvent.click(effortRow(copy['effort.enabled'], copy['menu.effort']))
       const selected = screen.getByRole('menuitemradio', { checked: true })
+      expect(selected.textContent).toBe(copy['effort.enabled'])
       expect(selected.title).toBe(copy['effort.clear'])
       fireEvent.click(selected)
       await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
@@ -335,14 +803,15 @@ describe('ModelSelect reasoning effort', () => {
     },
   )
 
-  it.each([undefined, { efforts: [] }])('skips the disabled Prism effort row with metadata %j', (metadata) => {
+  it.each([undefined, { efforts: [] }])('shows an unavailable hint without focusable Prism steps with metadata %j', (metadata) => {
     const { trigger, select } = mountRoute(route, metadata)
     expect(trigger.textContent).toBe(route.model)
     fireEvent.click(trigger)
-    const effort = effortRow('不可调节')
-    const model = screen.getByRole('menuitem', { name: /^模型/ })
-    expect(effort.hasAttribute('disabled')).toBe(true)
-    fireEvent.click(effort)
+    expect(screen.getByText('不可调节')).toBeTruthy()
+    expect(screen.queryByRole('slider')).toBeNull()
+    const model = screen.getByRole('menuitem', { name: /@cn-low/ })
+    expect(screen.queryByRole('menuitemradio')).toBeNull()
+    expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.queryByText(zh['empty.efforts'])).toBeNull()
     fireEvent.keyDown(trigger, { key: 'ArrowUp' })
     expect(document.activeElement).toBe(model)
@@ -350,15 +819,16 @@ describe('ModelSelect reasoning effort', () => {
     const checked = screen.getByRole('menuitemradio', { name: route.model })
     expect(document.activeElement).toBe(checked)
     fireEvent.keyDown(checked, { key: 'Escape' })
-    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /^模型/ }))
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /@cn-low/ }))
     expect(select).not.toHaveBeenCalled()
   })
 
   it.each([undefined, { efforts: [] }])('clears a stale Prism effort even with no choices (%j)', async (metadata) => {
     const { trigger, select } = mountRoute({ ...route, reasoningEffort: 'low' }, metadata)
-    expect(trigger.title).toBe(`${route.model} · 已失效`)
+    expect(trigger.getAttribute('aria-label')).toContain('已失效')
     fireEvent.click(trigger)
-    fireEvent.click(effortRow('已失效'))
+    expect(within(screen.getByRole('menu')).getByText('已失效')).toBeTruthy()
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' })
     const clear = screen.getByRole('menuitem', { name: '清除失效的思考强度' })
     expect(document.activeElement).toBe(clear)
     expect(screen.queryByRole('menuitemradio')).toBeNull()
@@ -369,19 +839,21 @@ describe('ModelSelect reasoning effort', () => {
     expect(select.mock.calls).toStrictEqual([[route]])
     expect(trigger.textContent).toBe(route.model)
     fireEvent.click(trigger)
-    expect(effortRow('不可调节').hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText('不可调节')).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: zh['effort.clearStale'] })).toBeNull()
   })
 
   it('lets the user replace a removed Prism effort while the pane is open', async () => {
     const { trigger, select, refresh } = mountRoute({ ...route, reasoningEffort: 'high' }, reasoning)
     fireEvent.click(trigger)
-    fireEvent.click(effortRow('高'))
+    fireEvent.keyDown(trigger, { key: 'Tab' })
+    expect(document.activeElement).toBe(screen.getByRole('slider', { value: { text: '高' } }))
     refresh(switches)
     expect(select).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: '清除失效的思考强度' }))
     const levels = screen.getAllByRole('menuitemradio')
-    expect(levels.map(item => item.textContent)).toEqual(['开启', '关闭'])
-    fireEvent.click(levels[0]!)
+    expect(levels.map(item => item.textContent)).toEqual(['关闭', '开启'])
+    fireEvent.click(levels[1]!)
     await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
     expect(select.mock.calls).toStrictEqual([[{ ...route, reasoningEffort: 'enabled' }]])
   })
@@ -389,13 +861,13 @@ describe('ModelSelect reasoning effort', () => {
   it('submits the same Prism route without the stale effort when the model is reselected', async () => {
     const { trigger, select } = mountRoute({ ...route, reasoningEffort: 'low' }, switches)
     fireEvent.click(trigger)
-    expect(effortRow('已失效')).toBeTruthy()
-    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
+    expect(within(screen.getByRole('menu')).getByText('已失效')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: /@cn-low/ }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: route.model }))
     await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
     expect(select.mock.calls).toStrictEqual([[route]])
     fireEvent.click(trigger)
-    expect(effortRow('由模型决定')).toBeTruthy()
+    expect(screen.getByText('由模型决定')).toBeTruthy()
   })
 
   it.each(['loading', 'error'] as const)('keeps the saved effort during catalog %s', (status) => {
@@ -408,7 +880,7 @@ describe('ModelSelect reasoning effort', () => {
     }) })
     fireEvent.click(trigger)
     expect(screen.queryByText(zh['effort.stale'])).toBeNull()
-    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /@cn-low/ }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: route.model }))
     expect(select).not.toHaveBeenCalled()
     expect(directory.getSnapshot().current).toEqual(current)
@@ -427,22 +899,22 @@ describe('ModelSelect reasoning effort', () => {
   it('returns to the model row when a refresh removes the open Prism effort choices', () => {
     const { trigger, refresh, select } = mountRoute(route, switches)
     fireEvent.click(trigger)
-    fireEvent.click(effortRow('由模型决定'))
-    expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: '开启' }))
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: '关闭' }))
     refresh({ efforts: [] })
-    expect(effortRow('不可调节').hasAttribute('disabled')).toBe(true)
-    const model = screen.getByRole('menuitem', { name: /^模型/ })
+    expect(screen.getByText('不可调节')).toBeTruthy()
+    const model = screen.getByRole('menuitem', { name: /@cn-low/ })
     expect(document.activeElement).toBe(model)
     refresh(switches)
     fireEvent.keyDown(model, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(effortRow('由模型决定'))
+    expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: '关闭' }))
     expect(select).not.toHaveBeenCalled()
   })
 
   it('keeps the model picker accessible when a Host reset clears the Prism route and catalog', () => {
     const { trigger, refresh } = mountRoute(route, switches)
     fireEvent.click(trigger)
-    fireEvent.click(effortRow('由模型决定'))
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' })
     refresh(null)
     expect(screen.getByText(zh['status.loading'])).toBeTruthy()
     expect(document.activeElement).toBe(trigger)

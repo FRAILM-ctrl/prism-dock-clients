@@ -97,7 +97,7 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
           settingsOwner = owner
           return <div data-testid="settings-seat" data-wide={owner.wide} />
         }
-        if (key === 'sidebar.footer.action') {
+        if (key === 'sidebar.footer.layout') {
           footerActionOwner = owner
           return <div data-testid="footer-action-seat" data-wide={owner.wide} />
         }

@@ -61,6 +61,38 @@ it('dispatches a keyed page and returns focus to its invoking summary on Escape'
   expect(select).not.toHaveBeenCalled()
 })
 
+it('keeps plugin navigation below the Prism controls and locks every change during a save', () => {
+  const route = { provider: 'myarthub-responses', model: 'gpt-6.3-astra@sale' }
+  const { directory, trigger, select, change } = setup(true, <button type="button" role="menuitem">Context</button>)
+  act(() => { directory.update(state => {
+    state.current = route
+    state.groups = [{ id: route.provider, name: 'Prism', models: [{
+      id: route.model, name: route.model,
+      reasoning: { efforts: [{ id: 'high', name: 'High' }, { id: 'persistent', name: 'Persistent' }] },
+    }] }]
+  }) })
+  const summary = () => screen.getByRole('menuitem', { name: 'Fixture settings' })
+  const mode = () => screen.getByRole('switch', { name: 'Persistent mode', checked: false })
+  fireEvent.keyDown(trigger, { key: 'ArrowUp' })
+  expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Context' }))
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+  expect(document.activeElement).toBe(summary())
+  fireEvent.keyDown(summary(), { key: 'ArrowUp' })
+  expect(document.activeElement).toBe(mode())
+  fireEvent.keyDown(mode(), { key: 'ArrowDown' })
+  fireEvent.keyDown(summary(), { key: 'Tab' })
+  expect(document.activeElement).toBe(screen.getByRole('switch', { name: 'Fixture setting' }))
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(document.activeElement).toBe(summary())
+  act(() => { directory.update(state => { state.pending = { ...route, reasoningEffort: 'persistent' } }) })
+  for (const control of [summary(), mode(), screen.getByRole('menuitemradio', { name: 'High' })]) {
+    expect(control.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(control)
+  }
+  expect(select).not.toHaveBeenCalled()
+  expect(change).not.toHaveBeenCalled()
+})
+
 it('keeps focus on the page surface when the page places none, so Escape still returns', () => {
   setup(false)
   fireEvent.click(screen.getByRole('menuitem', { name: 'Fixture settings' }))

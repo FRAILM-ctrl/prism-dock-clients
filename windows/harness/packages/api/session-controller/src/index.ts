@@ -262,11 +262,12 @@ export class SessionController extends TypertRemoteService {
   /**
    * Select one Session-local model after explicitly resuming the Session; save the default in the background.
    * @param request - Session identity and requested model selection.
+   * @param signal - cancellation before the reviewed selection is committed.
    * @returns the normalized selection installed for the Session, without waiting for default persistence.
    */
   @Remote('selectModel')
-  selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue> {
-    return this.commands.selectModel(request)
+  selectModel(request: SessionSelectModelRequest, signal?: AbortSignal): Promise<SessionSelectModelValue> {
+    return this.commands.selectModel(request, signal)
   }
 
   /**

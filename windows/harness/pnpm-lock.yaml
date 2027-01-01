@@ -1261,6 +1261,9 @@ importers:
       esbuild:
         specifier: ^0.28.1
         version: 0.28.2
+      yauzl:
+        specifier: 3.4.0
+        version: 3.4.0
 
   apps/plugin-market-generator:
     dependencies:

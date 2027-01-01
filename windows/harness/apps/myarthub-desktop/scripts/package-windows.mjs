@@ -40,7 +40,7 @@ async function main() {
     return
   }
   if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('MyArtHub Windows packaging requires a Windows x64 build host')
-  for (const file of ['main.mjs', 'transfer-worker.cjs', 'preload.cjs', 'login-preload.cjs', 'index.html', 'network-preload.cjs', 'network.html', 'operation-report-worker.js', 'preload-app.cjs',
+  for (const file of ['main.mjs', 'transfer-worker.cjs', 'preload.cjs', 'login-preload.cjs', 'index.html', 'network-preload.cjs', 'network.html', 'pet-preload.cjs', 'pet.html', 'pet.css', 'operation-report-worker.js', 'preload-app.cjs',
     'preload-mandatory.cjs', 'preload-platform-account.cjs', 'preload-update-dialog.cjs', 'preload-welcome.cjs', 'welcome/welcome.js']) {
     await access(join(packageRoot, 'lib', file))
   }

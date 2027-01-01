@@ -203,7 +203,7 @@ test('Persistent is an explicit Responses choice and stays isolated across concu
     const prepared = await adapter.prepareCall(provider, model)
     const info = await adapter.resolveModel(provider, model + '-sale')
     for (const view of [prepared.model, info]) {
-      assert.deepEqual(view.reasoning.efforts.map(level => level.id), ['high', 'max', 'persistent'])
+      assert.deepEqual(view.reasoning.efforts.map(level => level.id), ['high', 'max', 'ultra', 'persistent'])
       assert.notEqual(view.reasoning.defaultEffort, 'persistent')
     }
     assert.equal((await adapter.resolveModel(provider, 'fixture-text')).reasoning, undefined)
@@ -268,7 +268,7 @@ test('untouched Astra calls carry no effort, explicit effort stays on this call 
   try {
     const view = await adapter.resolveModel(provider, model)
     assert.equal(view.reasoning.defaultEffort, undefined)
-    assert.deepEqual(view.reasoning.efforts.map(item => item.id), ['low','medium','high','xhigh','max','persistent'])
+    assert.deepEqual(view.reasoning.efforts.map(item => item.id), ['low','medium','high','xhigh','max','ultra','persistent'])
     const start = requests.length
     for (const selection of [{}, { reasoningEffort: 'high' }, {}]) {
       const stream = adapter.stream({ provider, model, ...selection, sessionId: 'fixture-autonomy',

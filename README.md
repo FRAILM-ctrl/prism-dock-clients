@@ -2,14 +2,15 @@
 
 Public release repository for the Prism Dock mobile and Windows client deliverables.
 
-## Windows 0.3.6
+## Windows 0.3.7
 
-[Windows x64 installer, source and SHA-256 checksums](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.6-windows) · [Windows guide](windows/harness/apps/myarthub-desktop/README.md) · [中文说明](windows/harness/apps/myarthub-desktop/README.zh.md)
+[Windows x64 installer, source and SHA-256 checksums](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.7-windows) · [Windows guide](windows/harness/apps/myarthub-desktop/README.md) · [中文说明](windows/harness/apps/myarthub-desktop/README.zh.md)
 
 The Windows installer is unsigned. The signed update manifest is independent of Windows publisher signing. Save your work and exit Prism Dock from the tray before running the installer.
 
 ## Earlier releases
 
+- [Windows 0.3.6 (x64)](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.6-windows)
 - [Android 0.7.8 (ARM64)](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.7.8)
 - [Windows 0.3.3 UI13 (x64)](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.3-ui13)
 

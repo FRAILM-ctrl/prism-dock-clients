@@ -731,7 +731,7 @@ export class SubagentManager {
           if (activation === undefined) {
             await this.validateModelSelection(this.ctx, selected, signal)
             const restored = await this.restoreTarget(root, childId, signal, selected)
-            await this.selectWhileMaintained(restored, selected, root, authority)
+            await this.selectWhileMaintained(restored, selected, root, authority, signal)
             return { selected }
           }
           if (activation.root !== root) throw new SubagentError('target belongs to another subagent tree', 'UNAUTHORIZED')
@@ -740,7 +740,7 @@ export class SubagentManager {
           signal.throwIfAborted()
           this.authorizeSelection(childId, root, activation.ancestors, authority)
           if (activation.closing !== undefined) return { closing: activation.closing }
-          await this.recordSelection(handle.agent, selected)
+          await this.recordSelection(handle.agent, selected, activation, root, authority, signal)
           return { selected }
         })
         if ('selected' in result) return result.selected
@@ -785,6 +785,7 @@ export class SubagentManager {
    */
   private async selectWhileMaintained(
     activation: Activation, selection: ModelSelection, root: Agent, authority: SubagentInterruptAuthority,
+    signal: AbortSignal,
   ): Promise<void> {
     let closed: Promise<void> | undefined
     const close = (): Promise<void> => closed ??= this.close(activation, () => this.finishDisposal(activation, false))
@@ -795,7 +796,7 @@ export class SubagentManager {
         maintained = agent.runMaintenance(async () => {
           try {
             this.authorizeSelection(activation.childId, root, activation.ancestors, authority)
-            await this.recordSelection(agent, selection)
+            await this.recordSelection(agent, selection, activation, root, authority, signal)
           } finally {
             // Begin release while this task owns the idle phase; the outer finally observes its outcome.
             void close().catch(() => undefined)
@@ -821,12 +822,26 @@ export class SubagentManager {
   }
 
   /** Append a choice through the child's live Session and confirm it in the durable log. */
-  private async recordSelection(agent: Agent, selection: ModelSelection): Promise<void> {
+  private async recordSelection(
+    agent: Agent, selection: ModelSelection, activation: Activation, root: Agent,
+    authority: SubagentInterruptAuthority, signal: AbortSignal,
+  ): Promise<void> {
     const persistence = this.requirePersistence()
     const session = agent.session
+    const review = this.ctx.bail(this.ctx, 'model-selection/review', agent, selection)
+    if (review !== undefined) {
+      await review.confirm(signal)
+      signal.throwIfAborted()
+      this.authorizeSelection(activation.childId, root, activation.ancestors, authority)
+      if (activation.closing !== undefined || this.ctx.agents.get(agent.id) !== agent) {
+        throw new SubagentError('target closed during model selection', 'ACTIVATION_CLOSING')
+      }
+      review.validate()
+    }
     const before = session.seq
     try {
       agent.model.select(selection)
+      review?.committed()
       const appended = session.seq > before
       const recordedSeq = appended ? before : session.seq - 1
       if (!await agent.ctx.sessions.flush(session)) {

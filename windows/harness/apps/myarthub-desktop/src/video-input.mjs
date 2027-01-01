@@ -1,21 +1,33 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
+import { astraUploadLimit, astraOriginal } from './media-files.mjs'
+import { astraFileRoute, astraVideoModel } from './media-catalog.mjs'
 import { siteOrigin } from './prism-site.mjs'
 
-export const astraVideoModel = 'gpt-6.3-astra'
+export { astraVideoModel }
 export const geminiBodyLimit = 20_000_000
 const geminiLimit = 90 * 1024 ** 2
-const hostedLimit = 64 * 1024 ** 2
-const videoMime = new Map([['mp4','video/mp4'],['mov','video/mov'],['webm','video/webm']])
-
-export function canReadVideo(model) {
-  if (!model || model.capabilities?.video === false) return false
-  const base = model.publicId?.split('@', 1)[0]
-  if (model.protocol === 'responses') return base === astraVideoModel || model.capabilities?.video === true
-  if (model.protocol !== 'gemini') return false
-  return model.capabilities?.video === true || (/^gemini-[0-9]/i.test(base) &&
-    !/(?:^|-)(?:image|embedding|tts|audio|robotics)(?:-|$)/i.test(base))
+export function astraVideoDialog(count, {model, localOnly, signal}, locale = 'zh') {
+  const en = locale === 'en'
+  const local = en ? 'Read locally on demand' : '本地按需读取'
+  const cancel = en ? 'Cancel' : '取消'
+  const info = localOnly
+    ? en ? 'Original uploads require a standard Astra route and MP4 files up to 64 MiB each. Local mode shares only the requested frames and audio.'
+      : localOnly + '。本地按需读取只发送模型请求的画面和音频。'
+    : en ? 'Upload the original MP4 files through Prism Dock for this model to read. References expire after one hour. Local mode shares only the requested frames and audio.'
+      : '通过本站上传完整 MP4，由模型直接读取。文件引用约 1 小时后过期，期间追问可复用。本地按需读取只发送模型请求的画面和音频。'
+  const buttons = localOnly ? [local,cancel] : [en ? 'Upload original video' : '上传原视频',local,cancel]
+  return {
+    modes: localOnly ? ['client','cancel'] : ['server','client','cancel'],
+    options: { type:'question', title:'Prism Dock',
+      message:en ? 'How should Astra read the video?' : 'Astra 如何读取视频？',
+      detail:model + ' · ' + count + (en ? ' video(s)\n' : ' 个视频\n') + info,
+      buttons, defaultId:localOnly ? 1 : 0, cancelId:buttons.length-1, noLink:true, signal },
+  }
 }
+const videoMime = new Map([['mp4','video/mp4'],['m4v','video/mp4'],['mov','video/mov'],['webm','video/webm']])
+
+export { canReadVideo } from './media-catalog.mjs'
 
 // Recheck the exact bytes that leave the machine, not just the prior ffprobe input.
 async function original(file, limit, signal) {
@@ -49,6 +61,23 @@ export async function geminiVideo(file, signal) {
   return {inlineData:{mimeType, data:bytes.toString('base64')}}
 }
 
+// Names safe for :streamGenerateContent are not necessarily accepted by
+// the gateway's hosted Files route. Never try a second transport on failure.
+export function hostedGeminiModel(id) {
+  const base = id.split('@', 1)[0]
+  return /^gemini-[0-9][a-z0-9.-]{0,94}$/.test(base) && !/-(image|embedding|tts|audio|robotics)(-|$)/.test(base)
+}
+
+export function videoPrefix(file) {
+  const mime = videoMime.get(file.ext)
+  if (!mime) throw new Error('此线路仅支持 MP4、MOV 或 WebM 视频，请转换后再试')
+  return 'data:' + mime + ';base64,'
+}
+
+export async function inlineVideoUrl(file, signal) {
+  return videoPrefix(file) + (await original(file, geminiLimit, signal)).toString('base64')
+}
+
 const cancelled = () => new DOMException('已取消发送视频', 'AbortError')
 
 function verifyGrant(result, file, gemini) {
@@ -67,7 +96,7 @@ function verifyGrant(result, file, gemini) {
       throw new Error('站点返回的 Gemini 视频引用无效，未自动重传')
     }
     grant.fileData = {mimeType, fileUri}
-  } else if (!/^file-[A-Za-z0-9_-]{1,59}$/.test(id)) {
+  } else if ((result.bytes !== undefined && result.bytes !== file.bytes) || !/^file-[A-Za-z0-9_-]{1,59}$/.test(id)) {
     throw new Error('站点未返回有效的视频文件编号，未自动重传')
   }
   return grant
@@ -78,6 +107,8 @@ function verifyGrant(result, file, gemini) {
 function videoUploads(account, fetch, choose, gemini) {
   const origin = siteOrigin(account.origin)
   const records = new Map()
+  // A local-only decision belongs to this attachment ticket, not every future turn with identical bytes.
+  let local = new WeakSet()
   let grantOwner = account.credential
   let serial = Promise.resolve()
   const keyOf = (model,file) => model + ':' + file.attachmentId
@@ -87,14 +118,14 @@ function videoUploads(account, fetch, choose, gemini) {
   }
 
   async function upload(model, file, signal, previous) {
-    const bytes = await original(file, gemini ? geminiLimit : hostedLimit, signal)
+    const bytes = await original(file, gemini ? geminiLimit : astraUploadLimit, signal)
     const form = new FormData()
     if (!gemini) {
       form.append('purpose','user_data')
       form.append('expires_after[anchor]','created_at')
       form.append('expires_after[seconds]','3600')
     }
-    form.append('file', new Blob([bytes], {type:gemini ? geminiMime(file) : 'video/mp4'}), 'video.' + file.ext)
+    form.append('file', new Blob([bytes], {type:gemini ? geminiMime(file) : 'video/mp4'}), 'video.' + (file.ext === 'm4v' ? 'mp4' : file.ext))
     signal.throwIfAborted()
     const timeout = AbortSignal.timeout(180000)
     const response = await fetch(origin + '/v1/files', {
@@ -113,6 +144,7 @@ function videoUploads(account, fetch, choose, gemini) {
         invalidate([previous], model)
         throw new Error('先前的视频引用已失效，请重新确认。未自动重传。')
       }
+      if (!gemini && response.status === 409) throw new Error('当前线路不支持原视频上传，可重新发送并选择本地按需读取。未自动重传。')
       throw new Error('整片上传未完成（HTTP ' + response.status + '），请检查站点支持。未自动重传。')
     }
     const result = await response.json().catch(()=>null)
@@ -124,30 +156,42 @@ function videoUploads(account, fetch, choose, gemini) {
     signal.throwIfAborted()
     if (grantOwner !== account.credential) {
       records.clear()
+      local = new WeakSet()
       grantOwner = account.credential
     }
     const checkOwner = () => {
       if (grantOwner !== account.credential) throw new Error('站点授权已更新，请重新确认视频。未自动重传。')
     }
+    // A single content hash may have several display names. Check every
+    // current reference before deduplication or reusing an earlier grant.
+    const localOnly = !gemini && (!astraFileRoute('responses', model) ||
+      files.some(file => !astraOriginal('file.' + file.ext, file.bytes) || (!file.history && !file.mp4)))
+      ? '本站原片上传仅支持标准 Astra 线路及单个不超过 64 MiB 的 MP4' : undefined
     const unique = new Map(files.map(file => [file.attachmentId, file]))
     for (const [key,record] of records) if (record.until <= Date.now()) records.delete(key)
     const saved = [...unique.values()].map(file=>records.get(keyOf(model,file)))
-    if (saved.every(item=>item?.local)) return null
+    if (files.some(file => file.history && !records.get(keyOf(model,file))?.id)) {
+      throw new Error('历史视频引用已失效，请重新添加视频。未自动重传。')
+    }
+    if (files.length && files.every(file=>local.has(file))) return null
     const pending = [...unique.values()].filter(file=>!records.get(keyOf(model,file))?.id)
-    if (pending.length) {
+    if (pending.length || localOnly) {
       if (gemini) {
         for (const file of pending) geminiMime(file)
-      } else if ([...unique.values()].some(file=>file.ext !== 'mp4' || file.bytes > hostedLimit)) return null
+      }
       const inline = gemini && canInline && pending.length === unique.size
-      const mode = await choose(gemini ? pending : [...unique.values()], {model,inline,signal})
+      const inlineOnly = gemini && !hostedGeminiModel(model)
+      if (inlineOnly && !inline) throw new Error('该 Gemini 线路仅支持随本次消息发送，完整请求不得超过 20 MB，请缩短片段。')
+      const mode = await choose(gemini ? pending : [...unique.values()], {model,inline,inlineOnly,localOnly,signal})
       signal.throwIfAborted()
       checkOwner()
       if (inline && mode === 'inline') return null
       if (!gemini && mode === 'client') {
-        for (const file of unique.values()) records.set(keyOf(model,file),{local:true,until:Date.now()+3600000})
+        for (const file of files) local.add(file)
         return null
       }
-      if (mode !== 'server') throw cancelled()
+      if (inlineOnly || mode !== 'server') throw cancelled()
+      if (localOnly) throw new Error(localOnly)
     }
     let previous = saved.find(item=>item?.id)?.id
     const grants = new Map()
@@ -175,6 +219,12 @@ function videoUploads(account, fetch, choose, gemini) {
     })
     serial = next.catch(()=>{})
     return next
+  }
+  select.hasGrant = (model,file) => {
+    if (!gemini && (!astraFileRoute('responses', model) ||
+        !astraOriginal(file.name ?? 'file.' + file.ext, file.bytes))) return false
+    const record = records.get(keyOf(model,file))
+    return grantOwner === account.credential && !!record?.id && record.until > Date.now()
   }
   select.invalidate = invalidate
   return select

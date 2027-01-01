@@ -1,12 +1,14 @@
 import { requestControl, sdkEfforts, usesAdaptiveClaudeEffort, withThinkingSwitches } from './model-efforts.mjs'
 import { persistentChoice, persistentHeader, persistentTimeoutMs, supportsPersistent } from './persistent.mjs'
+import { installUltraGuard } from './ultra-guard.mjs'
+import { createUltraDispatch, ultraChoice } from './ultra.mjs'
 import {withAttachments} from './media-attachments.mjs'
 import { budgetModel } from './token-preferences.mjs'
 /** Prism Dock model and image-tool extension over the pinned, unchanged DSH capability interfaces. */
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import { resolveProfiles } from '@deepseek-ai/dsh-llm-pi-ai/src/config.ts'
 import { credentialStoreFrom, authContextFrom } from '@deepseek-ai/dsh-llm-pi-ai/src/auth.ts'
-import { LlmAdapter, resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
+import { isAgentLoopRequest, LlmAdapter, resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { initialization, nativeRequest, onConfig } from './bridge.mjs'
 import { desktopFailure } from './inference-route.mjs'
@@ -24,7 +26,8 @@ function modelRequest(options, textOnly) {
 }
 
 function modelChoices(info, selected) {
-  return persistentChoice(withThinkingSwitches(info, selected), selected)
+  const choices = withThinkingSwitches(info, selected)
+  return persistentChoice(ultraChoice(choices, selected), selected)
 }
 
 // Each SDK variant owns one immutable directory and control mode. A call
@@ -65,8 +68,9 @@ function streamVariants(config, profiles) {
 }
 
 class BoundAdapter extends PiAiAdapter {
-  constructor(config) {
+  constructor(config, ultraDispatch) {
     super(config)
+    this.ultraDispatch = ultraDispatch
     const cache = new WeakMap()
     this.getModel = (provider, id) => routing.get(config.profiles())(provider, id)
     this.controls = () => {
@@ -93,17 +97,20 @@ class BoundAdapter extends PiAiAdapter {
     if (!selected || options.provider !== 'myarthub-' + selected.protocol || options.model !== selected.publicId) {
       throw new Error('模型线路已变更，请重新选择模型')
     }
-    const request = modelRequest(options, selected.capabilities?.tools !== true)
+    const filtered = modelRequest(options, selected.capabilities?.tools !== true)
+    const request = filtered.reasoningEffort === 'ultra' ? this.ultraDispatch(filtered, selected) : filtered
     const cap = selected.adapter.maxOutputTokens
     const input = { ...request, maxTokens: Math.min(cap, request.maxTokens ?? cap) }
     // Summaries inherit the last effort for prefix reuse, but never own a task clock.
     if (input.purpose === 'compaction' && input.reasoningEffort === 'persistent') delete input.reasoningEffort
     const effort = input.reasoningEffort
+    // The loopback usage ledger records the user's mode, never a synthetic SDK effort.
+    const usageEffort = filtered.reasoningEffort === 'ultra' && !filtered.purpose ? 'ultra' : effort
     const active = effort === 'persistent'
     if (active && !supportsPersistent(selected)) throw new Error('当前模型未启用 Persistent 持续推理')
     const control = active ? 'persistent' : requestControl(selected, effort)
     if (active || control === 'enabled' || control === 'disabled') delete input.reasoningEffort
-    return this.explainFailures(withAttachments(input, selected, value => controlled(control, value, effort), nativeRequest, LlmAdapter.projectedFileOrigin))
+    return this.explainFailures(withAttachments(input, selected, value => controlled(control, value, usageEffort), nativeRequest, LlmAdapter.projectedFileOrigin))
   }
   async * explainFailures(chunks) {
     for await (const chunk of chunks) {
@@ -145,9 +152,41 @@ export function providerProfiles(initial, content) {
   return profiles
 }
 
+/** Only report transitions into and out of a blocking wait on a live turn. */
+export function installPetWaitEvents(ctx, request = nativeRequest) {
+  const active = new WeakMap()
+  async function notify(session, waiting) {
+    try { await request('pet-wait', { sessionId: String(session.id), waiting }) }
+    catch { /* Companion feedback must not interrupt an agent. */ }
+  }
+  function clear(session) {
+    const pending = active.get(session)
+    active.delete(session)
+    if (pending?.size) void notify(session, false)
+  }
+  ctx.on('session/event', (session, { type }) => {
+    if (type === 'turn/start') {
+      clear(session)
+      active.set(session, new Set())
+    } else if (type === 'turn/end') clear(session)
+  })
+  ctx.on('agent/disposed', ({ agent }) => clear(agent.session))
+  ctx.on('agent/paused', ({ agent, id }) => {
+    const pending = active.get(agent.session)
+    if (!pending || pending.has(id)) return
+    pending.add(id)
+    if (pending.size === 1) void notify(agent.session, true)
+  })
+  ctx.on('agent/resumed', ({ agent, id }) => {
+    const pending = active.get(agent.session)
+    if (pending?.delete(id) && !pending.size) void notify(agent.session, false)
+  })
+}
+
 /** Mount model registration, human-input observation and a native-authorized image batch tool. */
 export async function apply(ctx) {
   const initial = await initialization()
+  installUltraGuard(ctx,nativeRequest)
   let profiles = providerProfiles(initial, initial.content)
   const adapter = new BoundAdapter({ profiles: () => profiles, resolveApiKey: async () => initial.access,
     auth: { credentials: credentialStoreFrom(ctx), authContext: authContextFrom(ctx) },
@@ -157,7 +196,7 @@ export async function apply(ctx) {
     },
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, path => ctx.get('fs')?.processPathFromHostPath(path), ref),
-  })
+  }, createUltraDispatch(ctx, isAgentLoopRequest))
   const registration = ctx.llm.registerAdapter([...profiles.keys()], adapter)
   ctx.on('compaction-basic/route-limits', ({ provider, model }) => {
     const route = adapter.getModel(provider, model)
@@ -186,13 +225,16 @@ export async function apply(ctx) {
   }
   const recovered = Array.from(ctx.sessions?.list?.() ?? [], billingIdentity).filter(x => x.parent)
   for (let i = 0; i < recovered.length; i += 200) void nativeRequest('billing-links', recovered.slice(i,i+200)).catch(() => {})
+  installPetWaitEvents(ctx)
   ctx.on('session/event', (session, event) => {
     if(event.type==='agent/inbox/spliced' && event.data.inserted.some(item=>item.source?.kind==='user')) {
       void nativeRequest('persistent-interrupt',{sessionId:String(session.id)}).catch(()=>{})
     }
     if (event.type === 'turn/start' || event.type === 'turn/end') {
       const action = event.type === 'turn/start' ? 'billing-turn-start' : 'billing-turn-end'
-      void nativeRequest(action, billingIdentity(session)).catch(() => {})
+      const identity = billingIdentity(session)
+      if (event.type === 'turn/end') identity.outcome = event.data.reason?.kind
+      void nativeRequest(action, identity).catch(() => {})
     }
     if (event.type === 'user/message' && event.data.source.kind === 'user') {
       void nativeRequest('human-message', { sessionId: String(session.id), messageId: String(event.data.id), seq: event.seq, content: event.data.content }).catch(() => {})

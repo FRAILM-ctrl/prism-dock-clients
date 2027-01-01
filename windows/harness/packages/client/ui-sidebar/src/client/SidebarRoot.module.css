@@ -899,19 +899,26 @@
   .panelEntryActive .panelTitle { font-weight: 600; }
 
   .footArea {
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 4px;
     border-top: 0.5px solid var(--dsw-alias-border-l1);
     padding-top: 6px;
   }
 
-  .footerActions {
-    flex: 1 1 auto;
-    padding-block: 0 7px;
-  }
+  .footerActions { padding-block: 0; }
 
-  .settingsArea { width: auto; max-width: 45%; }
+  @container not style(--sidebar-footer-layout: stacked) {
+    .footArea {
+      flex-direction: row;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    .footerActions {
+      flex: 1 1 auto;
+      padding-block: 0 7px;
+    }
+
+    .settingsArea { width: auto; max-width: 45%; }
+  }
 
   @media (hover: none) {
     .panelEntryWide:has(.panelUnpin) { --panel-pin-space: 28px; }

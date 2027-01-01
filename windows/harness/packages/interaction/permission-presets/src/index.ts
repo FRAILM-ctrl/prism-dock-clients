@@ -5,7 +5,7 @@
  * @module dsh-permission-presets
  */
 import type {} from '@deepseek-ai/dsh-settings'
-import type {} from '@deepseek-ai/dsh-agent'
+import type { SelectionReview } from '@deepseek-ai/dsh-agent'
 
 import type { Volatile } from '@deepseek-ai/cordis'
 
@@ -39,6 +39,17 @@ export type * from './types.ts'
 declare module '@deepseek-ai/cordis' {
   interface Context {
     permissionPresets: PermissionPresetService
+  }
+  interface Events {
+    /**
+     * Request a review before changing any live permission facts.
+     * @param session - exact target Session.
+     * @param name - proposed preset id.
+     * @param spec - resolved sandbox and approval settings.
+     * @returns the first applicable review, or undefined to proceed synchronously.
+     * @mode bail
+     */
+    'permission-presets/review'(session: Session, name: string, spec: Readonly<PresetSpec>): SelectionReview | undefined
   }
 }
 
@@ -309,7 +320,7 @@ export class PermissionPresetService extends TypertRemoteService {
         // No settlement text labels its value with this command's own name: a
         // surface that renders `name · text` (the web command row) would
         // otherwise read `permission · Permission preset: workspace-write.`
-        handler: ({ agent, rawInput }) => {
+        handler: async ({ agent, rawInput, signal }) => {
           const name = rawInput.trim()
           if (name === '') {
             return { kind: 'success', text: `current preset ${this.current(agent.session)} (available: ${this.names.join(', ')})` }
@@ -318,7 +329,7 @@ export class PermissionPresetService extends TypertRemoteService {
             return { kind: 'error', text: `unknown preset "${name}" (available: ${this.names.join(', ')})` }
           }
           try {
-            this.apply(agent.session, name, (policy) => { this.ctx.approval.setPolicy(agent, policy) })
+            await this.reviewAndApply(agent.session, name, (policy) => { this.ctx.approval.setPolicy(agent, policy) }, signal)
             return { kind: 'success', text: `preset ${name}` }
           } catch (error: unknown) {
             // The write path is a dispatch (`sandbox/mode`, `approval/policy`),
@@ -365,6 +376,7 @@ export class PermissionPresetService extends TypertRemoteService {
    * Session log, so persisted-only Sessions are refused: they have no live log
    * to append to.
    * @param request - live target Session and the preset name to switch to.
+   * @param signal - caller cancellation before the reviewed switch is committed.
    * @returns the Session's current selection after the switch, read the way
    * the client reads it: the recorded preset while its bundle still matches,
    * otherwise the first preset whose bundle matches, otherwise `custom`.
@@ -372,8 +384,13 @@ export class PermissionPresetService extends TypertRemoteService {
    * Session this process does not hold live; neither call writes.
    */
   @Remote({ name: 'set' })
-  setPreset(request: PermissionPresetSetRequest): PermissionSelection {
-    return this.switchPreset(request, (session, policy) => { setApprovalPolicy(session, policy) })
+  async setPreset(request: PermissionPresetSetRequest, signal?: AbortSignal): Promise<PermissionSelection> {
+    const session = this.callSession(request.sessionId)
+    try {
+      return await this.reviewAndApply(session, request.preset, (policy) => { setApprovalPolicy(session, policy) }, signal)
+    } catch (error: unknown) {
+      throw new RemoteError('gateway/bad-request', failureMessage(error), {}, { cause: error })
+    }
   }
 
   /**
@@ -383,22 +400,28 @@ export class PermissionPresetService extends TypertRemoteService {
    * target's Agent supplies a setter routing the approval knob through the
    * approval service; that caller then keeps the model-visible policy notice
    * its own switch produces. {@link setPreset} writes the knob directly.
-   * @param request - live target Session and the preset name to switch to.
+   * @param session - live target Session.
+   * @param name - preset name to switch to.
    * @param setApproval - writes the approval policy on the resolved Session.
-   * @returns the Session's current selection after the switch.
-   * @throws {RemoteError} `gateway/bad-request` for an unknown preset name or a
-   * Session this process does not hold live; neither call writes.
+   * @param signal - caller cancellation while awaiting a review.
+   * @returns the effective preset at the write, before another switch can run.
    */
-  private switchPreset(
-    request: PermissionPresetSetRequest,
-    setApproval: (session: Session, policy: ApprovalPolicy) => void,
-  ): PermissionSelection {
-    const session = this.callSession(request.sessionId)
-    try {
-      this.apply(session, request.preset, (policy) => { setApproval(session, policy) })
-    } catch (error: unknown) {
-      throw new RemoteError('gateway/bad-request', failureMessage(error), {}, { cause: error })
+  private async reviewAndApply(
+    session: Session, name: string, setApproval: (policy: ApprovalPolicy) => void, signal?: AbortSignal,
+  ): Promise<PermissionSelection> {
+    signal?.throwIfAborted()
+    const spec = this.resolve(name)
+    const review = this.ctx.bail(this.ctx, 'permission-presets/review', session, name, spec)
+    if (review !== undefined) {
+      await review.confirm(signal)
+      signal?.throwIfAborted()
+      if (this.callSession(session.id) !== session || this.resolve(name) !== spec) {
+        throw new Error('permission: target changed during review')
+      }
+      review.validate()
     }
+    this.apply(session, name, setApproval)
+    review?.committed()
     return { currentValue: this.current(session) }
   }
 
@@ -516,11 +539,15 @@ export class PermissionPresetService extends TypertRemoteService {
 
   /**
    * Record a changed preset, then update each changed knob through its own
-   * setter. Selecting the effective preset again appends nothing.
+   * setter. Selecting the effective preset again appends nothing. Changes
+   * requiring interactive review are refused on this synchronous path.
    * @param session - the session the switch belongs to.
    * @param name - the preset to switch to; unknown names throw.
    */
   set(session: Session, name: string): void {
+    if (this.ctx.bail(this.ctx, 'permission-presets/review', session, name, this.resolve(name)) !== undefined) {
+      throw new Error('permission: switch requires interactive review')
+    }
     this.apply(session, name, (policy) => { setApprovalPolicy(session, policy) })
   }
 

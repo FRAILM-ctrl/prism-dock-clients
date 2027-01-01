@@ -5,7 +5,7 @@ export async function showModelEditor(api) {
   const dialog = document.createElement('dialog')
   dialog.id = 'mah-model-editor'
   dialog.innerHTML = `<form method="dialog"><header><div><strong>模型配置</strong><small></small></div><button aria-label="关闭" value="close">×</button></header></form>
-  <p>修改仅保存在本机当前账号。用 hidden 隐藏模型，在 capabilities 中设置 tools（工具调用）、audio、video、persistent。Persistent 最长可运行 24 小时，可能增加费用。</p>
+  <p>修改仅保存在本机当前账号。用 hidden 隐藏模型，在 capabilities 中设置 tools（工具调用）、vision（图片输入）、audio（音频）、video（视频）、persistent（持续模式）。Persistent 最长可运行 24 小时，可能增加费用。</p>
   <nav><button data-do="format">格式化</button><button data-do="validate">校验</button><button data-do="import">导入 JSON</button><button data-do="export">导出 JSON</button><input hidden type="file" accept=".json,application/json"><button data-do="restore">恢复官方配置</button></nav>
   <textarea aria-label="模型配置 JSON" spellcheck="false" wrap="off"></textarea>
   <footer><output aria-live="polite"></output><button data-do="save">保存并应用</button></footer>`

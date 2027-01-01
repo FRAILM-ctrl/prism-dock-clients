@@ -28,7 +28,7 @@ export class ProductHostChannel {
       return true
     }
     if (this.requests.has(message.requestId)) return true
-    const allowed = ['initialize', 'media-open', 'media-close', 'personal-default', 'human-message', 'generate-image', 'cancel-image', 'persistent-interrupt', 'billing-links', 'billing-turn-start', 'billing-turn-end']
+    const allowed = ['initialize', 'confirm-ultra', 'media-open', 'media-close', 'personal-default', 'human-message', 'generate-image', 'cancel-image', 'persistent-interrupt', 'billing-links', 'billing-turn-start', 'billing-turn-end', 'pet-wait']
     if (!allowed.includes(message.action)) {
       this.reply(request, { error: '客户端操作不受支持' })
       return true

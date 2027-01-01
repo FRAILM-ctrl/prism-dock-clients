@@ -146,6 +146,34 @@ describe('permissions projection unit', () => {
 })
 
 describe('/permission command', () => {
+  it('reviews command and direct Remote changes before the first write and refuses synchronous bypass', async () => {
+    const { ctx, session } = await harness()
+    const { agent, inject } = await agentFor(ctx, session)
+    const confirm = vi.fn(async () => {})
+    const committed = vi.fn()
+    const dispose = ctx.on('permission-presets/review', (target, name, spec) => {
+      expect(target).toBe(session)
+      expect(name).toBe('danger-full-access')
+      expect(spec.sandbox).toBe(name)
+      return { confirm, validate() { throw new Error('stale selection') }, committed }
+    })
+    const before = session.seq
+    expect(() => ctx.permissionPresets.set(session, 'danger-full-access')).toThrow('interactive review')
+    expect(confirm).not.toHaveBeenCalled()
+    await expect(ctx.permissionPresets.setPreset({ sessionId: session.id, preset: 'danger-full-access' }))
+      .rejects.toThrow('stale selection')
+    expect(session.seq).toBe(before)
+    const result = await ctx.commands.execute(agent, '/permission danger-full-access', [], new AbortController().signal)
+    expect(result?.result).toEqual({ kind: 'error', text: 'stale selection' })
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(committed).not.toHaveBeenCalled()
+    expect(inject).not.toHaveBeenCalled()
+    expect(ctx.permissionPresets.current(session)).toBe('workspace-write')
+    dispose()
+    await ctx.permissionPresets.setPreset({ sessionId: session.id, preset: 'danger-full-access' })
+    expect(ctx.permissionPresets.current(session)).toBe('danger-full-access')
+  })
+
   it('lists and switches a contributed current-session preset', async () => {
     const { ctx, session } = await harness()
     await mountAuto(ctx)

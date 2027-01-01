@@ -15,6 +15,7 @@ import { createPanelPins } from './panel-pins.ts'
 import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
 import { PanelIcon, PanelTrailing } from './PanelIcon.tsx'
+import { FooterActions } from './FooterActions.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type SidebarKey } from './locales.ts'
 
 export type {
@@ -87,6 +88,10 @@ export function apply(ctx: ClientContext): void {
   })
   ctx.slots.inject('sidebar', function* () {
     yield ctx.slots.registerFactory({
+      name: 'sidebar.footer.actions', scope: 'root',
+      children: { 'sidebar.footer.action': { kind: 'list', scope: 'root' } },
+    }, FooterActions)
+    yield ctx.slots.registerFactory({
       name: 'sidebar.panel.icon', scope: 'root', inline: true,
       children: { 'sidebar.panellist': { kind: 'list', scope: 'root' } },
     }, PanelIcon)
@@ -104,7 +109,7 @@ export function apply(ctx: ClientContext): void {
         'sidebar.panellist.actions': { kind: 'list', scope: 'root' },
         'sidebar.workspaces': { kind: 'single', scope: 'root', inject: SIDEBAR_SECTION_INJECT },
         'sidebar.settings': { kind: 'single', scope: 'root' },
-        'sidebar.footer.action': { kind: 'list', scope: 'root' },
+        'sidebar.footer.layout': { kind: 'single', scope: 'root' },
         'sidebar.session.action': { kind: 'hoc', scope: 'root' },
       },
       inject: injectProps,

@@ -74,9 +74,10 @@ test('actual decoder and loopback broker support native audio and Responses stat
     const gem=protocol==='gemini',res=protocol==='responses'
     const path=gem?'/v1beta/models/fixture:generateContent':res?'/v1/responses':'/v1/chat/completions'
     const refs=res?[wav,clip]:[wav]
-    const ticket=await relay.open({model:'fixture',refs,protocol,audio:true,video:true})
+    const model=res?'gpt-6.3-astra@sale':'fixture'
+    const ticket=await relay.open({model,refs,protocol,audio:true,video:true})
     const user={role:'user',[gem?'parts':'content']:[{text:'Read this '+ticket.markers.join(' ')}]}
-    const reply=await fetch(broker.origin+path,{method:'POST',headers:{'x-myarthub-epoch':broker.epoch,authorization:'Bearer '+broker.access,'x-goog-api-key':broker.access,'content-type':'application/json'},body:JSON.stringify({model:'fixture',[gem?'contents':res?'input':'messages']:[user]})})
+    const reply=await fetch(broker.origin+path,{method:'POST',headers:{'x-myarthub-epoch':broker.epoch,authorization:'Bearer '+broker.access,'x-goog-api-key':broker.access,'content-type':'application/json'},body:JSON.stringify({model,[gem?'contents':res?'input':'messages']:[user]})})
     const raw=await reply.text()
     assert.equal(reply.status,200,raw.slice(0,150))
     relay.close(ticket.token)
@@ -92,12 +93,13 @@ test('actual decoder and loopback broker support native audio and Responses stat
   assert.match(input.at(-1).output.audio.audio_url,/^data:audio\/wav/)
   assert.ok(events.some(e=>e.preview))
   // Cover each accepted extension using a real, silent fixture.
-  for(const ext of ['mp3','m4a','ogg','flac','webm']){
+  for(const ext of ['mp3','m4a','ogg','flac','webm','aac','aiff','opus','oga']){
     const sound=await attach('audio.'+ext,ext==='webm'?['-c:a','libopus']:[])
     for(const protocol of ['chat','gemini','responses']){
-      const {markers,token}=await relay.open({refs:[sound],audio:true,model:'fixture',protocol})
+      const model=protocol==='responses'?'gpt-6.3-astra@sale':'fixture'
+      const {markers,token}=await relay.open({refs:[sound],audio:true,model,protocol})
       const gem=protocol==='gemini',res=protocol==='responses'
-      const body={model:'fixture',[gem?'contents':res?'input':'messages']:[{role:'user',[gem?'parts':'content']:[{text:markers[0]}]}]}
+      const body={model,[gem?'contents':res?'input':'messages']:[{role:'user',[gem?'parts':'content']:[{text:markers[0]}]}]}
       await relay.send(Buffer.from(JSON.stringify(body)),gem?'/v1beta/models/fixture:generateContent':res?'/v1/responses':'/v1/chat/completions',async raw=>{
         const data=JSON.parse(raw)
         if(gem)assert.ok(data.contents[0].parts[0].inlineData.data.length)

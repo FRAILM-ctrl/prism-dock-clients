@@ -39,7 +39,7 @@ export function inferenceRoute(raw) {
 export function desktopFailure(failure) {
   const message = failure.message ?? ''
   const known = [
-    [/DESKTOP_SESSION_(?:REQUIRED|EXPIRED)/, 'MYARTHUB_SESSION', 'Prism Dock 登录已失效，请从侧边栏账号菜单重新登录。'],
+    [/DESKTOP_SESSION_(?:REQUIRED|EXPIRED)/, 'MYARTHUB_SESSION', 'Prism Dock 登录已失效，请从「设置」中的账号菜单重新登录。'],
     [/LOCAL_SCOPE_DENIED/, 'MYARTHUB_LOCAL_ACCESS', 'Prism Dock 本地连接已失效，请退出程序后重新打开。'],
     [/DESKTOP_ROUTE_UNSUPPORTED/, 'MYARTHUB_PROTOCOL', 'Prism Dock 协议路径不兼容，请更新客户端。'],
     [/MODEL_NOT_FOUND|MODEL_UNAVAILABLE|MODEL_DISABLED|模型.*(?:不存在|停售)/i, 'MYARTHUB_MODEL', '当前模型已不可用，请重新选择模型。'],

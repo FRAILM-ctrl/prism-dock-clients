@@ -4,7 +4,7 @@ import { checksum, contentSchema } from './config.mjs'
 import { catalogModelId, geminiModelId } from './inference-route.mjs'
 import { productIdentity } from './product-identity.mjs'
 import { siteOrigin } from './prism-site.mjs'
-import { canReadVideo } from './video-input.mjs'
+import { isAstra, mediaInputs } from './media-catalog.mjs'
 
 const astra = 'gpt-6.3-astra'
 const minimumClientVersion = productIdentity.apiCompatibilityVersion
@@ -12,11 +12,14 @@ export class EmptyCatalogError extends Error {
   constructor() { super('站点返回的模型目录为空，请检查当前密钥的分组和模型权限。') }
 }
 
-function protocolFor(id, types) {
+function protocolFor(id, types, entries) {
   const offered = endpointProtocols(types)
   if (offered.has('gemini') && /^gemini-/i.test(id) && geminiModelId.test(id)) return 'gemini'
-  const base = id.split('@', 1)[0]
-  if (base === astra || base === astra + '-sale' || offered.has('responses')) return 'responses'
+  if (isAstra(id) || offered.has('responses')) return 'responses'
+  if (offered.has('messages') && offered.has('chat')) {
+    const {audio, video} = mediaInputs(entries, 'chat', id)
+    if (audio || video) return 'chat'
+  }
   if (offered.has('messages')) return 'messages'
   if (offered.has('gemini') && geminiModelId.test(id)) return 'gemini'
   if (types.has('image-generation') || types.has('openai-video')) return
@@ -34,23 +37,14 @@ const toolDefaults = {
 }
 
 function modelFlags(rows, protocol, publicId) {
-  const flags = {}
-  for (const row of rows) {
-    const caps = row.capabilities
-    if (caps == null) continue
-    for (const key of ['vision', 'tools', 'audio', 'video']) {
-      const names = key === 'tools' ? ['tools', 'function_calling'] : [key]
-      if (Array.isArray(caps)) {
-        if (flags[key] !== false) flags[key] = names.some(name => caps.includes(name))
-        continue
-      }
-      // A denial on any row takes priority over a duplicate model entry.
-      for (const name of names) if (Object.hasOwn(caps, name) && flags[key] !== false) {
-        flags[key] = caps[name] === true
-      }
+  const flags = mediaInputs(rows, protocol, publicId)
+  for (const {capabilities:caps} of rows) {
+    if (caps == null || flags.tools === false) continue
+    if (Array.isArray(caps)) flags.tools = caps.includes('tools') || caps.includes('function_calling')
+    else for (const name of ['tools','function_calling']) {
+      if (Object.hasOwn(caps,name) && flags.tools !== false) flags.tools = caps[name] === true
     }
   }
-  flags.vision ??= false
   if (flags.tools === undefined && rows.every(row => row.capabilities == null) && toolDefaults[protocol]?.has(publicId.split('@', 1)[0])) {
     flags.tools = true
   }
@@ -74,12 +68,11 @@ export function siteCatalog(payload) {
   }
   const models = []
   for (const [publicId, { types, entries }] of rows) {
-    const protocol = protocolFor(publicId, types)
+    const protocol = protocolFor(publicId, types, entries)
     if (!protocol) continue
     const adapter = catalogLimits(entries, protocol, publicId)
     const capabilities = modelFlags(entries, protocol, publicId)
     readEffortHints(entries, capabilities, protocol)
-    if (canReadVideo({publicId, protocol, capabilities})) capabilities.video = true
     models.push({ kind: 'text', publicId, name: publicId.slice(0,120), protocol,
       adapter, capabilities })
   }
@@ -90,12 +83,12 @@ export function siteCatalog(payload) {
   return contentSchema.parse({ schemaVersion: 1, minimumClientVersion, defaults: { text }, models })
 }
 
-const catalogNote = 'Prism Dock /v1/models v6'
+const catalogNote = 'Prism Dock /v1/models v7'
 
-// Refresh older snapshots once. v5 could lose per-route limits or reasoning
-// declarations when adapting older endpoint labels. Keep the cached copy offline.
+// v6 stored missing image declarations as denials. Re-read the site once;
+// a stale false cannot be distinguished from an explicit denial offline.
 export function needsCatalogUpgrade(release) {
-  return /^Prism Dock \/v1\/models(?: v[2-5])?$/.test(release?.note ?? '')
+  return /^Prism Dock \/v1\/models(?: v[2-6])?$/.test(release?.note ?? '')
 }
 
 export function catalogRelease(content, previous) {

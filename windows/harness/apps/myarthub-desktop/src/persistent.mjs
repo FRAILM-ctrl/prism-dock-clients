@@ -1,4 +1,5 @@
 import { checkRequestSize } from './inference-limits.mjs'
+import { isAstra } from './media-catalog.mjs'
 import { fixedReasoning } from './model-efforts.mjs'
 /** Per-request switch for the authenticated loopback broker. Never forwarded to a provider. */
 export const persistentHeader = 'x-myarthub-persistent'
@@ -9,8 +10,7 @@ export function supportsPersistent(model) {
   if (model?.protocol !== 'responses' || fixedReasoning(model)) return false
   const enabled = model.capabilities?.persistent
   if (enabled !== undefined) return enabled === true
-  const base = model.publicId?.split('@', 1)[0]
-  return base === 'gpt-6.3-astra' || base === 'gpt-6.3-astra-sale'
+  return isAstra(model.publicId ?? '')
 }
 
 /** Advertise a separate choice without extending pi-ai's fixed reasoning level enum. */

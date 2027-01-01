@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { downloadAsset } from '../src/client-gateway.mjs'
 import { createStudio, studioCatalog } from '../src/studio.mjs'
+import { createStudioDrafts, fromReceipt, settingsFor, withSettings } from '../src/studio-drafts.mjs'
 import { studioOptions, validCustomSize } from '../src/studio-options.mjs'
 
 const directory = () => mkdtemp(join(tmpdir(),'pd-studio-test-'))
@@ -383,4 +384,122 @@ test('a video result can have its own asset ID under the original task', async (
   const { id } = await action(clip)
   assert.equal((await action({ operation: 'check', id })).status, 'done')
   assert.deepEqual((await action({ operation: 'preview', id })).data, mp4)
+})
+
+test('only authorized routes gain controls; explicit denials override edit fallback', () => {
+  const image = row(gpt, 'image-generation')
+  const four = 'Seedance2.5-满血满参-四挡按条@video'
+  const request = { ...row('Seedance 2.5 官方 · 720-1080P@video'), video_profile:{
+    fields:['model','prompt','duration'], duration:{min:4,max:10,step:2,default:6},
+  }}
+  const catalog = studioCatalog({data:[image,row(four),request,row('other@video'),row('unknown@video','openai-video')]})
+  assert.equal(catalog.image[0].edit,true)
+  assert.equal(studioCatalog({data:[{ ...image, media_ops:['images'] }]}).image[0].edit,undefined)
+  assert.equal(studioCatalog({data:[{ ...image, image_profile:'standard' }]}).image[0].edit,undefined)
+  assert.equal(studioCatalog({data:[row('gpt-image-2.5-flare@else','image-generation')]}).image[0].edit,undefined)
+  assert.deepEqual(catalog.video.map(v=>v.id),[four,request.id,'unknown@video'])
+  assert.deepEqual(catalog.video[0].fields.resolution.options,['480p','720p','1080p','4k'])
+  assert.deepEqual(studioOptions(catalog.video[1].fields),{duration:6})
+  const short=studioCatalog({data:[{...row(full),video_profile:{duration:{min:7,max:9}}}]}).video[0]
+  assert.deepEqual(studioOptions(short.fields),{duration:7,resolution:'720p',ratio:'16:9'})
+  for (const size of catalog.image[0].fields.size.options) assert.ok(validCustomSize(size), size)
+})
+
+test('unchanged, narrowed and withdrawn catalog entries are rechecked after approval by value', async () => {
+  let current=media
+  const calls=[]
+  const {action,seed}=await setup({confirm:async()=>{seed(current);return true},request:async path=>{
+    calls.push(path)
+    return Response.json({data:[{b64_json:png.toString('base64')}]})
+  }})
+  seed(media)
+  current={data:[...media.data,row('new','openai-video')]}
+  assert.equal((await action({...generate,model:gpt})).status,'done')
+  current={data:[{...row(gpt,'image-generation'),image_profile:'standard'}]}
+  await assert.rejects(action({...generate,model:gpt,options:{quality:'high'}}),/参数/)
+  assert.deepEqual(calls,['/v1/images/generations'])
+})
+
+test('reference review is required, local, stripped of original metadata, bound and revocable',async()=>{
+  let approve=false
+  const reviews=[],requests=[]
+  const {dir,args,action,seed}=await setup({confirm:async draft=>{reviews.push(draft);return approve},
+    request:async (path,options)=>{requests.push({path,options});return Response.json({data:[{b64_json:png.toString('base64')}]})}})
+  seed(media)
+  await assert.rejects(action({operation:'reference',data:png.subarray(0,16)}),/静态/)
+  await assert.rejects(action({operation:'reference',data:new Uint8Array(12*1024*1024+1)}),/12 MiB/)
+  const ref=await action({operation:'reference',data:jpeg})
+  assert.equal(ref.width,1)
+  assert.match(ref.thumb,/^data:image\/png;base64,/)
+  const draft={...generate,model:gpt,reference:ref.key,options:{quality:'high',size:'1152x864',n:1}}
+  await assert.rejects(action({...draft,reference:'anything-else'}),/参考图/)
+  await assert.rejects(action({...draft,kind:'video',model:fast,options:{}}),/参考图/)
+  assert.equal((await action(draft)).status,'cancelled')
+  assert.equal(requests.length,0)
+  assert.equal((await action({operation:'library'})).length,0)
+  approve=true
+  const receipt=await action(draft)
+  assert.equal(requests.length,1)
+  assert.equal(requests[0].path,'/v1/images/edits')
+  const {body,method}=requests[0].options
+  assert.equal(method,'POST')
+  assert.ok(body instanceof FormData)
+  assert.deepEqual([...body.keys()].sort(),['image','model','n','prompt','quality','size'])
+  assert.equal(body.get('quality'),'high')
+  assert.equal(body.get('size'),'1152x864')
+  assert.equal(body.get('image').type,'image/png')
+  assert.equal(body.get('image').name,'input.png')
+  const input=Buffer.from(await body.get('image').arrayBuffer())
+  assert.equal(input.subarray(0,8).toString('hex'),'89504e470d0a1a0a')
+  assert.deepEqual(reviews[1].reference,ref)
+  assert.equal(receipt.usedReference,true)
+  assert.doesNotMatch(await readFile(join(dir,'studio-v1',receipt.id+'.json'),'utf8'),new RegExp([ref.key,'base64','input.png'].join('|')))
+  const preview=await action({operation:'thumbnail',id:receipt.id})
+  assert.equal(preview.mime,'image/webp')
+  const ref2=await action({operation:'use-reference',id:receipt.id})
+  await assert.rejects(action(draft),/参考图/)
+  const other=createStudio(args);other.seed(media)
+  await assert.rejects(other.action({...draft,reference:ref2.key}),/参考图/)
+  await action({operation:'release-reference',key:ref2.key})
+  await assert.rejects(action({...draft,reference:ref2.key}),/参考图/)
+  assert.equal(requests.length,1)
+})
+
+test('video records server progress, never accepts out-of-range values or sends a second POST',async()=>{
+  const answers=[{status:'queued',progress:0},{data:{id:'job',status:'running',progress:'42%'}},
+    {status:'running',progress:102},{status:'success',b64_json:mp4.toString('base64')}]
+  const calls=[]
+  const {action,args}=await setup({request:async(path,opts)=>{
+    calls.push([path,opts?.method??'GET']);return Response.json({id:'job',...answers.shift()})
+  }})
+  const {id,progress}=await action(clip)
+  assert.equal(progress,0)
+  for(const next of [42,42,100]){
+    const resumed=createStudio(args)
+    const status=await resumed.action({operation:'check',id})
+    assert.equal(status.progress,next)
+    assert.ok(Number.isSafeInteger(status.checkedAt))
+  }
+  assert.deepEqual(calls,[['/v1/videos','POST'],...Array(3).fill(['/v1/videos/job','GET'])])
+})
+
+test('drafts preserve custom input per model, drop stale fields and never transfer a reference from a receipt', () => {
+  const drafts = createStudioDrafts()
+  const size = { options: ['1024x1024'], initial: '1024x1024', custom: true }
+  const row = { id: 'still@sale', fields: { size, n: { options: [1, 2], initial: 1 } } }
+  const prior = { options: { size: '1123x', n: 2 }, custom: true }
+  drafts.write('image', withSettings({ ...drafts.read('image'), prompt: 'work', reference: { key: 'temp' } }, row.id, prior))
+  const draft = drafts.read('image')
+  assert.deepEqual(settingsFor(draft, row), prior)
+  assert.deepEqual(settingsFor(draft, { ...row, id: 'still@other' }).options, { size: '1024x1024', n: 1 })
+  assert.deepEqual(settingsFor(draft, { ...row, fields: { size: { ...size, custom: false } } }),
+    { options: { size: '1024x1024' }, custom: false })
+  assert.equal(drafts.read('video').prompt, '')
+  assert.equal(createStudioDrafts().read('image').prompt, '')
+  const reused = fromReceipt(draft, { model: row.id, prompt: 'old', options: { n: 8 }, usedReference: true })
+  assert.equal(reused.needsReference, true)
+  assert.equal(reused.reference, undefined)
+  assert.equal(settingsFor(reused, row).options.n, 1)
+  assert.equal(draft.prompt, 'work')
+  assert.deepEqual(settingsFor(draft, row), prior)
 })

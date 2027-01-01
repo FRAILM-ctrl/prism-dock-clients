@@ -1021,6 +1021,36 @@ describe('continuable model selection', () => {
     }
   })
 
+  it.each(['live', 'cold'] as const)('reviews a %s child model switch inside the selection lock before persistence', async (residency) => {
+    const { ctx, parent } = await setup(residency === 'live' ? ['hang'] : [textResponse('done')])
+    parkParent(ctx, parent)
+    try {
+      const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: residency === 'live' ? 'caller' : 'parent' })
+      if (residency === 'cold') await waitNoActivation(ctx, target.childId)
+      const selection = { provider: 'mock', model: 'reviewed' }
+      const before = await loadStoredSession(ctx.sessionPersistence, target.childId)
+      const confirm = vi.fn(async () => {})
+      const committed = vi.fn()
+      const dispose = ctx.on('model-selection/review', (agent, choice) => {
+        expect(agent.id).toBe(target.childId)
+        expect(choice).toEqual(selection)
+        return { confirm, validate() { throw new Error('declined') }, committed }
+      })
+      await expect(ctx.subagents.selectModel(target.childId, selection, { kind: 'user' }, testSignal))
+        .rejects.toThrow('declined')
+      expect(confirm).toHaveBeenCalledTimes(1)
+      expect(committed).not.toHaveBeenCalled()
+      const after = await loadStoredSession(ctx.sessionPersistence, target.childId)
+      expect(after.events.filter(event => event.type === 'model/selection'))
+        .toEqual(before.events.filter(event => event.type === 'model/selection'))
+      dispose()
+      await expect(ctx.subagents.selectModel(target.childId, selection, { kind: 'user' }, testSignal)).resolves.toEqual(selection)
+      if (residency === 'live') await target.dispose()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it.each(['live', 'cold'] as const)('leaves a %s child unchanged when model validation fails', async (residency) => {
     const { ctx, parent } = await setup(residency === 'live' ? ['hang'] : [textResponse('done')])
     parkParent(ctx, parent)

@@ -35,7 +35,7 @@ function estimate(data) {
     data.response_format, data.text?.format, data.generationConfig?.responseSchema], function (key, value) {
     if (typeof value !== 'string') return value
     const inline = key === 'data' && (this.mimeType || this.mime_type || this.type === 'base64' || this.format)
-    const embedded = (key === 'url' || key === 'image_url' || key === 'file_data') && value.startsWith('data:')
+    const embedded = (key === 'url' || key === 'image_url' || key === 'audio_url' || key === 'video_url' || key === 'file_data') && value.startsWith('data:')
     if (!inline && !embedded && key !== 'fileUri') return value
     media += 1_024
     return ''

@@ -36,6 +36,30 @@ nav{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}.get{display:in
 // objects also require the SHA-256 verified by R2 on write.
 // HTTP resume validators use the whole-file SHA-256, independent of chunking.
 const releases = new Map([
+  ['/windows/0.3.7/SHA256SUMS.txt', {
+    type: 'text/plain; charset=utf-8', size: 210,
+    sha: '3f6d320433a5aa9811afaa49aa67dd721d8c83c726d106f18a77b66ebd2134e2',
+  }],
+  ['/windows/Prism-Dock-0.3.7-Windows-source.zip', {
+    type: 'application/zip', size: 79281171,
+    sha: '274afbfccdf26045670bb3421355cf0989d39712aaac4e452467c2e7c28fafe6',
+  }],
+  ['/windows/Prism-Dock-0.3.7-windows-x64-unsigned.exe', {
+    type: 'application/octet-stream', size: 390648965,
+    sha: '29b73d97f7070b1b6b1382d404dc26d24ecb32db0ab389505146ff990d52dd8a',
+  }],
+  ['/android/0.7.11/SHA256SUMS.txt', {
+    type: 'text/plain; charset=utf-8', size: 197,
+    sha: 'f13c7e14dadaacc968ec8f1b0ed7db385c4b5310bcb60a4a73b440d930335067',
+  }],
+  ['/android/Prism-Dock-0.7.11-Android-source.zip', {
+    type: 'application/zip', size: 61488797,
+    sha: 'c8392dd58eda303c3de0308f39beb930ea0c57074c91e6736d8972f88920b60a',
+  }],
+  ['/android/Prism-Dock-0.7.11-arm64.apk', {
+    type: 'application/vnd.android.package-archive', size: 304199234,
+    sha: 'f0f5d8a7927af7f746d4a90dd785d554a12e6be09b40b938855ea020ceb1d187',
+  }],
   ['/windows/0.3.6/SHA256SUMS.txt', {
     type: 'text/plain; charset=utf-8', size: 210,
     sha: 'b89d016a9c4016888492c738d39e56cb45a44a5e59fba79fd4fc032dd339de7f',
@@ -124,6 +148,40 @@ const updates = new Map([
   ['/updates/v1/android-arm64.json', "{\"payload\":\"eyJidWlsZCI6MjYsIm5vdGVzIjoi5o6l5YWl5a6i5oi356uv5LiT5bGe572R5YWz5LiO562-5ZCN5pu05paw5o-Q56S677yM56Gu6K6k5ZCO5omN5LiL6L295a6J6KOF5YyF44CC6aqM6K-B5paH5Lu244CB5bqU55So5qCH6K-G5ZKM562-5ZCN5ZCO77yM55Sx57O757uf56Gu6K6k5a6J6KOF44CC5rK_55So5pen54mI562-5ZCN77yM5Y-v6KaG55uW5Y2H57qn44CCIiwicGxhdGZvcm0iOiJhbmRyb2lkLWFybTY0Iiwic2NoZW1hIjoxLCJzaGEyNTYiOiJlOGVkNzVkOGI2YmE4NjI2MWJlNDQ4ZDMyMjUzNDQwNTMwYjhjMmQzZTgzMmMxODI1NWNlMzFlYWI1MTE2NmMxIiwic2l6ZSI6MzA0MTk3NjU4LCJ1cmwiOiJodHRwczovL2Rvd25sb2FkLnNoZW5xaXZpcC5jb20vYW5kcm9pZC9QcmlzbS1Eb2NrLTAuNy4xMC1hcm02NC5hcGsiLCJ2ZXJzaW9uIjoiMC43LjEwIn0\",\"signature\":\"dFSKqBv9m8NXkP9_cwmQSDzS-BwewOoxawppLleOBKwVZfuZNbRVNeAxxp7G6WD066Am2gJ1knEF7DD4qizYBQ\"}\n"],
 ]);
 
+// Temporary guarded copy of six new version-pinned GitHub assets.
+const releaseSources = new Map([
+  ['/windows/0.3.7/SHA256SUMS.txt', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.7-windows/SHA256SUMS.txt'],
+  ['/windows/Prism-Dock-0.3.7-Windows-source.zip', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.7-windows/Prism-Dock-0.3.7-Windows-source.zip'],
+  ['/windows/Prism-Dock-0.3.7-windows-x64-unsigned.exe', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.7-windows/Prism-Dock-0.3.7-windows-x64-unsigned.exe'],
+  ['/android/0.7.11/SHA256SUMS.txt', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.7.11-android/SHA256SUMS.txt'],
+  ['/android/Prism-Dock-0.7.11-Android-source.zip', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.7.11-android/Prism-Dock-0.7.11-Android-source.zip'],
+  ['/android/Prism-Dock-0.7.11-arm64.apk', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.7.11-android/Prism-Dock-0.7.11-arm64.apk'],
+]);
+async function populate(bucket, key, release) {
+  const name = key.split('/').pop();
+  const response = await fetch(releaseSources.get("/" + key), {
+    headers: { 'User-Agent': 'Prism-Dock-Release/27', 'Accept-Encoding': 'identity' },
+    redirect: 'manual',
+  });
+  const url = response.headers.get('Location');
+  await response.body?.cancel();
+  if (response.status !== 302 || !url || new URL(url).origin !== 'https://release-assets.githubusercontent.com') {
+    return 'source-' + response.status;
+  }
+  const asset = await fetch(url, { headers: { 'Accept-Encoding': 'identity' }, redirect: 'manual' });
+  if (asset.status !== 200 || !asset.body || asset.headers.get('Content-Length') !== String(release.size)) {
+    await asset.body?.cancel();
+    return 'asset-' + asset.status;
+  }
+  await bucket.put(key, asset.body, {
+    onlyIf: new Headers({ 'If-None-Match': '*' }),
+    httpMetadata: { contentType: release.type, contentDisposition: 'attachment; filename="' + name + '"' },
+    customMetadata: { 'source-sha256': release.sha },
+    sha256: release.sha,
+  });
+  return 'ready';
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -176,6 +234,11 @@ export default {
     }
     const key = url.pathname.slice(1);
     try {
+      if (!head && wanted === 'bytes=0-127' && releaseSources.has(url.pathname) &&
+          !await env.DOWNLOADS.head(key)) {
+        const state = await populate(env.DOWNLOADS, key, release);
+        if (state !== 'ready') return reject(503, { 'X-Release-Cache': state });
+      }
       const file = head ? await env.DOWNLOADS.head(key) : await env.DOWNLOADS.get(key, range ? { range } : {});
       if (!file) return reject(404);
       if (file.size !== release.size || !matchesDigest(file, release) ||

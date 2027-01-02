@@ -84,8 +84,14 @@ export function placement({win,owner,screen,preferences,working,onDrop,wave,pose
     drag=undefined
     folded=win.getBounds()
     motion.stop()
-    const {bounds,canvas,panel}=panelBounds(screen.getDisplayMatching(folded).workArea,
-      folded,preferences().appearance==='png')
+    const work=screen.getDisplayMatching(folded).workArea
+    // A display may have disappeared before its metrics event reaches us.
+    // Never create a transparent window spanning the gap to a lost display.
+    if (folded.x+folded.width<=work.x || folded.x>=work.x+work.width ||
+        folded.y+folded.height<=work.y || folded.y>=work.y+work.height) {
+      folded=petBounds(work,preferences().size,folded)
+    }
+    const {bounds,canvas,panel}=panelBounds(work,folded,preferences().appearance==='png')
     win.setBounds(bounds)
     win.setFocusable(true)
     win.focus()

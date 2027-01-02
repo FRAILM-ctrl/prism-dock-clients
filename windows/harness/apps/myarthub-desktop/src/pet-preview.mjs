@@ -25,19 +25,29 @@ export function actionKeys(pack) {
 // Keep the ZIP/index/file paths in main. A sandbox may ask only for an
 // exported pose from its own current library; it cannot supply media paths.
 export function mediaSource(view) {
-  let actions, revision=0
+  let actions, frame, revision=0
+  const pending=new Map()
   if (view.ipc.handle) view.ipc.handle('pet:media',async(event,version,key)=>{
-    if (view.isDestroyed() || event.senderFrame!==view.mainFrame || view.getURL()!==expected() ||
-        version!==revision || typeof key!=='string') return null
+    const current=()=>version===revision && !view.isDestroyed() && frame && frame===view.mainFrame &&
+      event.senderFrame===frame && view.getURL()===expected()
+    if (typeof key!=='string' || !current()) return null
     const source=actions?.get(key)
     if (!source) return null
     try {
-      const data=await source.read()
-      return version===revision && !view.isDestroyed() ? data : null
+      // Never cache completed bytes: the next play must validate the source again.
+      let read=pending.get(key)
+      if (!read) {
+        read=Promise.resolve(source.read()).finally(()=>{ if (pending.get(key)===read) pending.delete(key) })
+        pending.set(key,read)
+      }
+      const data=await read
+      return current() ? data : null
     } catch { return null }
   })
   return pack=>{
     const {png,rows,appearance}=pack
+    pending.clear()
+    frame=view.mainFrame
     actions=pack.actions
     const clips=Object.fromEntries(Array.from(actions ?? [],([key,{kind,ms}])=>[key,{kind,ms}]))
     return {png,rows,appearance,clips,version:++revision}

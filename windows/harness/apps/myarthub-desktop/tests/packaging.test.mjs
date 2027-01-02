@@ -128,6 +128,9 @@ test('Prism Dock uses its own Windows identity and no published update source', 
   assert.ok(config.files.some(entry => entry.to === 'renderer' && entry.from.endsWith(join('desktop', 'renderer'))))
   assert.ok(config.extraResources.some(entry => entry.to === 'runtime' && entry.from === f.external))
   assert.ok(config.extraResources.some(entry => entry.to === 'myarthub-plugin'))
+  assert.deepEqual(config.extraResources.find(entry => entry.to === 'pet-packs'), {
+    from: join(appRoot, 'resources', 'pet-packs'), to: 'pet-packs', filter: ['dsh-dafeiyu.zip', 'LICENSE.txt'],
+  })
   assert.ok(config.nsis.include.endsWith(join('myarthub-desktop', 'resources', 'official-installer.nsh')))
   for (const hook of ['beforeBuild', 'beforePack', 'afterPack', 'afterSign']) assert.equal(typeof config[hook], 'function')
   assert.equal(await readFile(join(f.runtime, 'desktop-runtime.json'), 'utf8'), before)

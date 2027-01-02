@@ -1,3 +1,4 @@
+import { catalogModelId, geminiModelId } from './inference-route.mjs'
 import { endpointProtocols, geminiBaseName, normalizedModelId, protocolRows } from './model-efforts.mjs'
 
 // A route label describes billing, never a different file type. These profiles
@@ -26,11 +27,24 @@ export function isAstra(id) {
 
 export const astraVideoModel = 'gpt-6.3-astra'
 
-// Only Astra Responses has a local video_read fallback. Other routes send
-// video inline or through their own Files API and must not show Astra limits.
-export function astraFileRoute(protocol, id) {
-  if (protocol !== 'responses' || !isAstra(id)) return undefined
-  return id.split('@', 1)[0] === astraVideoModel
+/** Keep GPT aliases on client video reads even if a saved route advertises inline video. */
+export function isGptVideoModel(id) {
+  return typeof id === 'string' && /(?:^|[/:])(?:gpt|astra)(?:[-._/:0-9]|$)/.test(normalizedModelId(id.trim()))
+}
+
+/** Only native Gemini has a desktop Files transport. */
+export function hostedGeminiModel(id) {
+  if (typeof id !== 'string' || !geminiModelId.test(id)) return false
+  const base = id.split('@', 1)[0]
+  return /^gemini-[0-9][a-z0-9.-]{0,94}$/.test(base) && !/-(image|embedding|tts|audio|robotics)(-|$)/.test(base)
+}
+
+/** Reject conflicting model and protocol selections before any video is encoded. */
+export function videoProtocolAllowed(protocol, id) {
+  if (typeof id !== 'string' || !catalogModelId.test(id)) return false
+  if (isGptVideoModel(id)) return protocol === 'responses'
+  if (protocol === 'gemini') return geminiModelId.test(id) && /^gemini-/i.test(id)
+  return protocol === 'chat' || protocol === 'responses'
 }
 
 export function knownInputs(id) {
@@ -104,7 +118,9 @@ export function mediaInputs(rows, protocol, id) {
       if (endpoint === protocol || endpointProtocols(new Set([endpoint])).has(protocol)) read(details,true)
     }
   }
-  return {vision:false, ...knownInputs(id), ...declared}
+  const flags = {vision:false, ...knownInputs(id), ...declared}
+  if (flags.video && !videoProtocolAllowed(protocol,id)) flags.video = false
+  return flags
 }
 
 export function canReadAudio(model) {
@@ -114,7 +130,7 @@ export function canReadAudio(model) {
 }
 
 export function canReadVideo(model) {
-  if (!model || !['chat','gemini','responses'].includes(model.protocol)) return false
+  if (!model || !videoProtocolAllowed(model.protocol, model.publicId)) return false
   if (model.capabilities?.video !== undefined) return model.capabilities.video === true
   return knownInputs(model.publicId ?? '').video === true
 }

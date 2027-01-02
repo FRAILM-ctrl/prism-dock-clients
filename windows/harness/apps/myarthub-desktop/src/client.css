@@ -63,12 +63,6 @@ html body[data-ds-dark-theme] {
 #mah-model-editor output{flex:1;overflow:auto;max-height:72px;white-space:pre-wrap;overflow-wrap:anywhere}
 #mah-model-editor .failure{color:#d6563a}
 
-[data-composer-card] > [data-composer-overlay]:has(.mah-media-draft) { position:relative; height:auto; }
-.mah-media-draft { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; font-size:12px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; max-height:90px; overflow:auto; }
-.mah-media-draft > span { min-width:0; }
-.mah-media-tag { display:inline-flex; align-items:center; gap:6px; line-height:18px; border-radius:8px; padding:3px 8px; background:color-mix(in srgb, currentColor 7%, transparent); font-variant-numeric:tabular-nums; }
-.mah-media-tag img { border-radius:4px; object-fit:cover; }
-
 .mah-billing-dock button { color:inherit;font:inherit;background:none;border:none;cursor:pointer;padding:0 }
 .mah-billing-dock button:hover {color:var(--dsw-alias-label-primary)}
 .mah-bill-panel { margin:auto auto 105px; width:min(340px,90vw);max-height:55vh;overflow:auto;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-layer-1,Canvas);color:var(--dsw-alias-label-primary,CanvasText);padding:18px;box-shadow:0 12px 45px #0002;font-size:13px;font-variant-numeric:tabular-nums }
@@ -78,7 +72,6 @@ html body[data-ds-dark-theme] {
 .mah-bill-panel footer {border-top:1px solid var(--dsw-alias-border-l2);padding-top:12px}
 
 .mah-persistent {color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
-.mah-persistent-hint {font-size:12px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
 
 [data-slot="sidebar"] { --sidebar-footer-layout: stacked; }
 .mah-account-group, .mah-remote-settings { min-width: 0; padding-block: 6px; }

@@ -1,5 +1,6 @@
 import { isAstra } from './media-catalog.mjs'
 import { sdkEfforts } from './model-efforts.mjs'
+import { delegationBindings } from './ultra-team.mjs'
 
 function supportsUltra(model) {
   return model?.kind === 'text' && model.protocol === 'responses' && model.capabilities?.tools === true
@@ -38,11 +39,11 @@ function delegationTool(ctx, session, original, input) {
   try {
     const runtime = ctx.get('subagents')
     const agent = ctx.get('agents')?.get(input.sessionId)
-    if (!runtime || agent?.session !== session || runtime.resolveMaxDepth() === 0) return
+    if (!runtime || agent?.session !== session) return
+    if (ctx.get('agentTeams')?.isEnabled(agent) !== true) return
     const { running, limit } = runtime.capacityOf(agent)
     if (running >= limit) return
-    for (const [tool, provider] of [['subagent', 'spawn'], ['subagent_fork', 'fork']]) {
-      if (!runtime.getProvider(provider) || ctx.tools.getRegistration(tool, agent)?.guidance?.section !== 'tool:subagent') continue
+    for (const tool of delegationBindings(ctx, agent)) {
       if (offeredNow(tool) && ctx.tools.get(tool, agent)) return `\`${tool}\``
       if (sdk && sdk.includes('```ts\ntools.' + tool + ': (args: ') && ctx.tools.get('run_code', agent)) {
         return `\`tools.${tool}\` inside \`run_code\``

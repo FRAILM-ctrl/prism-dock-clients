@@ -103,7 +103,7 @@ test('a combined video and time request gets both results, errors are passed thr
   const clock=new TaskClock(Date.now()+5000)
   let n=0
   const result=await readRounds(JSON.parse(persistentRequest(body)),async b=>{
-    if(++n===1)return reply([call(1),{type:'video_metadata_call',call_id:'v'}],1)
+    if(++n===1)return reply([call(1),{type:'video_metadata_call',execution:'client',video_id:'video_1',call_id:'v'}],1)
     assert.deepEqual(JSON.parse(b).input.slice(-2).map(x=>x.call_id),['call_1','v'])
     return new Response('provider error',{status:400})
   },async()=>({type:'video_metadata_call_output',call_id:'v'}),clock.signal,clock)

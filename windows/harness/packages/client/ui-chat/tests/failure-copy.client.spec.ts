@@ -21,6 +21,39 @@ describe('failure copy', () => {
     expect(OUTSIDE_TURNS.filter(code => FAILURE_RULES.has(code))).toEqual([])
   })
 
+  it('distinguishes video upload failures from route formatting and does not claim the model saw the video', () => {
+    expect(failureCopy('MEDIA_VIDEO_UPLOAD', 'HTTP 503', inChinese).message).toBe('原视频上传未完成，未自动重传或切换读取方式（HTTP 503）')
+    expect(failureCopy('MEDIA_VIDEO_FORMAT', '', inChinese).message).toContain('当前线路无法解析视频输入格式')
+    expect(failureCopy('MEDIA_TRANSFER_STOPPED', '', inChinese).message).toContain('已停止自动重试')
+  })
+
+  it.each(Object.entries({ zh, en, ja, es, fr, de, ru, pt }))('distinguishes Files failures before opening details in %s', (_locale, dictionary) => {
+    const t = makeTranslate(dictionary)
+    const codes = ['MEDIA_VIDEO_UNSUPPORTED', 'MEDIA_VIDEO_NO_CHANNEL', 'MEDIA_VIDEO_SERVICE', 'MEDIA_VIDEO_SAVE_FAILED',
+      'MEDIA_VIDEO_CHANNEL', 'MEDIA_VIDEO_TRANSPORT', 'MEDIA_VIDEO_AUTH_SERVICE', 'MEDIA_VIDEO_FORBIDDEN',
+      'MEDIA_VIDEO_PROXY', 'MEDIA_VIDEO_ROUTING', 'MEDIA_VIDEO_TIMEOUT', 'MEDIA_VIDEO_INVALID',
+      'MEDIA_VIDEO_FILE', 'MEDIA_VIDEO_ENCODING', 'MEDIA_VIDEO_OFFLINE', 'MEDIA_VIDEO_RECEIPT',
+      'MEDIA_VIDEO_AUTH', 'MEDIA_VIDEO_TOO_LARGE', 'MEDIA_VIDEO_LIMITED', 'MEDIA_VIDEO_EXPIRED']
+    const rows = codes.map(code => failureCopy(code, 'sensitive text (HTTP 503)', t))
+    expect(new Set(rows.map(row => row.message)).size).toBe(codes.length)
+    for (const row of rows) {
+      expect(row.message.match(/HTTP 503/gu)).toHaveLength(1)
+      expect(row.message).not.toContain('message.failure.')
+      expect(JSON.stringify(row)).not.toContain('sensitive')
+    }
+    expect(failureCopy('MEDIA_VIDEO_SERVICE', '', t).message).not.toContain('HTTP')
+    expect(failureCopy('MEDIA_VIDEO_SERVICE', 'HTTP 200', t).message).not.toContain('HTTP')
+    expect(failureCopy('MEDIA_VIDEO_UPLOAD', 'HTTP 400: not a status suffix', t).message).not.toContain('HTTP')
+  })
+
+  it('shows only the cause and observed status, without suggesting a replay of a failed upload', () => {
+    expect(failureCopy('MEDIA_VIDEO_NO_CHANNEL', 'HTTP 503', inChinese).message).toBe('当前模型暂无可用的原视频上传渠道（HTTP 503）')
+    expect(failureCopy('MEDIA_VIDEO_LIMITED', 'HTTP 429', inChinese).message).toBe('原视频上传请求过于频繁，已被限流（HTTP 429）')
+    expect(failureCopy('MEDIA_VIDEO_TIMEOUT', '', inChinese).message).toBe('视频上传或处理超时，未确认上传成功')
+    expect(failureCopy('MEDIA_VIDEO_OFFLINE', '', inChinese).message).toBe('未收到上传响应，请检查网络连接')
+    expect(failureCopy('MEDIA_VIDEO_RECEIPT', '', inChinese).message).toBe('未收到有效的视频上传回执，无法确认结果')
+  })
+
   it('states the cause and the next step', () => {
     expect(failureCopy('MISSING_CREDENTIAL', 'llm-deepseek: no API key', inChinese)).toEqual({
       cause: '尚未配置 API 密钥',

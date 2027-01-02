@@ -41,6 +41,10 @@ export function normalizedModelId(publicId) {
     .replace(/(?:-(?:thinking|\d{8}|\d{4}-\d{2}-\d{2}))+$/, '')
 }
 
+export function isClaudeModel(publicId) {
+  return /^claude(?:-|$)/.test(normalizedModelId(publicId))
+}
+
 function openAiLevels(base) {
   if (/^gpt-6\.3-astra(?:-sale)?$/.test(base)) return full
   if (/^gpt-6(?:\.2-(?:astra|sol)|\.1-(?:terra|sol)|-(?:sol|luna))$/.test(base)) return ['disabled', ...full]

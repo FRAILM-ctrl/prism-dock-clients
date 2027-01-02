@@ -141,6 +141,32 @@ export interface DisplayFailure {
   readonly message: string
 }
 
+// Old desktop builds wrapped a failed Files POST in a local HTTP 400.
+// Correct the display of those turns without rewriting session history.
+function legacyVideoFailure(message: string): DisplayFailure | undefined {
+  if (message.length > 4096 || !message.includes('MEDIA_INPUT_ERROR')) return
+  const json = message.replace(/^(?:[\w.-]+ )?API error \(400\):\s*/u, '')
+  let body: Record<string, unknown> | null
+  try {
+    body = asRecord(JSON.parse(json))
+  } catch {
+    return undefined
+  }
+  const error = asRecord(body?.error) ?? body
+  if (error?.code !== 'MEDIA_INPUT_ERROR' || typeof error.message !== 'string') return
+  const inner = /^整片上传未完成（HTTP ([45]\d{2})），/u.exec(error.message)
+  if (inner) return { code: 'MEDIA_VIDEO_UPLOAD', message: 'HTTP ' + inner[1] }
+  // The old unsupported-route and lost-connection messages had no recorded
+  // inner status. Do not guess one from the wording or the outer status.
+  if (error.message.startsWith('当前线路不支持原视频上传')) return { code: 'MEDIA_VIDEO_UNSUPPORTED', message: '' }
+  if (error.message.startsWith('视频上传结果未知')) return { code: 'MEDIA_VIDEO_OFFLINE', message: '' }
+  if (/^站点(?:未返回有效的视频文件编号|返回的 Gemini 视频引用无效)/u.test(error.message)) {
+    return { code: 'MEDIA_VIDEO_RECEIPT', message: '' }
+  }
+  if (/^(?:先前的)?视频引用已失效/u.test(error.message)) return { code: 'MEDIA_VIDEO_EXPIRED', message: '' }
+  return undefined
+}
+
 /**
  * Convert a durable failure to locale-independent fields safe for Chat.
  * @param failure - Failure preserved by a Session event.
@@ -148,11 +174,22 @@ export interface DisplayFailure {
  */
 export function displayFailure(failure: unknown): DisplayFailure {
   if (failure === null || typeof failure !== 'object') return { message: String(failure) }
-  const record = failure as { code?: unknown; message?: unknown }
+  const record = failure as { code?: unknown; message?: unknown; status?: unknown }
   const code = typeof record.code === 'string' ? record.code : undefined
   // A provider's rejection of a credential may echo it masked or partially preserved.
   // Keep the raw diagnostic in the Session log, but never retain it in UI state.
   if (code === 'AUTH' || code === 'ACCOUNT_TOKEN_INVALID') return { code, message: '' }
+  if ((code === 'INVALID_REQUEST' || code === 'HTTP_400' || code === 'PI_AI_ERROR') &&
+    typeof record.message === 'string' && (record.status === 400 || record.status === undefined)) {
+    const upload = legacyVideoFailure(record.message)
+    if (upload) return upload
+  }
+  // The current adapter carries the observed status separately. Prefer it
+  // to any quoted status or provider details in the recorded text.
+  if ((code?.startsWith('MEDIA_VIDEO_') || code === 'MEDIA_TRANSFER_STOPPED') &&
+    typeof record.status === 'number' && Number.isInteger(record.status) && record.status >= 400 && record.status <= 599) {
+    return { code, message: 'HTTP ' + String(record.status) }
+  }
   return {
     ...(code === undefined ? {} : { code }),
     message: typeof record.message === 'string' ? record.message : JSON.stringify(failure),

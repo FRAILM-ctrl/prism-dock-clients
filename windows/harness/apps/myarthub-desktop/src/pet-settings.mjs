@@ -1,45 +1,45 @@
-import { createElement as h, useState } from 'react'
+import { createElement as h, useId, useState } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 
 export const petCopy = {
   zh:{
-    'pet.title':'桌面宠物','pet.import':'导入角色包','pet.recall':'找回桌宠',
-    'pet.hint':'右键或长按桌宠即可调整形象、动作、位置和大小。',
+    'pet.title':'桌面宠物','pet.recall':'找回桌宠',
+    'pet.hint':'右键或长按桌宠，可更换形象、播放动作或调整位置和大小。',
     'pet.docked':'回到会话后，在输入框上方右键或长按桌宠即可调整。',
-    'pet.files':'选择蓝色大肥鱼的 DSH 角色包，多选 ZIP 可合并去重。也支持 pet.json 或单张 PNG。仅保存在本机。',
+    'pet.error':'无法更新桌宠设置，请重试',
   },
   en:{
-    'pet.title':'Desktop companion','pet.import':'Import pack','pet.recall':'Locate',
-    'pet.hint':'Right-click or hold the companion to change its look, actions, position and size.',
+    'pet.title':'Desktop companion','pet.recall':'Locate',
+    'pet.hint':'Right-click or hold the companion to change its look, actions, position or size.',
     'pet.docked':'In a chat, right-click or hold the companion above the composer to adjust it.',
-    'pet.files':'Choose Blue Fat Fish DSH packs. Select multiple ZIPs to merge actions, or one pet.json or PNG. Local only.',
+    'pet.error':'Could not update the companion settings. Try again.',
   },
 }
 
-/** Setup and recovery only. Everyday controls belong to the companion itself. */
+/** Visibility and recovery only. Character changes stay on the companion. */
 export function PetSettings({t,pet,apply}) {
+  const hint=useId()
   const [busy,pending]=useState(false)
-  const [error,warn]=useState('')
+  const [failed,warn]=useState(false)
   if (!pet) return null
   async function change(command,value) {
     if (busy) return
     pending(true)
-    warn('')
+    warn(false)
     try { await apply(command,value) }
-    catch (err) { warn(err.message.replace(/^Error invoking remote method [^:]+:[^']*': Error: /,'')) }
+    catch (error) { warn(true) }
     finally { pending(false) }
   }
-  const button=(key,command)=>h('button',{type:'button',disabled:busy,
-    onClick:()=>void change(command)},t('pet.'+key))
-  const setup=!pet.installed || (!pet.enabled && pet.warning)
   const docked=pet.mode==='composer'
-  return h('div',{className:'mah-pet-settings'},
+  const message=pet.warning || (failed && t('pet.error'))
+  return h('div',{className:'mah-pet-settings','aria-busy':busy},
     h('div',{className:'mah-pet-row'},
       h('div',null,h('strong',null,t('pet.title')),
-        h('p',null,t(setup?'pet.files':docked?'pet.docked':'pet.hint'))),
+        h('p',{id:hint},t(docked?'pet.docked':'pet.hint'))),
       h('div',{className:'mah-pet-options'},
-        setup?button('import','import'):pet.enabled && !docked && button('recall','recall'),
-        !setup && h(Switch,{checked:!!pet.enabled,label:t('pet.title'),disabled:busy,
+        pet.enabled && !docked && h('button',{type:'button',disabled:busy,
+          onClick:()=>void change('recall')},t('pet.recall')),
+        h(Switch,{checked:!!pet.enabled,label:t('pet.title'),describedBy:hint,disabled:busy || !apply,
           onChange:value=>{void change('enabled',value)}}))),
-    (error || pet.warning) ? h('p',{role:'alert'},error || pet.warning) : null)
+    message ? h('p',{role:'alert'},message) : null)
 }

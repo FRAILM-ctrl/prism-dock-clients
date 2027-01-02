@@ -32,6 +32,20 @@ declare module '@deepseek-ai/cordis' {
 /** Plain options for direct construction or live settings supplied by Cordis. */
 export type TeamServiceConfig = Config | ReturnType<typeof TeamService.Config>
 
+/** Host-only snapshot. Neither ownership nor the revision belongs in the Session log. */
+interface TeamModeSnapshot {
+  readonly enabled: boolean | undefined
+  readonly failure: string | undefined
+  readonly managedBy: string | undefined
+  readonly revision: number
+}
+
+/** Controls for the exact policy write, not a persistent or remote handle. */
+interface StagedTeamMode {
+  flush(): Promise<void>
+  rollback(): Promise<void>
+}
+
 const DEFAULT_MAX_TASKS = 256
 
 /** Configuration keys removed when Team reused subagent creation and messaging. */
@@ -57,6 +71,9 @@ export class TeamService extends TypertRemoteService {
   private projection!: ProjectionHandle<TeamProjectionState>
   private readonly maxTasks: number
   private readonly defaultEnabled: Volatile<boolean>
+  // A restored selection may be manual. Never reconstruct ownership from a
+  // Session id, model choice, log or checkpoint, even when the mode is on.
+  private readonly modes = new WeakMap<Agent, { revision: number; managedBy?: string }>()
   private journal!: TeamJournal
   private tasks!: TeamTaskBoard
 
@@ -80,12 +97,20 @@ export class TeamService extends TypertRemoteService {
     this.projection = await ctx.sessionProjections.register(teamProjectionDefinition)
     this.journal = new TeamJournal(ctx, this.projection)
     this.tasks = new TeamTaskBoard(ctx, this.journal, this.maxTasks)
+    // Every mode write invalidates the last policy, including direct Host writes.
+    ctx.on('session/event', (session, event) => {
+      if (event.type !== 'team/mode') return
+      const agent = ctx.agents.get(session.id)
+      if (agent?.session !== session) return
+      this.modes.set(agent, { revision: (this.modes.get(agent)?.revision ?? 0) + 1 })
+    }, { global: true })
+    // Establish user defaults before Host policies inspect an unselected board.
     ctx.on('agent/created', async ({ agent, source, signal }) => {
       // Child activation ownership is registered after agent/created settles.
       if (source !== 'startup' || agent.session.header.origin === 'subagent') return
       if (!this.defaultEnabled.get() || this.projection.stateOf(agent.session).enabled !== undefined) return
       await this.setEnabled(agent, true, signal)
-    })
+    }, { prepend: true })
   }
 
   /**
@@ -96,6 +121,62 @@ export class TeamService extends TypertRemoteService {
   isEnabled(caller: Agent): boolean {
     const root = this.ctx.subagents.rootOf(caller)
     return this.projection.stateOf(root.session).enabled === true
+  }
+
+  /**
+   * Read a Host-only mode snapshot. An unset mode is distinct from a manual off.
+   * @param agent - exact live root.
+   * @returns selection, projection health and a process-local write revision.
+   */
+  modeOf(agent: Agent): TeamModeSnapshot {
+    if (this.ctx.subagents.rootOf(agent) !== agent) {
+      throw new TeamError('change Team mode from the root Session', 'TEAM_LEAD_REQUIRED')
+    }
+    const { enabled, failure } = this.projection.stateOf(agent.session)
+    const mode = this.modes.get(agent)
+    return { enabled, failure, managedBy: mode?.managedBy, revision: mode?.revision ?? 0 }
+  }
+
+  /** Keep the strict legacy payload. Claim only our own synchronous publication. */
+  private appendMode(agent: Agent, revision: number, enabled: boolean, managedBy: string | undefined): void {
+    agent.session.append('team/mode', { enabled })
+    const written = this.modes.get(agent)
+    if (written?.revision === revision + 1 && managedBy !== undefined) written.managedBy = managedBy
+  }
+
+  /**
+   * Apply a Host policy only while its observed selection is current. An enabled
+   * board may only be released by its owner. A manual selection always takes over.
+   * @param agent - exact live root.
+   * @param revision - revision read before preparing the change.
+   * @param owner - stable Host policy id.
+   * @param enabled - desired mode.
+   * @returns a flush and conditional compensation, or undefined if superseded.
+   */
+  stageMode(agent: Agent, revision: number, owner: string, enabled: boolean): StagedTeamMode | undefined {
+    const before = this.modeOf(agent)
+    if (!owner || revision !== before.revision || (before.enabled === true) === enabled
+      || (!enabled && before.managedBy !== owner)) return
+    this.appendMode(agent, revision, enabled, owner)
+    const flush = async () => {
+      if (!await this.ctx.sessions.flush(agent.session)) {
+        throw new TeamError('Team mode persistence was not confirmed', 'TEAM_MODE_PERSISTENCE_UNCONFIRMED')
+      }
+    }
+    return {
+      flush,
+      rollback: async () => {
+        if (this.modes.get(agent)?.revision !== revision + 1) return
+        if (this.ctx.agents.get(agent.id) !== agent) {
+          throw new TeamError('Team root closed before recovery', 'TEAM_MODE_PERSISTENCE_UNCONFIRMED')
+        }
+        const current = this.modeOf(agent)
+        if (current.enabled !== enabled || current.managedBy !== owner) return
+        // A compensated first activation is retryable, not a manual off.
+        this.appendMode(agent, current.revision, before.enabled === true, before.enabled === undefined ? owner : before.managedBy)
+        await flush()
+      },
+    }
   }
 
   /**
@@ -112,11 +193,12 @@ export class TeamService extends TypertRemoteService {
    */
   @Remote
   async setEnabled(agent: Agent, enabled: boolean, signal?: AbortSignal): Promise<void> {
-    const root = this.ctx.subagents.rootOf(agent)
-    if (root !== agent) throw new TeamError('change Team mode from the root Session', 'TEAM_LEAD_REQUIRED')
+    const before = this.modeOf(agent)
     signal?.throwIfAborted()
-    if (this.isEnabled(root) !== enabled) root.session.append('team/mode', { enabled })
-    await this.ctx.sessions.flush(root.session)
+    if (before.enabled !== enabled) agent.session.append('team/mode', { enabled })
+    // A repeated manual choice also takes over, without a duplicate event.
+    else this.modes.set(agent, { revision: before.revision + 1 })
+    await this.ctx.sessions.flush(agent.session)
   }
 
   /**

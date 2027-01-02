@@ -49,7 +49,7 @@ test('metadata and clip calls can arrive only in the final snapshot after text',
   assert.equal(await final.text(),result)
 })
 test('failed, incomplete and truncated streams never dispatch a video continuation',async()=>{
-  for(const terminal of ['response.failed','response.incomplete','error',undefined]){
+  for(const terminal of ['response.failed','response.incomplete','response.cancelled','error',undefined]){
     const raw=events(text,added(read))+(terminal?events({type:terminal,response:{output:[read]}}):'')
     let calls=0
     const final=await readRounds({input:[]},async()=>{calls++;return fragmented(raw)},assert.fail,new AbortController().signal)
@@ -85,4 +85,28 @@ test('mixed local and ordinary tools fail before executing either',async()=>{
   const fn={type:'function_call',call_id:'tool'}
   const raw=events(added(fn),completed([fn,read]))
   await assert.rejects(readRounds({input:[]},async()=>fragmented(raw),assert.fail,new AbortController().signal),/同一轮/)
+})
+
+
+test('a completed snapshot containing an error or a failed status cannot authorize a read', async()=>{
+  for (const payload of [{status:'failed'}, {status:'incomplete'}, {status:'cancelled'}, {error:{code:'fixture'}}]) {
+    const data={status:'completed',output:[read],...payload}
+    for (const wire of [Response.json(data),fragmented(events(added(read),{type:'response.completed',response:data}))]) {
+      let sent=0
+      const final=await readRounds({input:[]},async()=>{sent++;return wire},assert.fail,new AbortController().signal)
+      assert.equal(sent,1)
+      await final.text()
+    }
+  }
+})
+
+test('invalid or non-client calls in a fragmented stream stop the batch before the first answer', async()=>{
+  for(const patch of [{execution:'server'},{execution:undefined},{type:'video_read_call_output'},
+    {type:'unknown_call'},{type:'video_metadata_call',status:'failed'},{file_id:'file-old'}]){
+    let sent=0
+    const invalid={...read,call_id:'other',...patch}
+    const wire=fragmented(events(added(read),added(invalid),completed([read,invalid])))
+    await assert.rejects(readRounds({input:[]},async()=>{sent++;return wire},assert.fail,new AbortController().signal),/视频|工具/)
+    assert.equal(sent,1)
+  }
 })

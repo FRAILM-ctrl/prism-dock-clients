@@ -5,7 +5,7 @@
 .mah-pet-row { display:flex; gap:8px; align-items:center; justify-content:space-between; }
 .mah-pet-row > :first-child { min-width:0; overflow-wrap:anywhere; }
 .mah-pet-row > :last-child { flex-shrink:0; }
-.mah-pet-settings strong { font-weight:550; }
+.mah-pet-settings strong { font-weight:500; }
 .mah-pet-settings p { margin:3px 0 0; color:var(--dsw-alias-label-secondary); font-size:12px; overflow-wrap:anywhere; }
 .mah-pet-options { display:flex; align-items:center; justify-content:flex-end; gap:10px; max-width:100%; }
 .mah-pet-settings [role=alert] { margin-top:6px; color:var(--dsw-alias-label-primary); }

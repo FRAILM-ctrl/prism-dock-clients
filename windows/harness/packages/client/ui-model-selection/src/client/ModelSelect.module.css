@@ -277,10 +277,33 @@
   --radius: calc(var(--diameter) / 2);
   --travel: calc(var(--diameter) + 8px);
   --join: var(--reach);
-  --pull: calc(19px * var(--join));
+  --pull: calc(var(--travel) * 0.3 * var(--join));
 }
 
-.controls[data-persistent]::before,
+.controls:has(.slider) {
+  touch-action: none;
+}
+
+.controls[data-persistent] {
+  --pull: var(--travel);
+}
+
+.controls::before {
+  content: '';
+  pointer-events: none;
+  opacity: 0;
+}
+
+.controls[data-link]::before {
+  opacity: calc(var(--join) * 0.4);
+}
+
+.controls[data-charging]::before,
+.controls[data-persistent]::before {
+  opacity: 1;
+}
+
+.controls::before,
 .slider::before,
 .fill {
   position: absolute;
@@ -290,8 +313,7 @@
   corner-shape: round;
 }
 
-.controls[data-persistent]::before {
-  content: '';
+.controls::before {
   inset-inline: 0;
   z-index: -1;
   background: var(--glint),
@@ -316,8 +338,10 @@
   background: var(--dsw-alias-border-l3);
 }
 
-.controls[data-persistent] .slider::before {
-  background: transparent;
+.controls[data-charging] .slider::before,
+.controls[data-persistent] .slider::before,
+.controls[data-persistent] .fill {
+  opacity: 0;
 }
 
 .fill {
@@ -335,18 +359,27 @@
   filter: saturate(1.4);
 }
 
-.controls[data-link] .fill {
+.controls[data-link] .fill,
+.controls[data-persistent] .fill {
   margin-right: calc(-1 * var(--pull));
 }
 
-/* A finite glint travels inside the fill. Static dust remains when motion is disabled. */
+.controls[data-link] .fill {
+  opacity: calc(1 - var(--join) * 0.28);
+}
+
+.controls[data-charging] .fill {
+  opacity: 0.08;
+}
+
+/* Keep the starlight inside the track, never on the handle or its rim. */
 .controls[data-persistent]::after,
 .fill[data-ultra]::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  corner-shape: round;
+  corner-shape: inherit;
   pointer-events: none;
   background:
     radial-gradient(circle at 12% 32%, var(--paper) 1px, transparent 1.6px),
@@ -422,23 +455,7 @@
   --zoom: 1.15;
 }
 
-.thumb[data-ultra]::after {
-  content: '';
-  position: absolute;
-  inset: -5px;
-  background:
-    radial-gradient(circle at 30% 9%, var(--violet) 1.4px, transparent 2px),
-    radial-gradient(circle at 54% 5%, var(--indigo) 1px, transparent 1.5px),
-    radial-gradient(circle at 79% 15%, var(--violet) 1.7px, transparent 2.2px),
-    radial-gradient(circle at 93% 38%, var(--indigo) 1px, transparent 1.5px),
-    radial-gradient(circle at 87% 78%, var(--violet) 1.2px, transparent 1.8px),
-    radial-gradient(circle at 60% 94%, var(--indigo) 1.6px, transparent 2px),
-    radial-gradient(circle at 32% 91%, var(--violet) 1.1px, transparent 1.7px);
-  opacity: 0.72;
-}
-
 .controls[data-persistent] .thumb {
-  transform: translate(calc(-50% + var(--travel)), -50%);
   box-shadow: none;
 }
 
@@ -454,7 +471,7 @@
 }
 
 .controls[data-link] .bridge {
-  transform: translateY(-50%) scale(calc(1 - var(--join) * 0.48), calc(0.72 + var(--join) * 0.28));
+  transform: translateY(-50%) scale(calc(1 - var(--join) * 0.3), calc(0.72 + var(--join) * 0.28));
   opacity: min(1, var(--join) * 3);
 }
 
@@ -590,7 +607,7 @@
 
   .controls[data-persistent]::after,
   .fill[data-ultra]::after {
-    animation: stardust 1.8s ease-out;
+    animation: stardust 2.6s ease-in-out infinite alternate;
   }
 
   .controls[data-persistent]::before,
@@ -606,29 +623,50 @@
     animation: sweep 480ms ease-out;
   }
 
-  .thumb[data-ultra]::after {
-    animation: scatter 720ms ease-out;
+  /* Fade across two tracks so the same thumb can travel in both directions. */
+  .controls::before,
+  .slider::before,
+  .tick::before,
+  .infinity,
+  .fill {
+    transition: opacity 200ms ease-out, color 180ms ease-out, box-shadow 140ms ease-out;
+  }
+
+  .controls[data-charging]::before,
+  .controls[data-charging] .fill {
+    transition-duration: var(--hold-time);
   }
 
   /* Never interpolate the finger position. Only snap after release. */
   .controls:not([data-dragging]) .fill {
-    transition: right 140ms ease-out, margin-right 140ms ease-out;
+    transition: right 140ms ease-out, margin-right 210ms ease-out, opacity 200ms ease-out;
   }
 
   .thumb {
-    transition: left 140ms ease-out, transform 140ms ease-out;
+    transition: left 140ms ease-out, transform 230ms cubic-bezier(0.2, 0.75, 0.25, 1);
   }
 
   .controls[data-dragging] .thumb {
-    transition: transform 90ms ease-out;
+    transition: transform 110ms ease-out;
+  }
+
+  /* Thumb, color edge and connecting neck must move in lockstep. */
+  .controls[data-charging] .thumb,
+  .controls[data-charging] .fill,
+  .controls[data-charging] .bridge {
+    animation: dock var(--hold-time) cubic-bezier(0.24, 0.55, 0.34, 1) both;
+  }
+
+  .controls[data-charging] .fill {
+    animation-name: extend;
+  }
+
+  .controls[data-charging] .bridge {
+    animation-name: pull;
   }
 
   .bridge {
     transition: transform 150ms ease-out, opacity 120ms ease-out;
-  }
-
-  .controls[data-dragging][data-persistent] .bridge {
-    animation: merge 170ms ease-out both;
   }
 }
 
@@ -654,20 +692,26 @@
   to { background-position-x: 0; }
 }
 
-@keyframes scatter {
-  from { transform: scale(0.75) rotate(-24deg); opacity: 0; }
-  45% { transform: scale(1.23) rotate(-8deg); opacity: 1; }
-}
-
 @keyframes stardust {
   from { background-position-x: -16px, 15px, -8px, 14px, -6px; opacity: 0.3; }
   35% { opacity: 0.85; }
   to { background-position-x: 0, 0, 0, 0, 0; }
 }
 
-@keyframes merge {
-  from { transform: translateY(-50%) scaleX(0.52); opacity: 1; }
-  to { transform: translateY(-50%) scaleX(0); opacity: 0; }
+/* Carry the edge of the gradient with the handle, including the switch gap. */
+@keyframes extend {
+  from { margin-right: calc(-1 * var(--pull)); }
+  to { margin-right: calc(-1 * var(--travel)); }
+}
+
+@keyframes dock {
+  from { transform: translate(calc(-50% + var(--pull)), -50%) scale(1.15); }
+  to { transform: translate(calc(-50% + var(--travel)), -50%); }
+}
+
+@keyframes pull {
+  from { transform: translateY(-50%) scale(0.7, 0.86); opacity: 1; }
+  to { transform: translateY(-50%) scale(0, 1); opacity: 0; }
 }
 
 /* Fallbacks keep the card inside the window: above or below the trigger on its

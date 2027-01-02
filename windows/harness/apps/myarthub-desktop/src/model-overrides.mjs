@@ -1,5 +1,6 @@
 import { readFile, writeFile, rename } from 'node:fs/promises'
 import { contentSchema, checksum } from './config.mjs'
+import { isClaudeModel } from './model-efforts.mjs'
 
 const object = x => !!x && typeof x === 'object' && !Array.isArray(x)
 const equal = (a,b) => Object.is(a,b) || (a !== undefined && b !== undefined && checksum(a) === checksum(b))
@@ -69,19 +70,39 @@ export class ModelOverrides {
   }
   resolve(base) {
     const value=this.saved ? rebase(this.saved.base,this.saved.local,base) : base
-    try { return this.check(value) }
+    try { return this.check(value, base) }
     catch(e) {
       if(!this.saved) throw e
-      return {...this.check(this.saved.local),conflict:true}
+      return {...this.check(this.saved.local, base),conflict:true}
     }
   }
-  check(value) { const result=parsedConfig(value);this.verify(result.active);return result }
+  check(value, base) {
+    const result = parsedConfig(base ? siteRoutes(value, base, this.saved?.base) : value)
+    this.verify(result.active)
+    return result
+  }
   async save(base, value) {
-    const result=this.check(value ?? base)
+    const result=this.check(value ?? base, base)
     const saved=value===null ? null : {base,local:result.content}
     await writeFile(this.path+'.new',JSON.stringify(saved??{}),{mode:0o600})
     await rename(this.path+'.new',this.path)
     this.saved=saved
     return result
   }
+}
+
+// A renamed entry can survive a three-way merge even after the site withdraws
+// the route. Keep the saved edits intact for a later refresh, but don't offer it.
+function siteRoutes(value, base, previous) {
+  const claudeIds = content => new Set(content.models
+    .filter(m => m.kind === 'text' && isClaudeModel(m.publicId)).map(m => m.publicId))
+  const site = claudeIds(base)
+  const withdrawn = previous && claudeIds(previous).difference(site)
+  if (!site.size && !withdrawn?.size) return value
+  const defaults = withdrawn?.has(value.defaults.text) ? { ...value.defaults, text: base.defaults.text } : value.defaults
+  // Only exact site IDs are upgraded, including before the first cache refresh.
+  const models = value.models
+    .filter(m => m.kind !== 'text' || !withdrawn?.has(m.publicId))
+    .map(m => m.kind === 'text' && site.has(m.publicId) ? { ...m, protocol: 'messages' } : m)
+  return { ...value, defaults, models }
 }

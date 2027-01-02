@@ -3,8 +3,8 @@ import test from 'node:test'
 import { siteCatalog, catalogRelease, needsCatalogUpgrade } from '../src/prism-catalog.mjs'
 import { supportsPersistent } from '../src/persistent.mjs'
 import { canReadVideo } from '../src/video-input.mjs'
-import { astraFileRoute } from '../src/media-catalog.mjs'
-import { astraDraftRestriction } from '../src/media-files.mjs'
+import { isGptVideoModel, hostedGeminiModel } from '../src/media-catalog.mjs'
+import { mediaKind } from '../src/media-files.mjs'
 import { rebase } from '../src/model-overrides.mjs'
 import { enforceTokenBudget, InputLimitError } from '../src/request-tokens.mjs'
 
@@ -101,20 +101,26 @@ test('output-only metadata neither denies image input nor grants it to text mode
   }
 })
 
-test('draft restrictions distinguish local-only Astra aliases from other video protocols', () => {
-  const draft=(protocol,id,...files)=>astraDraftRestriction(astraFileRoute(protocol,id),files.map(file=>({file})))
-  const mp4={name:'clip.MP4',size:64*1024**2}, mov={name:'clip.mov',size:1}
-  for (const id of ['gpt-6.3-astra',sale,'gpt-6.3-astra@enterprise']) {
-    assert.equal(draft('responses',id,mp4),undefined)
-    assert.equal(draft('responses',id,{...mp4,size:mp4.size+1}),'media.limit')
-    assert.equal(draft('responses',id,mp4,mov),'media.limit')
-    assert.equal(draft('responses',id,mp4,{name:'sound.webm',type:'audio/webm',size:1}),undefined)
+test('GPT video requires Responses even with explicit or locally overridden capabilities', () => {
+  for (const id of ['gpt-6.3-astra',sale,'gpt-6.3-astra@enterprise','gpt-6.3-astra-sale','openai/gpt-6.3-astra',
+    'GPT-6.3-ASTRA','models/gpt-6.3-astra-2026-12-01','gpt-5','gpt-6.2-astra@max']) {
+    assert.equal(isGptVideoModel(id),true)
+    assert.equal(hostedGeminiModel(id),false)
+    for(const protocol of ['responses','chat','messages','gemini']){
+      assert.equal(canReadVideo({publicId:id,protocol,capabilities:{video:true}}),protocol==='responses')
+      assert.equal(canReadVideo({publicId:id,protocol,capabilities:{video:false}}),false)
+    }
   }
-  assert.equal(draft('responses','gpt-6.3-astra-sale',mp4),'media.localRoute')
-  assert.equal(draft('responses','openai/gpt-6.3-astra',mov),'media.localRoute')
-  assert.equal(draft('chat','qwen3-vl-plus',mov),undefined)
-  assert.equal(draft('responses','mimo-v2.6-pro',mov),undefined)
-  assert.equal(draft('gemini','gemini-2.5-pro',mov),undefined)
+  assert.equal(inputs(route('gpt-5',['openai'],{video_input:true}))[2],false)
+  assert.equal(hostedGeminiModel('gemini-2.5-pro@ultra'),true)
+  for(const id of ['qwen3-vl-plus','mimo-v2.6-pro','gemini-2.5-pro'])assert.equal(isGptVideoModel(id),false)
+})
+
+test('the media handler distinguishes audio containers and all locally readable video extensions', () => {
+  assert.equal(mediaKind('sound.webm', 'audio/webm'), 'audio')
+  assert.equal(mediaKind('sound.mp4', 'audio/mp4'), 'audio')
+  for (const ext of ['MP4','webm','mov','mkv','m4v']) assert.equal(mediaKind('clip.'+ext),'video')
+  assert.equal(mediaKind('clip.txt'),undefined)
 })
 
 test('one v6 catalog refresh restores inputs without overwriting local edits', () => {

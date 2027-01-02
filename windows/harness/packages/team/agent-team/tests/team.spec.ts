@@ -174,6 +174,36 @@ describe('Tree-owned task boards', () => {
     expect(ctx.sessions.get(id)).toBeUndefined()
   })
 
+  it('lets repeated manual requests take ownership and invalidate stale policy changes', async () => {
+    const { ctx, lead } = await setup([], {}, false)
+    const teams = ctx.agentTeams
+    const first = teams.modeOf(lead)
+    await teams.setEnabled(lead, false)
+    expect(teams.stageMode(lead, first.revision, 'policy', true)).toBeUndefined()
+    const stage = teams.stageMode(lead, teams.modeOf(lead).revision, 'policy', true)!
+    await stage.flush()
+    expect(teams.modeOf(lead)).toMatchObject({ enabled: true, managedBy: 'policy' })
+    expect(durable(lead)).not.toHaveProperty('managedBy')
+    expect(teams.stageMode(lead, teams.modeOf(lead).revision, 'other', false)).toBeUndefined()
+    await teams.setEnabled(lead, true)
+    await stage.rollback()
+    expect(teams.stageMode(lead, teams.modeOf(lead).revision, 'policy', false)).toBeUndefined()
+    expect(durable(lead).enabled).toBe(true)
+    const modes = (await lead.session.readEvents()).filter(e => e.type === 'team/mode')
+    expect(modes.map(e => e.data)).toStrictEqual([{ enabled: false }, { enabled: true }])
+  })
+
+  it('drops live ownership after a plain legacy mode write even for the same value', async () => {
+    const { ctx, lead } = await setup([], {}, false)
+    const teams = ctx.agentTeams
+    const stage = teams.stageMode(lead, teams.modeOf(lead).revision, 'policy', true)!
+    await stage.flush()
+    lead.session.append('team/mode', { enabled: true })
+    await stage.rollback()
+    expect(teams.modeOf(lead)).toMatchObject({ enabled: true, managedBy: undefined })
+    expect(teams.stageMode(lead, teams.modeOf(lead).revision, 'policy', false)).toBeUndefined()
+  })
+
   it('does not register a Team slash command', async () => {
     const { ctx, lead } = await setup([], {}, false)
     await ctx.use(Commands)

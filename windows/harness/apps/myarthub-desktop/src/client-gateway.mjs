@@ -1,6 +1,7 @@
 /** Site-only traffic enters through a separate ingress. There is deliberately
  * no retry on the public platform paths, including for user-supplied keys. */
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
+import { hostedGeminiModel } from './media-catalog.mjs'
 import { siteOrigin } from './prism-site.mjs'
 
 const prefix = '/client-gateway/windows'
@@ -71,9 +72,23 @@ export function gatewayFetch(account, transport) {
     const url = new URL(input)
     if (url.origin !== siteOrigin(account.origin) || url.username || url.password || url.hash ||
         !/^\/(?:v1(?:beta)?|api)\//.test(url.pathname)) throw new Error('站点地址与登录授权不一致')
-    url.pathname = prefix + url.pathname
     const headers = new Headers(options.headers)
     const method = (options.method ?? 'GET').toUpperCase()
+    // A Files grant can only accompany native Gemini. Apply this before
+    // selecting either the manual-key or device authorization transport.
+    const videoFile = headers.get('x-prism-video-file')
+    if (videoFile !== null && !/^files\/[a-zA-Z0-9_-]{1,128}$/.test(videoFile)) {
+      throw new Error('视频文件引用无效')
+    }
+    if (/^\/v1\/files(?:\/|$)/i.test(url.pathname)) {
+      if (url.pathname !== '/v1/files' || url.search || method !== 'POST' || !hostedGeminiModel(headers.get('x-prism-video-model'))) {
+        throw new Error('该线路不支持视频文件上传')
+      }
+    } else if (headers.has('x-prism-video-model') ||
+        (videoFile !== null && !hostedGeminiModel(/^\/v1beta\/models\/([^:]+):(?:streamGenerateContent|generateContent)$/.exec(url.pathname)?.[1]))) {
+      throw new Error('当前线路不接受视频文件引用')
+    }
+    url.pathname = prefix + url.pathname
     for (const name of ['cookie', 'dpop', 'x-prism-client-grant', 'x-api-key', 'x-goog-api-key']) headers.delete(name)
     if (headers.get('authorization') !== 'Bearer ' + account.credential) throw new Error('站点授权已更新，请重试')
     if (account.devicePrivate) {

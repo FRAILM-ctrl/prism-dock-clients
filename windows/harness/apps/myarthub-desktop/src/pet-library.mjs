@@ -20,7 +20,11 @@ export function mergeActions(target,incoming) {
   }
 }
 
-function validate(kind,data) {
+/**
+ * @param {string} kind Media kind from the companion index.
+ * @param {Buffer} data One decompressed block from a library or bundled ZIP.
+ */
+export function validatePetMedia(kind,data) {
   if (!valid(data.length,limits[kind])) throw bad()
   if (kind==='frames') {
     if (data.length<33 || data.subarray(0,16).toString('hex')!=='89504e470d0a1a0a0000000d49484452' ||
@@ -55,7 +59,7 @@ function fromIndex(path,index,end) {
   async function load(file,id,kind) {
     const data=await readBlock(file,...entry(id,kind))
     if (hash(data)!==id) throw bad()
-    validate(kind,data)
+    validatePetMedia(kind,data)
     return data
   }
   const actions=new Map()
@@ -108,7 +112,7 @@ export async function stageLibrary(destination,grid,actions,encodeGrid) {
   const index={poses,blocks}
   let offset=magic.length, count=0
   const block=async(kind,bytes)=>{
-    validate(kind,bytes)
+    validatePetMedia(kind,bytes)
     const id=hash(bytes)
     if (!blocks[id]) {
       if (++count>4096 || offset+bytes.length>budget) throw bad()

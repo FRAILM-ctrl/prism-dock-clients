@@ -10,6 +10,8 @@ interface FailureRule {
   readonly action?: NameAfter<'message.failureAction.'>
   /** Whether the recorded diagnostic names facts that the localized copy leaves out. */
   readonly diagnostic: boolean
+  /** Media failures carry their sanitized HTTP status in the durable diagnostic. */
+  readonly mediaStatus?: boolean
 }
 
 const internal: FailureRule = { cause: 'internal', action: 'report', diagnostic: true }
@@ -50,6 +52,29 @@ export const FAILURE_RULES: ReadonlyMap<string, FailureRule> = new Map(Object.en
   CONTENT_REFUSED: { cause: 'contentRefused', action: 'editMessage', diagnostic: true },
   UNSUPPORTED_CONTENT: { cause: 'unsupportedContent', action: 'chooseModel', diagnostic: true },
   FILES_API: { cause: 'filesApi', action: 'resend', diagnostic: true },
+  MEDIA_VIDEO_FORMAT: { cause: 'videoRouteFormat', action: 'chooseModel', diagnostic: true, mediaStatus: true },
+  MEDIA_VIDEO_UPLOAD: { cause: 'videoUpload', diagnostic: true, mediaStatus: true },
+  MEDIA_VIDEO_UNSUPPORTED: { cause: 'videoUnsupported', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_NO_CHANNEL: { cause: 'videoNoChannel', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_SERVICE: { cause: 'videoService', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_CHANNEL: { cause: 'videoChannel', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_TRANSPORT: { cause: 'videoTransport', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_AUTH_SERVICE: { cause: 'videoAuthService', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_FORBIDDEN: { cause: 'videoForbidden', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_PROXY: { cause: 'videoProxy', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_ROUTING: { cause: 'videoRouting', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_TIMEOUT: { cause: 'videoTimeout', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_INVALID: { cause: 'videoInvalid', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_FILE: { cause: 'videoFile', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_ENCODING: { cause: 'videoEncoding', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_OFFLINE: { cause: 'videoOffline', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_RECEIPT: { cause: 'videoReceipt', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_SAVE_FAILED: { cause: 'videoSaveFailed', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_AUTH: { cause: 'videoAuthorization', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_TOO_LARGE: { cause: 'videoTooLarge', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_LIMITED: { cause: 'videoLimited', diagnostic: false, mediaStatus: true },
+  MEDIA_VIDEO_EXPIRED: { cause: 'videoExpired', diagnostic: false, mediaStatus: true },
+  MEDIA_TRANSFER_STOPPED: { cause: 'mediaStopped', diagnostic: true, mediaStatus: true },
   IMAGE_OFFLOAD_REQUIRED: { cause: 'tooManyImages', action: 'fewerImages', diagnostic: false },
   INVALID_REQUEST: { cause: 'invalidRequest', action: 'chooseModelOrNewSession', diagnostic: true },
 
@@ -91,11 +116,18 @@ export interface FailureCopy {
 export function failureCopy(code: string | undefined, diagnostic: string, t: TranslateNS<'chat'>): FailureCopy {
   const status = /^HTTP_(\d+)$/u.exec(code ?? '')?.[1]
   const rule = status === undefined ? FAILURE_RULES.get(code ?? '') ?? internal : httpStatusRule
-  const cause = t(`message.failure.${rule.cause}`, { status })
+  const label = t(`message.failure.${rule.cause}`, { status })
+  // The chat projection emits a standalone status. Older diagnostics
+  // include it as a suffix. Never scan arbitrary provider text for a number.
+  const suffix = rule.mediaStatus
+    ? /(?:^HTTP ([45]\d{2})| \(HTTP ([45]\d{2})\))$/u.exec(diagnostic)
+    : undefined
+  const cause = suffix ? t('message.failureWithStatus', { cause: label, status: suffix[1] ?? suffix[2] }) : label
+  const detail = suffix ? diagnostic.slice(0, suffix.index) : diagnostic
   return {
     cause,
     message: rule.action === undefined
       ? cause : t('message.failureWithAction', { cause, action: t(`message.failureAction.${rule.action}`) }),
-    ...rule.diagnostic && diagnostic !== '' ? { diagnostic } : {},
+    ...rule.diagnostic && detail !== '' ? { diagnostic: detail } : {},
   }
 }

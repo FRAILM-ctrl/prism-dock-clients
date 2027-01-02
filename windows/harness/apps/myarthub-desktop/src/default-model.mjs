@@ -3,6 +3,7 @@ import { Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { AgentDefaultModelConfig } from '@deepseek-ai/dsh-agent-default-model'
 import { initialization, nativeRequest, onConfig, onDefaultPolicy } from './bridge.mjs'
+import { isClaudeModel } from './model-efforts.mjs'
 
 /** Official defaults follow releases until the user explicitly saves a personal default. */
 export default class MyArtHubDefaultModel extends AgentDefaultModelConfig {
@@ -36,11 +37,19 @@ export default class MyArtHubDefaultModel extends AgentDefaultModelConfig {
     const model = content.models.find(model => model.kind === 'text' && model.publicId === content.defaults.text)
     if (!model) throw new Error('官方默认文本模型缺失')
     this.official = { provider: 'myarthub-' + model.protocol, model: model.publicId }
+    this.claudeMessages = new Set(content.models
+      .filter(m => m.kind === 'text' && m.protocol === 'messages' && isClaudeModel(m.publicId))
+      .map(m => m.publicId))
   }
   currentSelection() {
     if (!this.initialized) throw new Error('Prism Dock model selection is not initialized')
-    return this.manual && this.profileConfig.provider.get() && this.profileConfig.model.get()
-      ? super.currentSelection() : { ...this.official }
+    if (!this.manual || !this.profileConfig.provider.get() || !this.profileConfig.model.get()) return { ...this.official }
+    const saved = super.currentSelection()
+    // Resolve stale Prism defaults against the exact advertised ID without rewriting the user's profile.
+    if (['myarthub-chat', 'myarthub-responses'].includes(saved.provider) && this.claudeMessages.has(saved.model)) {
+      return { ...saved, provider: 'myarthub-messages' }
+    }
+    return saved
   }
   setManual(manual) {
     if (this.manual === manual) return

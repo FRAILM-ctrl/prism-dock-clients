@@ -1,4 +1,4 @@
-import { endpointProtocols, readEffortHints } from './model-efforts.mjs'
+import { endpointProtocols, isClaudeModel, protocolRows, readEffortHints } from './model-efforts.mjs'
 import { catalogLimits } from './token-catalog.mjs'
 import { checksum, contentSchema } from './config.mjs'
 import { catalogModelId, geminiModelId } from './inference-route.mjs'
@@ -14,6 +14,8 @@ export class EmptyCatalogError extends Error {
 
 function protocolFor(id, types, entries) {
   const offered = endpointProtocols(types)
+  // Sparse site listings lack endpoint metadata. An explicit list is authoritative.
+  if (isClaudeModel(id)) return !types.size || offered.has('messages') ? 'messages' : undefined
   if (offered.has('gemini') && /^gemini-/i.test(id) && geminiModelId.test(id)) return 'gemini'
   if (isAstra(id) || offered.has('responses')) return 'responses'
   if (offered.has('messages') && offered.has('chat')) {
@@ -71,23 +73,29 @@ export function siteCatalog(payload) {
     const protocol = protocolFor(publicId, types, entries)
     if (!protocol) continue
     const adapter = catalogLimits(entries, protocol, publicId)
-    const capabilities = modelFlags(entries, protocol, publicId)
+    const capabilityRows = isClaudeModel(publicId) ? protocolRows(entries, protocol) : entries
+    const capabilities = modelFlags(capabilityRows, protocol, publicId)
     readEffortHints(entries, capabilities, protocol)
     models.push({ kind: 'text', publicId, name: publicId.slice(0,120), protocol,
       adapter, capabilities })
   }
   if (!rows.size) throw new Error('站点返回了模型，但无法识别目录格式，请更新客户端或联系站点。')
+  if (!models.length && [...rows.keys()].some(isClaudeModel)) throw new Error('当前线路未开放 Claude 的 Anthropic Messages 协议，请更换线路。')
   if (!models.length) throw new Error('当前目录没有支持的对话模型，请确认所选线路支持对话。')
   const text = models.find(m => m.publicId === astra)?.publicId ??
     models.find(m => m.publicId === astra + '@sale')?.publicId ?? models[0].publicId
   return contentSchema.parse({ schemaVersion: 1, minimumClientVersion, defaults: { text }, models })
 }
 
-const catalogNote = 'Prism Dock /v1/models v7'
+const catalogNote = 'Prism Dock /v1/models v8'
 
 // v6 stored missing image declarations as denials. Re-read the site once;
 // a stale false cannot be distinguished from an explicit denial offline.
 export function needsCatalogUpgrade(release) {
+  // v7 may have cached OpenAI-specific limits and effort hints for Claude.
+  if (release?.note === 'Prism Dock /v1/models v7') {
+    return release.content?.models?.some(m => m.kind === 'text' && m.protocol !== 'messages' && isClaudeModel(m.publicId)) ?? false
+  }
   return /^Prism Dock \/v1\/models(?: v[2-6])?$/.test(release?.note ?? '')
 }
 

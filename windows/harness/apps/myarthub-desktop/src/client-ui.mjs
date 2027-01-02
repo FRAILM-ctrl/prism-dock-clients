@@ -4,7 +4,6 @@ import { UsageView } from './usage-view.mjs'
 import { UsageIcon } from './usage-figures.mjs'
 import { usageCopy } from './usage-copy.mjs'
 import usageStyles from './usage.css'
-import { astraDraftRestriction, mediaKind } from './media-files.mjs'
 import { showModelEditor } from './model-editor.mjs'
 import { installTokenMenu } from './token-limit-dialog.mjs'
 import { installSoftwareUpdate } from './update-ui.mjs'
@@ -28,20 +27,6 @@ const copy = {
   en: { account: 'Prism Dock account', models: 'Update model configuration', recommended: 'Restore official defaults', logout: 'Sign out', images: 'Images', videos: 'Video', canvas: 'Library', opening: 'Opening the default browser…', opened: 'Opened in the default browser', openFailed: 'Could not open the default browser. Try again later.', back: 'Back to chat', retry: 'Retry', light: 'Switch to warm ivory', dark: 'Switch to black', version: 'Official model configuration', seconds: 's', elapsed: 'Duration', waiting: 'Waiting', 'image.pending': 'Preparing image generation', 'image.failed': 'Image task needs review', 'image.result': 'Prism Dock image result', 'image.alt': 'Generated image', 'image.saved': 'Reading the original task and images…', 'image.video': 'Open video studio', 'image.canvas': 'Open library', 'image.retry': 'Check original task', 'image.query.failed': 'Could not check the original operation. Try again later.', 'image.upload.retry': 'Check original upload', 'image.save': 'Save locally', 'image.save.pending': 'Saving image', 'image.save.saved': 'Image saved', 'image.save.cancelled': 'Save cancelled', 'image.save.failed': 'Could not save image', 'stage.accepted': 'Accepted', 'stage.submitting': 'Submitting', 'stage.submitted': 'Submitted', 'stage.queued': 'Queued', 'stage.running': 'Generating', 'stage.copying': 'Saving assets', 'stage.succeeded': 'Completed', 'stage.failed': 'Incomplete', 'stage.unknown': 'Result unknown; not resubmitted', 'stage.upload-unknown': 'Upload result unknown; edit not submitted', 'stage.uploaded': 'Source uploaded; edit not submitted', 'stage.not-submitted': 'Image task not submitted' },
 }
 Object.assign(copy.zh, { updates: '检查 Prism Dock 更新', 'stage.partial': '部分完成', 'stage.cancelled': '已取消', 'stage.preparing': '正在准备', 'image.preview.unavailable': '预览暂不可用，可下载原图', 'image.download': '下载图片', 'image.choice': '图片 {number}', 'image.limit': IMAGE_BATCH_LIMIT_NOTICE })
-Object.assign(copy.zh, {
-  'media.audio': '音频输入', 'media.video': '视频输入', 'media.wait': '正在读取模型能力',
-  'media.original': '原视频', 'media.local': '仅本地按需读取', 'media.limit': '原片需为不超过 64 MiB 的 MP4',
-  'media.localRoute': '此线路仅支持本地按需读取',
-  'media.unsupported': '当前模型不能读取此附件，请切换模型或移除',
-  'media.persistent': '持续模式 · 最长 24 小时，完成即停止。多次调用会产生额外费用。',
-})
-Object.assign(copy.en, {
-  'media.audio': 'Audio input', 'media.video': 'Video input', 'media.wait': 'Checking model inputs',
-  'media.original': 'Original video', 'media.local': 'On-demand local reading only', 'media.limit': 'Original uploads require MP4 up to 64 MiB each',
-  'media.localRoute': 'This route only supports on-demand local reading',
-  'media.unsupported': 'This model cannot read this attachment. Switch models or remove it.',
-  'media.persistent': 'Persistent mode · Up to 24 hours, stops on completion. Additional calls may cost more.',
-})
 Object.assign(copy.en, { updates: 'Check Prism Dock updates', 'stage.partial': 'Partially completed', 'stage.cancelled': 'Cancelled', 'stage.preparing': 'Preparing', 'image.preview.unavailable': 'Preview unavailable; original image can be downloaded', 'image.download': 'Download image', 'image.choice': 'Image {number}', 'image.limit': 'Each request generates up to 10 images' })
 function HistoryPreview({ url, alt, retry }) {
   const ref = useRef(null)
@@ -172,48 +157,6 @@ export function apply(ctx) {
     return () => { pending = false; unsubscribe?.(); listeners.clear() }
   }, 'myarthub: native projections')
 
-  function LocalMedia({file,label,note}) {
-    const [info,setInfo]=useState({})
-    useEffect(()=>{
-      const url=URL.createObjectURL(file)
-      const el=document.createElement('video')
-      el.preload='metadata';el.muted=true
-      el.onloadedmetadata=()=>{setInfo({seconds:el.duration});if(el.videoWidth)el.currentTime=0}
-      el.onloadeddata=()=>{
-        if(!el.videoWidth)return
-        const c=document.createElement('canvas');c.width=96;c.height=54
-        c.getContext('2d').drawImage(el,0,0,96,54)
-        setInfo({seconds:el.duration,preview:c.toDataURL('image/jpeg')})
-      }
-      el.src=url
-      return ()=>{el.onloadedmetadata=el.onloadeddata=null;el.removeAttribute('src');el.load();URL.revokeObjectURL(url)}
-    },[file])
-    return h('span',{className:'mah-media-tag',title:[file.name,note].filter(Boolean).join(' · ')},
-      info.preview?h('img',{src:info.preview,width:32,height:18,alt:''}):null,
-      label+(Number.isFinite(info.seconds)?' · '+info.seconds.toFixed(1)+'s':''))
-  }
-  function MediaDock({directory,input,conversation}){
-    const {mediaModels}=useNative()
-    const selection=useSyncExternalStore(fn=>directory.subscribe(fn),()=>directory.getSnapshot())?.current
-    const draft=useSyncExternalStore(fn=>input.subscribe(fn),()=>input.getSnapshot())
-    const model=mediaModels?.find(m=>m.id===selection?.model&&m.provider===selection?.provider)
-    const files=conversation.resolveDraftAttachments(draft?.attachmentIds??[])
-      .filter(a=>a.kind==='file' && mediaKind(a.file.name,a.file.type))
-    const persistent=selection?.reasoningEffort==='persistent' && selection.provider==='myarthub-responses'
-    if(!files.length&&!persistent)return null
-    const restriction=astraDraftRestriction(model?.astraFiles,files)
-    return h('span',{className:'mah-media-draft',role:'status'},
-      persistent?h('span',{className:'mah-persistent-hint'},translate('media.persistent')):null,
-      ...files.map(({id,file})=>{
-        const kind=mediaKind(file.name,file.type)
-        let label=translate('media.wait')
-        if (model) label=translate(model[kind]?'media.'+kind:'media.unsupported')
-        else if (mediaModels && selection) label=translate('media.unsupported')
-        const video = model?.video && kind==='video'
-        if(video) label+=' · '+translate(restriction?'media.local':'media.original')
-        return h(LocalMedia,{key:id,file,label,note:video&&restriction?translate(restriction):null})
-      }))
-  }
   function PersistentStatus({task,zh}) {
     const [now,tick]=useState(Date.now)
     useEffect(()=>{const timer=setInterval(()=>tick(Date.now()),1000);return ()=>clearInterval(timer)},[])
@@ -436,16 +379,6 @@ export function apply(ctx) {
     name: 'conversation.composer.dock', id: 'myarthub-billing', order: 2, locale: namespace,
     inject: sessionId => ({sessionId}),
   }, BillingDock))
-  // The new-session hero has no composer dock. The input overlay is mounted in both layouts.
-  ctx.slots.inject('conversation.input.overlay', () => ctx.slots.register({
-    name:'conversation.input.overlay',id:'myarthub-media',order:3,
-    inject: sessionId => {
-      const conversation=ctx.get?.('conversation')
-      const input=conversation?.input?.shell?.(sessionId)?.state
-      const directory=ctx.get?.('modelDirectories')?.directoryFor(sessionId)?.store
-      return {sessionId,media:input&&directory?{directory,input,conversation}:undefined}
-    },
-  }, ({media})=>media?h(MediaDock,media):null))
   ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name' }, () => h('span', { className: 'mah-brand', 'data-sidebar-density': 'compact' }, 'Prism Dock')))
   function PrismMark({ size = 24 }) {
     return h('svg', { className:'pd-mark', width: size, height: size, viewBox: '0 0 48 48', 'aria-hidden': true },

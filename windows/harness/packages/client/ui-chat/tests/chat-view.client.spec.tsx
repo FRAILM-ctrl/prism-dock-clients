@@ -2987,6 +2987,28 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
+  it('shows the Files cause and gateway status on the chat row, without exposing the upload diagnostic', () => {
+    const h = makeHarness({ nodes: [
+      user(1, 'test'),
+      { ...turnError(2, 'MEDIA_VIDEO_UNSUPPORTED'), message: 'private-marker (HTTP 409)' },
+      { ...turnError(3, 'MEDIA_VIDEO_NO_CHANNEL'), message: 'private-marker (HTTP 503)' },
+      { ...turnError(4, 'MEDIA_VIDEO_SERVICE'), message: 'private-marker (HTTP 503)' },
+      { ...turnError(5, 'MEDIA_VIDEO_SAVE_FAILED'), message: 'private-marker (HTTP 503)' },
+      { ...turnError(6, 'MEDIA_VIDEO_LIMITED'), message: 'private-marker (HTTP 429)' },
+      { ...turnError(7, 'MEDIA_VIDEO_TIMEOUT'), message: 'private-marker' },
+    ] })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByText(/当前线路不支持原视频上传.*HTTP 409/u)).toBeTruthy()
+    expect(view.getByText(/暂无可用的原视频上传渠道.*HTTP 503/u)).toBeTruthy()
+    expect(view.getByText(/原视频上传服务异常.*HTTP 503/u)).toBeTruthy()
+    expect(view.getByText(/请勿重复上传.*HTTP 503/u)).toBeTruthy()
+    expect(view.getByText(/已被限流.*HTTP 429/u)).toBeTruthy()
+    expect(view.getByText('视频上传或处理超时，未确认上传成功')).toBeTruthy()
+    expect(view.queryByRole('button', { name: /重试|重传|重新上传/u })).toBeNull()
+    expect(view.queryByText(/private-marker|HTTP 400/u)).toBeNull()
+    expect(view.queryByRole('button', { name: '详情' })).toBeNull()
+  })
+
   it('folds the failure code and recorded diagnostic until the user opens the details', () => {
     const h = makeHarness({ nodes: [user(1, 'try'), turnError(3, 'SERVER')] })
     const view = render(<h.ChatView {...h.props} />)

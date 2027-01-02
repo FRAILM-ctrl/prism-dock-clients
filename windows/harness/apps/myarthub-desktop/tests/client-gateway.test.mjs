@@ -33,7 +33,8 @@ test('all native model and upload paths carry a unique signed device proof, not 
         assert.ok(!JSON.stringify(options).includes(device))
         return new Response(null, { status:503 })
       })
-      const result = await send(origin+path, { method, headers:{ authorization:'Bearer '+id, cookie:'not-for-provider' } })
+      const result = await send(origin+path, { method, headers:{ authorization:'Bearer '+id, cookie:'not-for-provider',
+        ...(path==='/v1/files' ? {'x-prism-video-model':'gemini-2.5-pro'} : {}) } })
       assert.equal(result.status,503)
       assert.equal(calls,1)
     }
@@ -64,4 +65,18 @@ test('signed media is restricted to the dedicated ingress without login headers'
     assert.equal(options.credentials,'omit')
   }, 'https://video.shenqivip.com'+path, {})
   assert.throws(() => downloadAsset(origin,assert.fail,'https://untrusted.invalid'+path,{}),/下载地址/)
+})
+
+test('manual and device gateways reject GPT or unidentified Files requests and stale video headers', async () => {
+  const origin=sites[0], device=createDevice()
+  for(const account of [siteIdentity(origin,'sk-local-fixture'),siteIdentity(origin,deviceId(device),7,Date.now()+60000,device)]){
+    const send=gatewayFetch(account,assert.fail)
+    const post=(path,headers)=>send(origin+path,{method:'POST',headers:{authorization:'Bearer '+account.credential,...headers}})
+    for(const id of [undefined,'gpt-6.3-astra','gpt-6.3-astra@sale','gpt-6.3-astra-sale','gemini-2.5-pro@gpt@invalid','unknown']){
+      await assert.rejects(post('/v1/files',id ? {'X-Prism-Video-Model':id} : {}),/视频文件上传/)
+    }
+    for(const path of ['/v1/responses','/v1/chat/completions','/v1beta/models/gpt-6.3-astra:generateContent']){
+      await assert.rejects(post(path,{'X-Prism-Video-File':'file-old'}),/视频文件引用/)
+    }
+  }
 })

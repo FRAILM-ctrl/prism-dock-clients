@@ -81,6 +81,25 @@ test('empty product settings use the initialized official choice even when the a
   }
 })
 
+test('an old Prism Claude default follows only its exact Messages route without changing the saved selection', async () => {
+  const model = 'claude-sonnet-4-6@max'
+  for (const provider of ['myarthub-chat', 'myarthub-responses', 'personal-provider']) {
+    const ctx = new Context()
+    const saved = { provider, model, reasoningEffort: 'high' }
+    const refresh = publicId => process.emit('message', { type: 'myarthub-config', value: {
+      ...initial.content, models: [...initial.content.models, { kind: 'text', publicId, protocol: 'messages' }],
+    } })
+    try {
+      await ctx.use(DefaultModel, saved)
+      refresh(model)
+      assert.deepEqual(ctx.agentDefaultModel.currentSelection(),
+        { ...saved, provider: provider === 'personal-provider' ? provider : 'myarthub-messages' })
+      refresh('claude-sonnet-4-6@other')
+      assert.deepEqual(ctx.agentDefaultModel.currentSelection(), saved)
+    } finally { await ctx.fiber.dispose() }
+  }
+})
+
 test('recommendation restore changes subsequent selections without overwriting the saved personal choice', async () => {
   const ctx = new Context()
   try {

@@ -186,6 +186,13 @@ for (const [language, label] of [['zh', '下载图片'], ['en', 'Download image'
   })
 }
 
+test('the desktop plugin leaves draft media to the native attachment rail without a second overlay', async t => {
+  const { slots } = await renderCard(t)
+  const entries = slots.map(({ options }) => options)
+    .filter(({ name }) => name === 'conversation.input.overlay' || name === 'conversation.input.attachments')
+  assert.deepEqual(entries.map(({ name, id }) => [name, id]), [])
+})
+
 test('historical reply actions never select the latest turn image', async t => {
   const ui = await renderCard(t, { reply: { messageId: 'old-reply', snapshot: replySnapshot() } })
   await ui.click(ui.button('Download image'))

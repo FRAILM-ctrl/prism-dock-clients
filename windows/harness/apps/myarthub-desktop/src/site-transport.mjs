@@ -7,12 +7,15 @@ import { gatewayFetch } from './client-gateway.mjs'
 import { siteOrigin } from './prism-site.mjs'
 import { EmptyCatalogError, siteCatalog } from './prism-catalog.mjs'
 
-function rejected(message) {
+function rejected(message, denied) {
   const response = new Response(JSON.stringify({ error: { code: 'PRISM_AUTH', message } }), {
     status: 401, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
   })
   // Only messages created here may be shown as a local authorization notice.
   response.siteAuthorizationMessage = message
+  // A local preflight can stop a POST altogether. Its synthetic 401 must not
+  // be presented as the status of an upload that never left this computer.
+  response.siteAuthorizationPreflight = denied === undefined
   return response
 }
 
@@ -151,7 +154,7 @@ export function createSiteTransport({ account, transport, vault, authorize, getW
     if (response.status !== 401 || caller.aborted) return response
     if (sentRevision !== revision) {
       await response.body?.cancel().catch(() => {})
-      return rejected(restored)
+      return rejected(restored, response)
     }
     let result
     try {
@@ -162,6 +165,6 @@ export function createSiteTransport({ account, transport, vault, authorize, getW
     }
     if (result.valid) return response
     if (listing && result.payload) return Response.json(result.payload)
-    return rejected(result.renewed ? restored : result.message)
+    return rejected(result.renewed ? restored : result.message, response)
   }
 }

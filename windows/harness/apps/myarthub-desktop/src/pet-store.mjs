@@ -28,7 +28,8 @@ function preferences(value = {}) {
   const installed = value?.installed === true
   const appearance = ['blue-fat-fish','png'].includes(value?.appearance) ? value.appearance : 'grid'
   return {
-    enabled:installed && value?.enabled === true, paused:value?.paused === true,
+    // installed tracks a user library. The bundled companion needs no local copy.
+    enabled:value?.enabled === true, paused:value?.paused === true,
     size:typeof value?.size === 'string' && Object.hasOwn(petSizes,value.size) ? value.size : 'medium',
     ...(integer(position?.x) && integer(position?.y) ? {position:{x:position.x,y:position.y}} : {}),
     ...(value?.mode==='roam' || value?.mode==='composer' ? {mode:value.mode}:{}),
@@ -67,11 +68,12 @@ async function replace(path, data) {
 }
 
 /** Accept the variable-height rows in dsh-blue-fat-fish-pet. Read only allowlisted grid fields; never interpret plugin code or custom image paths. */
-export function readGrid(manifest, png) {
+export function readGrid(manifest, png, bundled=false) {
   const data = JSON.parse(manifest.toString().replace(/^\uFEFF/,''))
   if (data?.format !== 'dsh-grid-v1' || data.image !== 'atlas.png' || !data.actions?.idle ||
       Object.keys(data.actions).some(key=>!rowNames.includes(key)) ||
       !valid(data.columns,256)) throw invalid()
+  if (bundled && Object.keys(data).some(key=>!['format','id','image','columns','cellWidth','cellHeight','actions'].includes(key))) throw invalid()
   const {width,height}=imageSize(png)
   if (!valid(width,32767) || !valid(height,4096) || width*height > 48000000) throw invalid()
   const rows = {}
@@ -79,6 +81,7 @@ export function readGrid(manifest, png) {
   for (const name of rowNames) {
     const action = data.actions[name]
     if (!action) continue
+    if (bundled && Object.keys(action).some(key=>!['frames','durationMs','cellWidth','cellHeight'].includes(key))) throw invalid()
     const w=action.cellWidth ?? data.cellWidth, h=action.cellHeight ?? data.cellHeight
     const { frames, durationMs }=action
     if (!valid(w,512) || !valid(h,512) || !valid(frames,data.columns) || !valid(durationMs,5000) ||
@@ -124,11 +127,21 @@ async function readBundle(path,archives) {
   if (!file.isFile() || !valid(file.size,1024**3)) throw invalid()
   const archive=await openPromise(path,{autoClose:false,strictFileNames:true,validateEntrySizes:true})
   archives.push(archive)
+  return readPetArchive(archive)
+}
+
+/**
+ * @param {object} archive Caller-owned open ZIP.
+ * @param {Function} [checkEntry] Extra restrictions for the bundled data-only ZIP.
+ * @returns {Promise<object>} Grid and action readers. A verified reopen can supply a fresh ZIP for playback.
+ */
+export async function readPetArchive(archive,checkEntry) {
   if (archive.entryCount>4096) throw invalid()
   const entries=new Map(), actions=new Map()
   for await (const entry of archive.eachEntry()) {
     const name=entry.fileName
     if (name.length>1024 || /[\u0000-\u001f:]/.test(name)) throw invalid()
+    if (checkEntry) await checkEntry(entry)
     if (name.startsWith('__MACOSX/')) continue
     if (/(?:^|\/)(?:pet\.json|atlas\.png)$/.test(name)) {
       if (entries.has(name)) throw invalid()
@@ -141,9 +154,9 @@ async function readBundle(path,archives) {
     if (!actions.has(key)) {
       const items=[]
       const limit=(kind==='frames'?4:20)*1024**2
-      actions.set(key,{kind,ms,items,async read(){
+      actions.set(key,{kind,ms,items,async read(source=archive){
         const result=[]
-        for (const target of items) result.push(await member(archive,target,limit))
+        for (const target of items) result.push(await member(source,target,limit))
         return result
       }})
     }
@@ -164,7 +177,7 @@ async function readBundle(path,archives) {
   const image=entries.get(name.slice(0,-8)+'atlas.png')
   if (!image) throw invalid()
   const manifest=await member(archive,entries.get(name),headerLimit)
-  return {...readGrid(manifest,await member(archive,image,pngLimit)),actions}
+  return {...readGrid(manifest,await member(archive,image,pngLimit),!!checkEntry),actions}
 }
 
 function encodeGrid({appearance,rows,png}) {
@@ -203,7 +216,7 @@ export function petStore(directory) {
       catch (error) { if (error.code !== 'ENOENT') throw error; return preferences() }
     },
     save: value => replace(file,JSON.stringify(preferences(value))),
-    async prepare(input,append=false) {
+    async prepare(input,append=false,base) {
       const paths=[...new Set(Array.isArray(input)?input:[input])]
       if (!valid(paths.length,6)) throw invalid()
       const archives=[], actions=new Map()
@@ -216,7 +229,7 @@ export function petStore(directory) {
         }
       }
       try {
-        if (append) add(await read())
+        if (append) add(base ?? await read())
         for (const path of paths) add(await selectedPack(path,archives))
         if (!actions.size && grid) return grid
         return await stageLibrary(atlas,grid,actions,encodeGrid)

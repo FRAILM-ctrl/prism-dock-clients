@@ -26,7 +26,8 @@ function setup({ authorize, account = identity('old'), respond, save, now=()=>10
   const fetch = createSiteTransport({account, transport, authorize:async (signal,browser)=>{prompts.push(1);return authorize ? authorize(signal,browser) : identity('new')},
     lifetime:()=>controller.signal, track:fn=>jobs.run(fn), notify:s=>notes.push(s), now,
     vault:{save:async value=>{if(save)await save(value);stored.push(value.account.id)}}})
-  const send=(path='/v1/responses', host=origin,signal=controller.signal)=>fetch(host+path,{method:path===models?'GET':'POST', headers:{authorization:'Bearer '+account.credential},signal})
+  const send=(path='/v1/responses', host=origin,signal=controller.signal)=>fetch(host+path,{method:path===models?'GET':'POST', headers:{authorization:'Bearer '+account.credential,
+    ...(path==='/v1/files' ? {'x-prism-video-model':'gemini-2.5-pro'} : {})},signal})
   return {account,send,controller,prompts,stored,calls,jobs,notes}
 }
 test('healthy calls do not poll the site, upstream denial and network failures keep the grant',async()=>{
@@ -103,8 +104,16 @@ test('a preflight renewal cannot silently proceed with an upload approved before
   const f = setup({ now: () => 950000 })
   const response = await f.send('/v1/files')
   assert.match(response.siteAuthorizationMessage, /重新确认视频/)
+  assert.equal(response.siteAuthorizationPreflight, true)
   assert.equal(f.calls.filter(c => c.method === 'POST').length, 0)
   assert.equal(f.stored.length, 1)
+})
+test('a real Files 401 stays distinguishable from locally stopped authorization, without replay', async () => {
+  const f = setup()
+  const response = await f.send('/v1/files')
+  assert.equal(response.status, 401)
+  assert.equal(response.siteAuthorizationPreflight, false)
+  assert.equal(f.calls.filter(c => c.path === '/v1/files').length, 1)
 })
 test('a protected legacy grant survives restart and a replacement keeps its check date', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'prism-grant-'))

@@ -11,6 +11,7 @@ import { DESKTOP_HOST_RUNTIME_FILES } from '../desktop/lib/types/core-package-se
 import { readPrimaryRuntime, workspaceDependencyPaths } from '../../packages/skill/tool-workspace-dependencies/lib/index.js'
 import { myArtHubUpdateConfiguration } from './src/client-update-config.mjs'
 import { productIdentity } from './src/product-identity.mjs'
+import { trustedPetPacks } from './src/pet-bundle.mjs'
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url))
 const upstreamRoot = fileURLToPath(new URL('../desktop/', import.meta.url))
@@ -54,6 +55,17 @@ export async function createMyArtHubBuilderConfig(environment = process.env) {
   }
   const manifest = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'))
   const updates = myArtHubUpdateConfiguration(manifest.version)
+  const companion = join(appRoot, 'resources', 'pet-packs')
+  const archives = Object.keys(trustedPetPacks).map(id => id + '.zip')
+  for (const [id, { zipSha256 }] of Object.entries(trustedPetPacks)) {
+    const zip = join(companion, id + '.zip')
+    if (!(await lstat(zip)).isFile() || createHash('sha256').update(await readFile(zip)).digest('hex') !== zipSha256) {
+      throw new Error('Missing or changed offline companion data')
+    }
+  }
+  if (!archives.length || !(await readFile(join(companion, 'LICENSE.txt'), 'utf8')).includes('MIT License')) {
+    throw new Error('Offline companion artwork requires its license and attribution')
+  }
   const lock = JSON.parse(await readFile(new URL('./source-lock.json', import.meta.url), 'utf8'))
   const descriptor = await verifyDesktopRuntime(runtime, lock.version, { platform: 'win32', arch: 'x64' })
   // The app does not ship a second copy of sharp. Never accidentally resolve
@@ -139,6 +151,7 @@ export async function createMyArtHubBuilderConfig(environment = process.env) {
       { from: join(appRoot,'media-lock.json'), to:'media/media-lock.json' },
       { from: external, to: 'runtime', filter: ['**/*', '!.assembly-*', '!.assembly-*/**/*'] },
       { from: join(appRoot, 'resources', 'icon.png'), to: 'icon.png' },
+      { from: companion, to: 'pet-packs', filter: [...archives, 'LICENSE.txt'] },
       { from: join(appRoot, 'resources', 'icon.ico'), to: 'tray.ico' },
       { from: join(appRoot, 'source-lock.json'), to: 'source-lock.json' },
       { from: join(appRoot, 'remote-lock.json'), to: 'remote-lock.json' },

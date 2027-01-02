@@ -98,14 +98,14 @@ async function fixture() {
     capacityOf: owner => owner === agent ? { running: 0, limit: 1 } : { running: 1, limit: 1 },
   }
   const state = {
-    session, runtime, agent,
+    session, runtime, agent, team: true,
     roots: new Set(['subagent', 'subagent_fork']),
     registered: new Set(['subagent', 'subagent_fork']),
   }
   const agents = { get: id => id === session.id ? state.agent : undefined }
   host.content = catalog(astra)
   await apply({
-    get: name => ({ agents, subagents: state.runtime })[name],
+    get: name => ({ agents, subagents: state.runtime, agentTeams: { isEnabled: () => state.team } })[name],
     tools: {
       get: (name, scope) => scope === agent && state.roots.has(name) && { name },
       getRegistration: (name, scope) => scope === agent && state.registered.has(name)
@@ -208,6 +208,9 @@ test('auxiliary, unmarked, unavailable and tool-filtered calls fall back to Max 
     await plain()
   }
   f.session.header = {}
+  f.team = false
+  await plain()
+  f.team = true
   f.runtime.resolveMaxDepth = () => 0
   await plain()
   f.runtime.resolveMaxDepth = () => 1

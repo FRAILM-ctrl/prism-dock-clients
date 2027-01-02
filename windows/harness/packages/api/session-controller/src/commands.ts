@@ -58,6 +58,37 @@ import type {
   SessionRequestId,
 } from './types.ts'
 
+/** Host effects prepared under the same per-Agent lock as a model selection. */
+interface ModelTransition {
+  /** Apply only after the interactive review succeeds. */
+  prepare(signal: AbortSignal): Promise<void>
+  /** Recheck synchronously immediately before recording the choice. */
+  validate(): void
+  /** Compensate an unsuccessful preparation or model write unless superseded. */
+  rollback(): Promise<void>
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * Capture linked state before catalog lookup or user interaction. Must not mutate it yet.
+     * @param agent - live target.
+     * @param selection - proposed choice.
+     * @returns the applicable Host policy, if any.
+     * @mode bail
+     */
+    'session/model-transition'(agent: Agent, selection: Readonly<AgentModelSelection>): ModelTransition | undefined
+
+    /**
+     * Prepare an inherited selection before accepting input or reusing a blank Session.
+     * @param agent - live target.
+     * @returns an optional check to run under the model lock, before the loop captures tools.
+     * @mode bail
+     */
+    'session/model-admission'(agent: Agent): ((signal: AbortSignal) => Promise<void>) | undefined
+  }
+}
+
 type PromptContentCandidate =
   | SessionPromptRequest['content'][number]
   | Extract<SessionUpdateQueueRequest['action'], { readonly kind: 'edit' }>['content'][number]
@@ -152,6 +183,12 @@ export class SessionCommandController {
         reusable: sessionId => !this.ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)
           && (workspace === undefined || workspace.sessionIds.includes(sessionId)),
       })
+      if (request.sessionId === created.agent.id) {
+        const prepare = this.ctx.bail(this.ctx, 'session/model-admission', created.agent)
+        if (prepare !== undefined) {
+          await this.agents.serializeImageAdmission(created.agent, () => prepare(this.lifetime.signal))
+        }
+      }
     } catch (error) {
       this.rejectCreation(error)
     }
@@ -180,7 +217,6 @@ export class SessionCommandController {
     const agent = await this.resolveAgent(request.sessionId)
     return this.agents.serializeImageAdmission(agent, async () => {
       try {
-        await this.requireModel(request)
         const selected: AgentModelSelection = {
           provider: request.provider,
           model: request.model,
@@ -188,20 +224,33 @@ export class SessionCommandController {
             ? {}
             : { reasoningEffort: brandString<ReasoningEffortId>(request.reasoningEffort) }),
         }
+        const transition = this.ctx.bail(this.ctx, 'session/model-transition', agent, selected)
+        await this.requireModel(request)
         await this.ctx.llm.resolveCallConfig(selected)
         signal?.throwIfAborted()
         const review = this.ctx.bail(this.ctx, 'model-selection/review', agent, selected)
-        if (review !== undefined) {
-          const lifetime = this.lifetime.signal
-          const cancellation = signal === undefined ? lifetime : AbortSignal.any([lifetime, signal])
-          await review.confirm(cancellation)
+        const lifetime = this.lifetime.signal
+        const cancellation = signal === undefined ? lifetime : AbortSignal.any([lifetime, signal])
+        const validate = () => {
           cancellation.throwIfAborted()
           if (this.ctx.agents.get(agent.id) !== agent) {
             throw new RemoteError('session/not-found', 'Session closed during model selection', { sessionId: agent.id })
           }
-          review.validate()
+          review?.validate()
         }
-        agent.model.select(selected)
+        if (review !== undefined) await review.confirm(cancellation)
+        validate()
+        try {
+          if (transition !== undefined) {
+            await transition.prepare(cancellation)
+            validate()
+            transition.validate()
+          }
+          agent.model.select(selected)
+        } catch (error) {
+          if (transition !== undefined) await transition.rollback()
+          throw error
+        }
         review?.committed()
         void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
           this.ctx.logger.warn(
@@ -367,17 +416,20 @@ export class SessionCommandController {
   async prompt(request: SessionPromptRequest, source: MessageSource): Promise<SessionPromptValue> {
     const agent = await this.resolveAgent(request.sessionId)
     if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
+    const prepare = this.ctx.bail(this.ctx, 'session/model-admission', agent)
     if (request.content.length === 0) {
       try {
-        return await agent.runMaintenance(() => {
+        const resume = () => agent.runMaintenance(async () => {
           const inbox = agent.inbox
           if (request.mode !== 'queue' || this.continuation.stateOf(agent.session).ending === null
             || inbox.nextTurn.length > 0 || inbox.nextStep.some(message => message.source.kind === 'user')) {
             throw new RemoteError('session/agent-busy', 'generation continuation is unavailable', { reason: 'NO_CONTINUABLE_FAILURE_OR_PENDING_INPUT' })
           }
+          if (prepare !== undefined) await prepare(this.lifetime.signal)
           agent.followup(createUserMessage({ content: [], source }))
-          return Promise.resolve({ accepted: true as const })
+          return { accepted: true as const }
         })
+        return await (prepare === undefined ? resume() : this.agents.serializeImageAdmission(agent, resume))
       } catch (error: unknown) {
         if (remoteErrorOf(error) !== undefined) throw error
         const reason = String(error)
@@ -409,6 +461,7 @@ export class SessionCommandController {
         }
         const content = await this.ctx.attachments.admitPromptContent(admission.content)
         if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
+        if (prepare !== undefined) await prepare(this.lifetime.signal)
         const message: UserMessage = createUserMessage({ content, source })
         if (this.ctx.agents.get(agent.id) !== agent) {
           throw new RemoteError(
@@ -434,7 +487,7 @@ export class SessionCommandController {
       }
       return admitted ? { accepted: true, admitted: true } : { accepted: true }
     }
-    return hasImage ? this.agents.serializeImageAdmission(agent, admit) : admit()
+    return hasImage || prepare !== undefined ? this.agents.serializeImageAdmission(agent, admit) : admit()
   }
 
   /** Recover first input acceptance, including claimed or removed messages, from unseen log entries. */

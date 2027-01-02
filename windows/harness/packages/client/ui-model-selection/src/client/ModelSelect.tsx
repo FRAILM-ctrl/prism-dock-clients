@@ -6,7 +6,7 @@
  */
 import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
-  useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type ChangeEvent, type CSSProperties, type KeyboardEvent, type FocusEvent, type PointerEvent,
 } from 'react'
 import clsx from 'clsx'
@@ -51,10 +51,12 @@ interface EffortChoice {
 }
 
 const PERSISTENT_HOLD_MS = 700
+const EFFORT_TRANSITION_MS = 240
 
 interface EffortDrag {
   pointer: number
   startX: number
+  startY: number
   fromSwitch: boolean
   moved: boolean
   rail: DOMRect
@@ -72,12 +74,12 @@ interface EffortPreview {
 
 // Follow the pointer between stop centers. Only the label snaps while dragging.
 // Ease the last stretch to a stop a quarter of the way into the separate switch.
-function pointedStep({ rail, mode }: EffortDrag, count: number, x: number, y: number) {
+function pointedStep({ rail, mode }: EffortDrag, count: number, x: number) {
   const position = Math.min(1, Math.max(0, (x - rail.left) / rail.width))
   const index = Math.round(position * (count - 1))
   let reach = 0
-  if (mode && mode.width > 0 && y >= mode.top && y <= mode.bottom && x > rail.right && x <= mode.right) {
-    const pull = Math.min(1, (x - rail.right) / (mode.left + mode.width / 4 - rail.right))
+  if (mode && mode.width > 0 && x > rail.right) {
+    const pull = Math.min(1, (x - rail.right) / Math.max(1, mode.left + mode.width / 4 - rail.right))
     reach = pull * (2 - pull)
   }
   return { index, position, reach }
@@ -134,47 +136,70 @@ function PrismEffort({ levels, effort, value, stale, supportsPersistent, disable
     const rail = railRef.current
     if (!rail || disabled || preview?.drag || event.button !== 0 || !event.isPrimary) return
     const drag: EffortDrag = {
-      pointer: event.pointerId, startX: event.clientX, moved: false,
+      pointer: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false,
       fromSwitch: modeRef.current?.contains(event.target as Node) === true,
       rail: rail.getBoundingClientRect(), mode: modeRef.current?.getBoundingClientRect(),
     }
     if (drag.rail.width <= 0) return
     event.preventDefault()
     rail.focus({ preventScroll: true })
-    rail.setPointerCapture(event.pointerId)
-    const step = drag.fromSwitch ? { index: selected } : pointedStep(drag, count, event.clientX, event.clientY)
+    try {
+      rail.setPointerCapture(event.pointerId)
+    } catch {
+      // Window listeners below still cover the active document.
+    }
+    const step = drag.fromSwitch ? { index: selected } : pointedStep(drag, count, event.clientX)
     setPreview({ ...step, original: effort, drag })
   }
-  const move = (event: PointerEvent<HTMLDivElement>): void => {
-    if (!preview?.drag || preview.drag.pointer !== event.pointerId) return
-    const { drag } = preview
+  // The slider has pointer capture, but a webview may reject capture or
+  // retarget an event to the document. Track only this pointer for the whole
+  // gesture, even if it crosses the flyout, and discard it on focus loss.
+  const sampleDrag = useEffectEvent((event: globalThis.PointerEvent) => {
+    const drag = preview?.drag
+    if (!drag || event.pointerId !== drag.pointer || disabled) return
+    if (event.type === 'lostpointercapture' && event.target !== railRef.current) return
     const moved = drag.moved || Math.abs(event.clientX - drag.startX) > 5
-    if (drag.fromSwitch && !moved) return
-    const step = pointedStep(drag, count, event.clientX, event.clientY)
-    if (step.position === preview.position && step.reach === preview.reach && moved === drag.moved) return
-    let hold: EffortPreview['hold']
-    if (step.reach === 1) hold = persistent ? 'ready' : preview.hold ?? 'charging'
-    setPreview({ ...step, hold, original: effort, drag: { ...drag, moved } })
-  }
-  const release = (event: PointerEvent<HTMLDivElement>): void => {
-    if (!preview?.drag || preview.drag.pointer !== event.pointerId) return
-    const { drag } = preview
-    const { index, reach } = pointedStep(drag, count, event.clientX, event.clientY)
-    const moved = drag.moved || Math.abs(event.clientX - drag.startX) > 5
-    setPreview(null)
-    // Direct taps bypass the hold. A missed or premature drop must not fall
-    // through to the last ordinary stop (which can itself require confirmation).
-    if (drag.mode && drag.mode.width > 0 && event.clientX >= drag.mode.left) {
-      if (drag.fromSwitch && !moved && reach > 0) choose(persistent ? undefined : 'persistent')
-      else if (reach === 1 && preview.hold === 'ready' && !persistent) choose('persistent')
+    const step = pointedStep(drag, count, event.clientX)
+    if (event.type === 'pointermove') {
+      if (drag.fromSwitch && !moved) return
+      setPreview(current => {
+        if (current?.drag?.pointer !== drag.pointer) return current
+        if (step.position === current.position && step.reach === current.reach && moved === current.drag.moved) return current
+        let hold: EffortPreview['hold']
+        if (step.reach === 1) hold = persistent ? 'ready' : current.hold ?? 'charging'
+        return { ...step, hold, original: effort, drag: { ...drag, moved: moved || current.drag.moved } }
+      })
       return
     }
-    // Tapping the current tick clears it. Dragging back to the starting value does not.
-    if (index !== selected || (!moved && !drag.fromSwitch && index === preview.index)) activate(index)
-  }
-  const cancel = (event: PointerEvent<HTMLDivElement>): void => {
-    if (preview?.drag?.pointer === event.pointerId) setPreview(null)
-  }
+    setPreview(null)
+    if (event.type !== 'pointerup') return
+    // Keep a direct tap inside its button. A drag instead follows X across
+    // the whole window, without requiring a precise landing or a second click.
+    const tap = !moved && Math.abs(event.clientY - drag.startY) <= 5
+    const button = drag.mode
+    if (button && button.width > 0 && event.clientX >= button.left) {
+      if (drag.fromSwitch && tap && event.clientX <= button.right
+        && event.clientY >= button.top && event.clientY <= button.bottom) {
+        choose(persistent ? undefined : 'persistent')
+      } else if (step.reach === 1 && preview.hold === 'ready' && !persistent) choose('persistent')
+      return
+    }
+    if (step.index !== selected || (tap && !drag.fromSwitch && step.index === preview.index)) activate(step.index)
+  })
+  const pointer = preview?.drag?.pointer
+  useLayoutEffect(() => {
+    const view = railRef.current?.ownerDocument.defaultView
+    if (pointer === undefined || !view) return
+    const sample = (event: globalThis.PointerEvent): void => { sampleDrag(event) }
+    const abort = (): void => { setPreview(null) }
+    const events = ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'] as const
+    for (const name of events) view.addEventListener(name, sample, true)
+    view.addEventListener('blur', abort)
+    return () => {
+      for (const name of events) view.removeEventListener(name, sample, true)
+      view.removeEventListener('blur', abort)
+    }
+  }, [pointer])
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (disabled || event.nativeEvent.isComposing) return
     if (event.key === 'Tab' && (event.shiftKey || !preview)) return
@@ -230,18 +255,16 @@ function PrismEffort({ levels, effort, value, stale, supportsPersistent, disable
       )}
       {(count > 0 || supportsPersistent) && (
         <div className={css.power} role="group" aria-label={t('menu.effort')} aria-describedby={id}>
+          {/* A pending hold announces its prompt separately from the current stop. */}
+          {charging && <span id={id} hidden>{caption}</span>}
           <div
             className={css.controls}
-            style={style}
-            data-dragging={preview?.position !== undefined ? '' : undefined}
+            style={{ ...timing, ...style }}
+            data-dragging={preview?.drag !== undefined ? '' : undefined}
             data-charging={charging ? '' : undefined}
             data-persistent={starry ? '' : undefined}
             data-link={slider && supportsPersistent && shown === count - 1 ? '' : undefined}
             onPointerDown={start}
-            onPointerMove={move}
-            onPointerUp={release}
-            onPointerCancel={cancel}
-            onLostPointerCapture={cancel}
           >
             {slider && (
               <div
@@ -257,11 +280,11 @@ function PrismEffort({ levels, effort, value, stale, supportsPersistent, disable
                 aria-valuenow={shown + 1}
                 aria-valuetext={caption}
                 className={css.slider}
-                onBlur={() => { setPreview(null) }}
+                onBlur={() => { if (!preview?.drag) setPreview(null) }}
                 onKeyDown={onKeyDown}
               >
-                {shown >= 0 && (
-                  <span className={css.fill} aria-hidden="true" data-ultra={ultra ? '' : undefined}
+                {(shown >= 0 || starry) && (
+                  <span className={css.fill} aria-hidden="true" data-ultra={ultra || starry ? '' : undefined}
                     style={{ right: `${100 - 100 * position}%` }} />
                 )}
                 {levels.map((level, index) => (
@@ -275,7 +298,7 @@ function PrismEffort({ levels, effort, value, stale, supportsPersistent, disable
                   />
                 ))}
                 {(shown >= 0 || starry) && (
-                  <span className={css.thumb} data-thumb="" aria-hidden="true" data-ultra={ultra ? '' : undefined}
+                  <span className={css.thumb} data-thumb="" aria-hidden="true"
                     style={{ left: `${100 * position}%` }} />
                 )}
               </div>
@@ -339,7 +362,7 @@ function PrismEffort({ levels, effort, value, stale, supportsPersistent, disable
         data-ultra={ultra ? '' : undefined}
         data-persistent={starry ? '' : undefined}
       >
-        <span id={id} role="heading" aria-level={2} data-effort-value="">
+        <span id={charging ? undefined : id} role="heading" aria-level={2} data-effort-value="">
           {charging ? t('effort.persistentTitle') : caption}
         </span>
         {pending !== undefined && <StateDot state="ongoing" />}
@@ -394,6 +417,12 @@ export function ModelSelect(
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const closeTimer = useRef<number | undefined>(undefined)
+  const cancelClose = useCallback((): void => {
+    if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current)
+    closeTimer.current = undefined
+  }, [])
+  useLayoutEffect(() => cancelClose, [cancelClose, open, pane, locked, available, state.current?.model, state.current?.provider])
   const groupsRef = useRef<HTMLDivElement | null>(null)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
   const id = useId()
@@ -764,6 +793,8 @@ export function ModelSelect(
   }
 
   const onBlur = (event: FocusEvent<HTMLDivElement>): void => {
+    // A captured pointer can briefly transfer focus to the document.
+    if (event.relatedTarget === null && menuRef.current?.querySelector('[data-dragging]')) return
     // Clicking explanation text can clear focus without leaving its page.
     if (pane.kind === 'detail' && event.relatedTarget === null) return
     if (rootRef.current?.contains(event.relatedTarget) === true
@@ -771,10 +802,19 @@ export function ModelSelect(
     close()
   }
 
-  const settleSelection = (result: Awaited<ReturnType<ModelSelectInjected['select']>>): void => {
+  const settleSelection = (result: Awaited<ReturnType<ModelSelectInjected['select']>>, animatedCard: HTMLElement | null): void => {
     if (result === undefined) return
     if (result.ok) {
-      if (rootRef.current !== null) closeAfterSelection()
+      // Commit immediately. Let the slide into or out of the switch finish
+      // before dismissing this card, but never close a newly opened card.
+      if (animatedCard) {
+        if (menuRef.current !== animatedCard) return
+        cancelClose()
+        closeTimer.current = window.setTimeout(() => {
+          closeTimer.current = undefined
+          if (menuRef.current === animatedCard && document.activeElement === triggerRef.current) closeAfterSelection()
+        }, EFFORT_TRANSITION_MS)
+      } else if (rootRef.current !== null) closeAfterSelection()
       return
     }
     const { error } = result
@@ -792,7 +832,11 @@ export function ModelSelect(
     // Disabled option rows cannot retain focus while a selection is pending.
     setSelectionFocus(true)
     triggerRef.current?.focus()
-    void select(selection).then(settleSelection)
+    const animate = prismRoot && state.current?.model === selection.model && state.current.provider === selection.provider
+      && [effectiveEffort, selection.reasoningEffort].some(level => level === 'persistent' || level === 'ultra')
+      && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches
+    const animatedCard = animate ? menuRef.current : null
+    void select(selection).then(result => { settleSelection(result, animatedCard) })
   }
 
   const choose = (selection: ModelSelection): void => {
@@ -863,6 +907,8 @@ export function ModelSelect(
     <div
       ref={rootRef}
       className={css.root}
+      onPointerDownCapture={cancelClose}
+      onKeyDownCapture={cancelClose}
       onKeyDown={onRootKeyDown}
       onBlur={onBlur}
       onMouseDown={(event) => {

@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { EventEmitter } from 'node:events'
 import { setImmediate } from 'node:timers/promises'
@@ -68,14 +69,14 @@ const compiled = await build({
     name: 'services-external-fixtures',
     setup(builder) {
       builder.onLoad({ filter: /[/\\]plugin\.mjs$/ }, () => ({ contents: 'export function providerProfiles() { return new Map() }', loader: 'js' }))
-      builder.onLoad({ filter: /[/\\]broker\.mjs$/ }, () => ({ contents: 'export async function createBroker() { return globalThis.fixtureBroker }', loader: 'js' }))
+      builder.onLoad({ filter: /[/\\]broker\.mjs$/ }, () => ({ contents: 'export async function createBroker(origin, account, send, {media}) { return Object.assign(globalThis.fixtureBroker,{media}) }', loader: 'js' }))
       builder.onResolve({ filter: /^\.\/image-(workflow|save)\.mjs$/ }, ({ path }) => ({ path, external: true }))
     },
   }],
 })
 
 async function fixture(t, { recovery, approval = false, cached = false, legacySave = false, pending = false,
-  readModels, onCatalogUnavailable, brokenCache = false, initialFiles = {}, deviceExit } = {}) {
+  readModels, videoDialog, onCatalogUnavailable, brokenCache = false, initialFiles = {}, deviceExit } = {}) {
   const temp = await fs.mkdtempDisposable(join(tmpdir(), 'prism-services-'))
   t.after(() => temp.remove())
   const directory = temp.path
@@ -190,6 +191,12 @@ async function fixture(t, { recovery, approval = false, cached = false, legacySa
     module, exports: module.exports,
     require: name => {
       if (name === 'node:fs/promises') return files
+      if (videoDialog && name === 'node:child_process') return {
+        execFile(executable, args, options, callback) {
+          assert.match(executable,/ffprobe\.exe$/)
+          callback(null,{stdout:JSON.stringify({format:{duration:'1'},streams:[{codec_type:'video',width:80,height:48}]})})
+        },
+      }
       if (name === './image-workflow.mjs') return recovery || approval ? legacyWorkflow : workflow
       if (name === './image-save.mjs') return {
         saveOwnedImage(value, deps) {
@@ -213,6 +220,7 @@ async function fixture(t, { recovery, approval = false, cached = false, legacySa
         dialog: {
           showSaveDialog: async () => { dialogOpened.resolve(); return dialogResult.promise },
           showMessageBox: (_window, options) => {
+            if (videoDialog) return videoDialog(options,account)
             if (!approval) throw new Error('No image dispatch is allowed')
             options.signal.addEventListener('abort', () => { events.push('approval-aborted'); approvalAborted.resolve() }, { once: true })
             approvalOpened.resolve(options)
@@ -229,7 +237,7 @@ async function fixture(t, { recovery, approval = false, cached = false, legacySa
       close: async () => { events.push('broker-closed') } },
     // The real image workflow is imported outside this VM. Use one Error identity
     // so its errors go through the same native channel as production.
-    Error, Buffer, URL, process: { resourcesPath: directory, env: {}, platform: process.platform }, console, AbortController, AbortSignal, Response, Headers, TextDecoder,
+    Error, DOMException, Buffer, URL, process: { resourcesPath: directory, env: {}, platform: process.platform }, console, AbortController, AbortSignal, Response, Headers, TextDecoder,
     setTimeout, clearTimeout, setInterval, clearInterval, structuredClone,
   }
   vm.runInNewContext(compiled.outputFiles[0].text, sandbox, { filename: 'services-fixture.cjs' })
@@ -246,7 +254,7 @@ async function fixture(t, { recovery, approval = false, cached = false, legacySa
     assert.equal(outcome.status, 'rejected')
     assert.match(outcome.reason.message, /Prism Dock 网站/)
   }
-  return { services, filename, writing, release, dialogOpened, dialogResult, approvalOpened, approvalResult, approvalAborted,
+  return { services, media:sandbox.fixtureBroker.media, filename, writing, release, dialogOpened, dialogResult, approvalOpened, approvalResult, approvalAborted,
     events, requests, legacyRequests, directory, configFile, review, vault, account }
 }
 
@@ -604,3 +612,59 @@ for (const deviceExit of ['ok', 'offline']) {
     }
   })
 }
+
+test('the desktop confirms local reads, cancels on account change and reports a reply without video reads',async t=>{
+  const model='gpt-6.3-astra@sale',dialogs=[]
+  let change=false
+  const f=await fixture(t,{
+    readModels:()=>Response.json({data:[{id:model,supported_endpoint_types:['openai-response']}]}),
+    videoDialog:async(options,owner)=>{
+      dialogs.push(options)
+      if(change)owner.credential='sk-fixture-after-change'
+      return {response:0}
+    },
+  })
+  t.after(()=>f.services.onHostStopping())
+  f.services.onWindow(workspace(),{})
+  const raw=Buffer.from('synthetic video')
+  const hash=createHash('sha256').update(raw).digest('hex')
+  const folder=join(f.services.context.home,'attachments','v1','file-objects',hash.slice(0,2))
+  await fs.mkdir(folder,{recursive:true})
+  await fs.writeFile(join(folder,hash),raw)
+  const ref={name:'sample.mp4',attachmentId:'sha256:'+hash,bytes:raw.length}
+  const route={refs:[ref],protocol:'responses',model,video:true}
+  const entry=f.services.state().mediaModels.find(m=>m.id===model)
+  assert.equal(entry.video,true)
+  assert.equal('astraFiles' in entry,false)
+  for(const selection of [{...route,protocol:'chat'},{...route,model:'unknown'}]){
+    assert.match((await hostRequest(f.services,'media-open',selection)).error,/模型/)
+  }
+  let sends=0
+  async function turn(){
+    const opened=await hostRequest(f.services,'media-open',route)
+    assert.equal(opened.error,undefined)
+    const {token,markers}=opened.value
+    try{
+      const body=Buffer.from(JSON.stringify({model,input:[{role:'user',content:markers[0]}]}))
+      return await f.media.send(body,'/v1/responses',data=>{
+        sends++
+        assert.deepEqual(JSON.parse(data).tools,[{type:'video_read',execution:'client'}])
+        return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[]}]})
+      },new AbortController().signal)
+    }finally{await hostRequest(f.services,'media-close',{token})}
+  }
+  await turn()
+  assert.deepEqual([...dialogs[0].buttons],['本地按需读取','取消'])
+  assert.equal(dialogs[0].defaultId,dialogs[0].cancelId)
+  assert.equal(f.services.state().mediaStatus,undefined)
+  assert.match(f.services.state().notice,/未请求视频画面或音轨/)
+  await f.services.action({action:'set-locale',value:'en'})
+  assert.match(f.services.state().notice,/did not request video/)
+  await hostRequest(f.services,'human-message',{sessionId:'fixture',messageId:'next',seq:2,content:'next'})
+  assert.doesNotMatch(f.services.state().notice,/did not request video/)
+  change=true
+  await assert.rejects(turn(),{name:'AbortError'})
+  assert.deepEqual([...dialogs[1].buttons],['Read locally on demand','Cancel'])
+  assert.equal(sends,1)
+  assert.equal(f.requests.filter(r=>r.method==='POST').length,0)
+})

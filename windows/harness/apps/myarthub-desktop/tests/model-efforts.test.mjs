@@ -67,7 +67,7 @@ test('Claude Messages effort choices differ by model and adaptive-thinking suppo
   assert.deepEqual(choices('claude-opus-4-7', 'anthropic'), ['low', 'medium', 'high', 'xhigh', 'max'])
   assert.deepEqual(choices('claude-mythos-preview', 'anthropic'), ['low', 'medium', 'high', 'max'])
   assert.deepEqual(choices('claude-mythos-5-2', 'anthropic'), ['low', 'medium', 'high', 'xhigh', 'max'])
-  assert.deepEqual(choices('claude-opus-4-6', 'openai-response'), ['low', 'medium', 'high', 'max'])
+  assert.deepEqual(Object.keys(modelEfforts(directModel('claude-opus-4-6', 'responses'))), ['low', 'medium', 'high', 'max'])
 
   assert.equal(usesAdaptiveClaudeEffort({ publicId: 'claude-opus-4-5', protocol: 'messages' }), false)
   assert.equal(usesAdaptiveClaudeEffort({ publicId: 'claude-opus-4-6', protocol: 'messages' }), true)

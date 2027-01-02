@@ -29,6 +29,9 @@ const broker = await createBroker('https://myarthub.test', { credential: 'mahd_'
   }
   if (url.pathname === '/v1/messages') {
     const body = JSON.parse(init.body)
+    assert.ok(new Headers(init.headers).has('anthropic-version'))
+    assert.ok(Array.isArray(body.messages) && body.max_tokens > 0)
+    assert.equal(body.input, undefined)
     messageRequests.push(body)
     const packets = [
       { type: 'message_start', message: { id: 'msg_mock', type: 'message', role: 'assistant', model: body.model, content: [], usage: { input_tokens: 1, output_tokens: 0 } } },
@@ -326,8 +329,6 @@ for (const [id, levels, expected = levels] of [
   ['MiniMax-M3@minimax-official', binary, ['none', 'high']],
   ['mimo-v2.6-pro@cn-low', binary, ['none', 'high']],
   ['deepseek-v4-1-flash-261017@cn-low', ['disabled', 'low', 'high', 'max'], ['none', 'low', 'high', 'max']],
-  ['claude-opus-5-6@quick-enterprise', full],
-  ['claude-sonnet-4-6@max', ['low', 'medium', 'high', 'max']],
   ['glm-5.4@cn-low', ['low', 'high', 'max']],
   ['kimi-k3.1-pro@cn-low', ['low', 'high', 'max']],
   ['grok-4.7@cn-low', ['low', 'medium', 'high', 'xhigh']],
@@ -338,6 +339,48 @@ for (const [id, levels, expected = levels] of [
   test(id + ' sends each explicit effort over Responses without changing its public ID', () =>
     exercise({ id, endpoints: id.includes('gemini') ? ['gemini', 'openai-response'] : mixed, levels, read: responseEffort, expected }))
 }
+
+for (const [id, levels] of [
+  ['claude-opus-5-6@quick-enterprise', full],
+  ['claude-sonnet-4-6@max', ['low', 'medium', 'high', 'max']],
+]) {
+  test(id + ' sends mixed and unadvertised routes only to /v1/messages', async () => {
+    for (const endpoints of [mixed, undefined]) {
+      const before = [messageRequests.length, requests.length, chatRequests.length]
+      await exercise({ id, endpoints, levels, read: body => body.output_config?.effort, expected: levels })
+      assert.deepEqual([messageRequests.length, requests.length, chatRequests.length],
+        [before[0] + levels.length + 2, before[1], before[2]])
+    }
+  })
+}
+
+test('unavailable Claude and stale OpenAI selections stop before dispatch while a manual route still works', async () => {
+  const id = 'claude-sonnet-4-6@max'
+  const catalog = siteCatalog({ data: [
+    { id, supported_endpoint_types: mixed },
+    { id: 'claude-sonnet-4-6@blocked', supported_endpoint_types: ['openai'] },
+    { id: 'fixture-chat', supported_endpoint_types: ['openai'] },
+  ] })
+  const manual = 'claude-sonnet-4-6@local'
+  catalog.models.push({ ...catalog.models[0], publicId: manual, protocol: 'responses' })
+  const counts = () => [messageRequests.length, requests.length, chatRequests.length, geminiRequests.length]
+  const before = counts()
+  const input = { sessionId: 'fixture-routes', messages: [{ role: 'user', content: [{ type: 'text', text: 'Local only' }] }] }
+  updateModels(catalog)
+  try {
+    for (const model of [id, 'claude-sonnet-4-6@blocked']) {
+      for (const provider of ['myarthub-chat', 'myarthub-responses']) {
+        assert.throws(() => adapter.stream({ ...input, provider, model }), /模型线路/)
+        await assert.rejects(adapter.prepareCall(provider, model))
+      }
+    }
+    assert.deepEqual(counts(), before)
+    const chunks = await Array.fromAsync(adapter.stream({ ...input, provider: 'myarthub-responses', model: manual }))
+    assert.equal(chunks.at(-1)?.reason.kind, 'stop')
+    assert.equal(requests.at(-1).model, manual)
+    assert.deepEqual(counts(), [before[0], before[1] + 1, before[2], before[3]])
+  } finally { updateModels(content) }
+})
 
 for (const [id, endpoints, levels, read, expected] of [
   ['minimax-m3.1-flash@cn-low', ['openai'], full, body => body.reasoning_effort, full],

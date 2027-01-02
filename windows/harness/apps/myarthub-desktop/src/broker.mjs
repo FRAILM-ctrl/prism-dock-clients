@@ -12,7 +12,8 @@ import { networkFailure } from './network-errors.mjs'
 import { isBillingSession } from './billing-session.mjs'
 import { observeText } from './usage-observer.mjs'
 
-import { readRounds } from './media-relay.mjs'
+import { checkVideoInput, MediaError, readRounds } from './media-relay.mjs'
+import { VideoUploadError, uploadWireStatus } from './video-upload-error.mjs'
 import { persistentHeader, persistentRequest, persistentTimeoutMs, TaskClock } from './persistent.mjs'
 
 const deadlineMs = 1_620_000
@@ -127,11 +128,23 @@ export async function createBroker(origin, account, transport = globalThis.fetch
         checkRequestSize(payload.byteLength)
         return clock ? readRounds(JSON.parse(payload),invoke,null,signal,clock) : invoke(payload)
       }
-      try{response=media?await media.send(prepared,route.path,dispatch,signal,clock,invoke):await dispatch(prepared)}
+      try{
+        if(request.headers['x-prism-video-file']!==undefined || request.headers['x-prism-video-model']!==undefined){
+          throw new MediaError('视频文件引用必须由客户端生成。')
+        }
+        if(!media)checkVideoInput(prepared)
+        response=media?await media.send(prepared,route.path,dispatch,signal,clock,invoke):await dispatch(prepared)
+      }
       catch(e){
-        if(e instanceof RequestSizeError||e instanceof InputLimitError||e instanceof OutputLimitError||!media||!body.includes('[[mah-media-')) throw e
-        reply.writeHead(400,{'content-type':'application/json'})
-        reply.end(JSON.stringify({error:{code:'MEDIA_INPUT_ERROR',message:/[\u4e00-\u9fff]/u.test(e.message)?e.message:'媒体请求失败，请检查连接及附件'}}))
+        if(e instanceof RequestSizeError||e instanceof InputLimitError||e instanceof OutputLimitError||(!(e instanceof MediaError)&&(!media||!body.includes('[[mah-media-')))) throw e
+        // Local validation is a 400. A failed Files request has its own status;
+        // never derive one from an arbitrary error or copy a gateway body.
+        const upload = e instanceof VideoUploadError
+        const error = upload ? e.brokerError()
+          : {code:'MEDIA_INPUT_ERROR',message:/[\u4e00-\u9fff]/u.test(e.message)?e.message:'媒体请求失败，请检查连接及附件'}
+        if (e.name === 'AbortError') error.type = 'media_cancelled'
+        reply.writeHead(uploadWireStatus(error.status) ?? 400,{'content-type':'application/json','cache-control':'no-store'})
+        reply.end(JSON.stringify({error}))
         return
       }
       const forwarded = { 'cache-control': 'no-store' }

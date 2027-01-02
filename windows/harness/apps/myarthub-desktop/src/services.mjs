@@ -8,8 +8,8 @@ import { createSiteTransport } from './site-transport.mjs'
 import { signIn } from './sign-in.mjs'
 import { TaskClocks } from './task-clocks.mjs'
 import { createMediaRelay } from './media-relay.mjs'
-import { astraUploads, astraVideoDialog, geminiUploads } from './video-input.mjs'
-import { astraFileRoute, canReadAudio, canReadVideo } from './media-catalog.mjs'
+import { astraVideoDialog, geminiUploads, videoReadNotice } from './video-input.mjs'
+import { canReadAudio, canReadVideo } from './media-catalog.mjs'
 /** Product-owned account, relay and image services attached to the official desktop lifecycle. */
 import { app, dialog, shell } from 'electron'
 import { mkdir } from 'node:fs/promises'
@@ -60,7 +60,7 @@ export function deliverPetWait(pet, value) {
  * @param {object} options onCatalogUnavailable may request another read when there is no usable cache.
  * @returns The account services, or null after the caller declined a retry and startup work has stopped.
  */
-export async function createMyArtHubServices({ account: initialAccount, vault, origin, network, catalog, studioPayload, onCatalogUnavailable }) {
+export async function createMyArtHubServices({ account: initialAccount, vault, origin, network, catalog, studioPayload, onCatalogUnavailable, resources }) {
 const context = resolveAccountContext(app.getPath('userData'), initialAccount.account.id)
 const accountDirectory = context.directory
 const preferences = new AccountPreferences(join(accountDirectory, 'preferences.json'))
@@ -68,7 +68,7 @@ const limits = new TokenPreferences(join(accountDirectory, 'token-limits-v1.json
 const clocks = new TaskClocks(join(accountDirectory,'persistent-deadlines.json'),publish)
 const overrides = new ModelOverrides(join(accountDirectory,'model-overrides.json'), content =>
   providerProfiles({ origin: 'http://127.0.0.1:1', epoch:'validation-only' },content))
-let effective,media,mediaStatus
+let effective,media,mediaStatus,videoResult
 function applyModels(result) {
   effective = result
   channel.send({ type:'myarthub-config', value:limits.project(result.active, configs.current.content) })
@@ -111,7 +111,7 @@ let nativeLifetime = new AbortController()
 let notice = '', info = '', receipts, batches, ledger, ledgerWarning
 function accountInfo(message) { info = message; notice = '' }
 let nativeLocale = 'zh', dialogScheme, reviewingUltra = false
-const pet = createDesktopPet({electron,store:petStore(accountDirectory),locale:()=>nativeLocale,scheme:()=>dialogScheme,notify:publish})
+const pet = createDesktopPet({electron,resourcesPath:resources,store:petStore(accountDirectory),locale:()=>nativeLocale,scheme:()=>dialogScheme,notify:publish})
 function startPet() {
   if (accepting && pageLoaded && window) pet.start(window)
 }
@@ -182,10 +182,10 @@ function newActivity() {
   })
 }
 function state() {
-  const warning = [preferences.warning, ledgerWarning].filter(Boolean).join(' ')
+  const warning = [preferences.warning, ledgerWarning, videoReadNotice(videoResult,nativeLocale)].filter(Boolean).join(' ')
   return { ...(account && activity?.snapshot()), studioRevision, studioCatalogRevision, usageRevision, pet:pet.snapshot(), persistentTasks: account ? clocks.snapshot() : [], account: account?.account ?? null, configVersion: configs?.current?.version, notice: [notice, warning].filter(Boolean).join(' ') || info, quietNotice: !warning && !notice && !!info, mediaStatus, mediaModels: effective?.active.models.filter(m=>m.kind==='text').map(m=>({
     provider:'myarthub-'+m.protocol,id:m.publicId,audio:canReadAudio(m),vision:m.capabilities?.vision===true,
-    video:canReadVideo(m), astraFiles:astraFileRoute(m.protocol,m.publicId), ...(limits.has(m) ? { customLimits: true } : {})
+    video:canReadVideo(m), ...(limits.has(m) ? { customLimits: true } : {})
   })), tasks: [...imageTasks.values()],
   startup: startup.snapshot(), balanceCny: account ? billing.balanceCny : null, billingRevision: billing.revision } }
 function publish() {
@@ -278,6 +278,7 @@ async function stopServices() {
   channel.close()
   startup.reset()
   nativeLifetime.abort()
+  mediaStatus=videoResult=undefined
   activity = undefined
   manualCatalog = undefined
   stopCatalogWatch = undefined
@@ -352,12 +353,14 @@ async function prepareHost() {
     studio = newStudio()
     activity = await newActivity()
   }
-  const hosted=astraUploads(account,fetch,async (files,selection)=>{
+  const confirmLocal=async (count,selection)=>{
     if(!window || window.isDestroyed()) throw new Error('请返回工作台确认视频发送方式')
-    const {options,modes}=astraVideoDialog(files.length,selection,nativeLocale)
+    const owner=account, credential=owner?.credential
+    const {options,modes}=astraVideoDialog(count,selection,nativeLocale)
     const {response}=await dialog.showMessageBox(window,options)
+    if (!owner || account!==owner || owner.credential!==credential || !window || window.isDestroyed()) return 'cancel'
     return modes[response] ?? 'cancel'
-  })
+  }
   const confirmInline=async (files,{model,signal})=>{
     if(!window || window.isDestroyed()) throw new Error('请返回工作台确认视频发送方式')
     const {response}=await dialog.showMessageBox(window,{
@@ -381,7 +384,16 @@ async function prepareHost() {
     if (inline && response===1) return 'inline'
     return 'cancel'
   })
-  media=createMediaRelay(context.home,join(process.resourcesPath,'media','bin'),info=>{mediaStatus=info;publish()},nativeLifetime.signal,hosted,geminiFiles,confirmInline)
+  media=createMediaRelay(context.home,join(process.resourcesPath,'media','bin'),status=>{
+    if(status.videoResult){
+      mediaStatus=undefined
+      videoResult=status
+    } else {
+      mediaStatus=status
+      videoResult=undefined
+    }
+    publish()
+  },nativeLifetime.signal,confirmLocal,geminiFiles,confirmInline)
   history = imageReadQueue(nativeLifetime.signal)
   const reader = history, accountOwner = account
   const readPreview = previewReads((id, signal) => reader.read(async bound => {
@@ -509,6 +521,7 @@ async function nativeOperation(action, value) {
   }
   if (action === 'human-message') {
     if (typeof value.sessionId !== 'string' || typeof value.messageId !== 'string' || value.messageId.length > 200 || !Number.isSafeInteger(value.seq)) throw new Error('用户输入标识无效')
+    if(videoResult){videoResult=undefined;publish()}
     humanMessages.set(value.sessionId, { id: value.messageId, seq: value.seq, content: value.content }); return {}
   }
   if (action === 'cancel-image') {

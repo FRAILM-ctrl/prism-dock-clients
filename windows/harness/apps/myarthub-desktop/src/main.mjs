@@ -132,7 +132,7 @@ async function prepareIdentity() {
   let recovery
   async function startAccount(onCatalogUnavailable) {
     startingAccountId = account.account?.id
-    services = await createMyArtHubServices({ account, vault, origin: account.origin, network, catalog, studioPayload, onCatalogUnavailable })
+    services = await createMyArtHubServices({ account, resources, vault, origin: account.origin, network, catalog, studioPayload, onCatalogUnavailable })
   }
   if (account) {
     await startAccount(async () => {

@@ -1,6 +1,6 @@
 # Prism Dock Windows packaging
 
-Prism Dock 0.3.7 keeps the identity in src/product-identity.mjs. Its unsigned Windows x64 installer uses a separate, signed update manifest and requires user confirmation. See [the desktop guide](README.md). The MyArtHub identifiers and feed URLs below are historical and must not be used to publish Prism Dock.
+Prism Dock 0.3.8 keeps the identity in src/product-identity.mjs. Its unsigned Windows x64 installer uses a separate, signed update manifest and requires user confirmation. See [the desktop guide](README.md). The MyArtHub identifiers and feed URLs below are historical and must not be used to publish Prism Dock.
 
 ## MyArtHub packaging history
 

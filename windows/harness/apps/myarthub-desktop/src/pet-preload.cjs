@@ -10,6 +10,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let down, moving, motion, reaction, timer, endPose, hover, sleep
   let pack, bitmap, releaseVideo, review, state={}, request=0, wheelAt=0
+  const pending=new Map()
   const still=()=>state.paused || reduced.matches
   const has=key=>Object.hasOwn(pack?.rows ?? {},key) || Object.hasOwn(pack?.clips ?? {},key)
   const decode=bytes=>createImageBitmap(new Blob([bytes],{type:'image/png'}))
@@ -82,7 +83,15 @@ window.addEventListener('DOMContentLoaded',()=>{
       return row.frames*row.ms
     }
     const {kind,ms}=pack.clips[key]
-    const data=await ipcRenderer.invoke('pet:media',pack.version,key)
+    // Share the IPC reply as well as the disk read. Only the latest paint decodes it.
+    let load=pending.get(key)
+    if (!load) {
+      load=ipcRenderer.invoke('pet:media',pack.version,key).finally(()=>{
+        if (pending.get(key)===load) pending.delete(key)
+      })
+      pending.set(key,load)
+    }
+    const data=await load
     if (token!==request) return 0
     if (!data?.length) throw new Error('Missing action')
     if (kind==='video') return playClip(data[0],token)
@@ -187,6 +196,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ipcRenderer.on('pet:grid',async (_event,next,labels)=>{
     const version=++generation
     stop()
+    pending.clear()
     bitmap?.close()
     bitmap=pack=undefined
     review=!!labels

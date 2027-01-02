@@ -132,6 +132,21 @@ describe('Agent Teams projection events', () => {
     expect(() => teamProjectionDefinition.stateSchema.parse({ ...on, enabled: 'yes' })).toThrow()
   })
 
+  it('keeps the strict version-7 checkpoint shape when changing modes after a legacy restore', async () => {
+    const ctx = await replayContext()
+    const board = { id: TEAM, inheritedEventCount: 0, enabled: false, nextTaskNumber: 1, tasks: [] }
+    const prefix = { agentTeam: { ver: 7, seq: SessionSeq(0), val: board } }
+    const log = restoreLog([
+      event('team/mode', { enabled: false }, SessionSeq(0)),
+      event('team/mode', { enabled: true }, SessionSeq(1)),
+    ])
+    const active = restoreCheckpoint(ctx, prefix, log)
+    expect(active).toEqual(restoreCheckpoint(ctx, {}, log))
+    expect(active.checkpoint['agentTeam']!.val).toStrictEqual({ ...board, enabled: true })
+    expect(active.snapshot.values.agentTeam).toEqual({ enabled: true, tasks: [] })
+    expect(() => teamProjectionDefinition.stateSchema.parse({ ...board, managedBy: 'policy' })).toThrow()
+  })
+
   it('starts a fork with Team disabled and applies only its own mode selection', () => {
     const inherited = event('team/mode', { enabled: true }, SessionSeq(0))
     const fork = project(brandString<SessionId>('fork'), [inherited], 1)

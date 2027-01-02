@@ -89,6 +89,30 @@ function harness(initial) {
   return {screen,windows,sent,owner,pet,ready,store,updates}
 }
 
+test('a menu opened after a display disappears never spans the gap to a stale off-screen pet',async()=>{
+  const {pet,ready,windows,screen}=harness()
+  await ready()
+  await pet.action({command:'enabled',value:true})
+  await ready()
+  const win=windows[0]
+  const event={senderFrame:win.webContents.mainFrame}
+  for(const workArea of [{x:0,y:0,width:1200,height:800},{x:-1680,y:-400,width:1680,height:1080}]) {
+    screen.getDisplayMatching=()=>({workArea})
+    for(const [x,y] of [[-12500,-12500],[30000,30000],[workArea.x,workArea.y]]) {
+      const stale={x,y,width:124,height:124}
+      win.setBounds(stale)
+      win.webContents.ipc.emit('pet:gesture',event,'menu')
+      const box=win.getBounds()
+      assert.ok(box.width<=124+8+312 && box.height<=124+8+348)
+      assert.ok(box.x>=workArea.x && box.x+box.width<=workArea.x+workArea.width)
+      assert.ok(box.y>=workArea.y && box.y+box.height<=workArea.y+workArea.height)
+      win.webContents.ipc.emit('pet:select',event,'close')
+      assert.deepEqual(win.getBounds(),petBounds(workArea,'medium',stale))
+    }
+  }
+  await pet.stop()
+})
+
 test('one opt-in sandbox follows concurrent turns without leaking ids and stops with the workspace',async()=>{
   const {pet,ready,windows,sent,screen,updates}=harness()
   await ready()
@@ -202,14 +226,14 @@ test('a missing portrait is never replaced with a different default character', 
   assert.equal(windows.length,0)
   assert.equal(pet.snapshot().enabled,false)
 })
-test('an unreadable saved grid stays hidden with an actionable warning, allowing a later import', async()=>{
+test('an unreadable saved grid without a bundled fallback stays hidden and reports repair, not import', async()=>{
   const {pet,ready,windows,store}=harness({enabled:true})
   store.read=async()=>{throw new Error('private name')}
   await ready()
   assert.equal(windows.length,0)
   assert.equal(pet.snapshot().enabled,false)
-  assert.match(pet.snapshot().warning,/重新导入/)
-  assert.doesNotMatch(pet.snapshot().warning,/private/)
+  assert.match(pet.snapshot().warning,/内置桌宠资源缺失或损坏.*修复应用后重试/)
+  assert.doesNotMatch(pet.snapshot().warning,/private|导入|下载/)
 })
 test('a disappearing renderer cannot interrupt a chat turn',async()=>{
   const {pet,ready,windows}=harness({enabled:true})

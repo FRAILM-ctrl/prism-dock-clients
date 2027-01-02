@@ -1,3 +1,5 @@
+import { installUltraTeam } from './ultra-team.mjs'
+
 /** Only an explicit product effort counts. Route suffixes are billing groups. */
 const full = 'danger-full-access'
 const ultra = choice => choice?.provider?.startsWith('myarthub-') && choice.reasoningEffort === 'ultra'
@@ -114,6 +116,7 @@ export function installUltraGuard(ctx, nativeRequest) {
     }
   }
 
+  installUltraTeam(ctx, { lifetime: lifetime.signal, mode, review, route })
   ctx.on('model-selection/review', (agent, choice) => {
     if (ultra(choice)) return review(agent, choice, mode(ctx, agent.session))
   })

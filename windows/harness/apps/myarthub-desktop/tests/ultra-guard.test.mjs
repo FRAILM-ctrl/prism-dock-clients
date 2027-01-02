@@ -50,8 +50,29 @@ function fixture({ answer = () => yes, defaultMode = limited } = {}) {
     agents.delete(agent.id)
     listeners.get('agent/disposed')?.({ agent })
   }
-  return { create, select, step, request, change, requests, writes, dispose, services, disconnect }
+  return { create, select, step, request, change, requests, writes, dispose, services, disconnect, emit }
 }
+
+test('the Team policy accepts only explicit Prism Astra Ultra on an ordinary root or rewind', async () => {
+  const f = fixture()
+  const choice = { ...ultra, model: 'gpt-6.3-astra-sale' }
+  for (const header of [{ origin: 'subagent' }, { origin: 'side' }, { delegationDepth: 1 }]) {
+    const child = f.create(choice, full, 'child', header)
+    assert.equal(f.emit('session/model-transition', child, choice), undefined)
+    assert.equal(f.emit('session/model-admission', child), undefined)
+    await f.emit('agent/created', { agent: child, source: 'startup' })
+  }
+  for (const header of [{}, { origin: 'rewind', parentSession: 'from' }]) {
+    const root = f.create(normal, limited, 'root', header)
+    for (const other of [ultra, { ...choice, provider: 'other' }, { ...normal, model: 'gpt-6.3-astra@ultra' }]) {
+      assert.equal(f.emit('session/model-transition', root, other), undefined)
+    }
+    const policy = f.emit('session/model-transition', root, choice)
+    await assert.rejects(policy.prepare(new AbortController().signal), /Team tools unavailable/)
+    assert.equal(root.choice, normal)
+  }
+  assert.deepEqual(f.requests, [])
+})
 
 function detach(f, agent, next) {
   const { session } = agent

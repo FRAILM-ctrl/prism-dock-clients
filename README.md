@@ -4,7 +4,7 @@ Public release repository for the Prism Dock mobile and Windows client deliverab
 
 ## Releases
 
-- **[Windows x64 0.3.7](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.7-windows)** · [Installer](https://download.shenqivip.com/windows/Prism-Dock-0.3.7-windows-x64-unsigned.exe) · [Source archive](https://download.shenqivip.com/windows/Prism-Dock-0.3.7-Windows-source.zip) · [SHA-256](https://download.shenqivip.com/windows/0.3.7/SHA256SUMS.txt) · [Browse source](https://github.com/FRAILM-ctrl/prism-dock-clients/tree/windows-0.3.7/windows/harness)
+- **[Windows x64 0.3.8](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.8-windows)** · [Installer](https://download.shenqivip.com/windows/Prism-Dock-0.3.8-windows-x64-unsigned.exe) · [Source archive](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.8-windows/Prism-Dock-0.3.8-Windows-source.zip) · [SHA-256](https://download.shenqivip.com/windows/0.3.8/SHA256SUMS.txt) · [Browse source](https://github.com/FRAILM-ctrl/prism-dock-clients/tree/windows-0.3.8/windows/harness)
 - **[Android ARM64 0.7.11](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.7.11-android)** · [Installer](https://download.shenqivip.com/android/Prism-Dock-0.7.11-arm64.apk) · [Source archive](https://download.shenqivip.com/android/Prism-Dock-0.7.11-Android-source.zip) · [SHA-256](https://download.shenqivip.com/android/0.7.11/SHA256SUMS.txt) · [Browse source](https://github.com/FRAILM-ctrl/prism-dock-clients/tree/android-0.7.11/android/engine)
 
 Windows 0.3.5+ and Android 0.7.10+ offer optional update notifications. Earlier versions need one manual installation. The app verifies an Ed25519-signed manifest and asks for confirmation before downloading. The installer is checked against SHA-256. No silent installation. Android keeps the previous Android Debug signing certificate for upgrade compatibility; the APK is a non-debuggable release build. The Windows executable is not Authenticode-signed.
@@ -13,6 +13,7 @@ Anonymous installation statistics are optional and off by default on both platfo
 
 ## Previous releases
 
+- **[Windows x64 0.3.7](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.7-windows)** · [Installer](https://download.shenqivip.com/windows/Prism-Dock-0.3.7-windows-x64-unsigned.exe) · [Source archive](https://download.shenqivip.com/windows/Prism-Dock-0.3.7-Windows-source.zip) · [SHA-256](https://download.shenqivip.com/windows/0.3.7/SHA256SUMS.txt) · [Browse source](https://github.com/FRAILM-ctrl/prism-dock-clients/tree/windows-0.3.7/windows/harness)
 - **[Windows x64 0.3.6](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.3.6-windows)** · [Installer](https://download.shenqivip.com/windows/Prism-Dock-0.3.6-windows-x64-unsigned.exe) · [Source archive](https://download.shenqivip.com/windows/Prism-Dock-0.3.6-Windows-source.zip) · [SHA-256](https://download.shenqivip.com/windows/0.3.6/SHA256SUMS.txt) · [Browse source](https://github.com/FRAILM-ctrl/prism-dock-clients/tree/windows-0.3.6/windows/harness)
 - **[Android ARM64 0.7.10](https://github.com/FRAILM-ctrl/prism-dock-clients/releases/tag/v0.7.10-android)** · [Installer](https://download.shenqivip.com/android/Prism-Dock-0.7.10-arm64.apk) · [Source archive](https://download.shenqivip.com/android/Prism-Dock-0.7.10-Android-source.zip) · [SHA-256](https://download.shenqivip.com/android/0.7.10/SHA256SUMS.txt) · [Browse source](https://github.com/FRAILM-ctrl/prism-dock-clients/tree/android-0.7.10/android/engine)
 
@@ -32,6 +33,8 @@ Each release includes the exact installer and source archive supplied for public
 
 | Artifact | SHA-256 |
 | --- | --- |
+| `Prism-Dock-0.3.8-Windows-source.zip` | `4C4930114FB28C2E4C691F465DA2428860117D422A08D85851A055055023988F` |
+| `Prism-Dock-0.3.8-windows-x64-unsigned.exe` | `36D41EE219C3A225718A434270987C31FA08114AD13D278520DB595B460E13E0` |
 | `Prism-Dock-0.3.7-Windows-source.zip` | `274AFBFCCDF26045670BB3421355CF0989D39712AAAC4E452467C2E7C28FAFE6` |
 | `Prism-Dock-0.3.7-windows-x64-unsigned.exe` | `29B73D97F7070B1B6B1382D404DC26D24ECB32DB0AB389505146FF990D52DD8A` |
 | `Prism-Dock-0.7.11-Android-source.zip` | `C8392DD58EDA303C3DE0308F39BEB930EA0C57074C91E6736D8972F88920B60A` |

@@ -1,7 +1,7 @@
 // Pages advanced mode. Only these immutable releases are public, never the bucket.
 const origin = 'https://download.shenqivip.com';
 const windowsInstaller = 'Prism-Dock-0.3.8-windows-x64-unsigned.exe';
-const windowsSource = 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.8-windows/Prism-Dock-0.3.8-Windows-source.zip';
+const windowsSource = 'https://github.com/FRAILM-ctrl/prism-dock-clients/tree/windows-0.3.8/windows/harness';
 function windowsPage() {
   const notice = '使用系统浏览器授权，设备用量可在网站查看。也可手动填写自己的网站 API Key。';
   return `<!doctype html>
@@ -19,7 +19,7 @@ nav{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}.get{display:in
 <h1>Prism Dock 0.3.8</h1>
 <p>${notice}</p>
 <nav><a class="get" href="/windows/${windowsInstaller}">下载安装包 · 430 MiB</a>
-<a href="${windowsSource}">下载源码</a><a href="/windows/0.3.8/SHA256SUMS.txt">校验文件</a></nav>
+<a href="${windowsSource}" target="_blank" rel="noopener noreferrer" title="GitHub · Windows 0.3.8">下载源码</a><a href="/windows/0.3.8/SHA256SUMS.txt">校验文件</a></nav>
 <p><small>安装包未签名，由本站通过 Cloudflare R2 分发，支持断点续传。请先核对文件再手动安装。0.3.5 至 0.3.7 可在应用内检查更新；更早版本请手动安装。</small></p>
 <section><strong>GPT 视频按需读取</strong>
 <p>选择支持视频的 GPT / Astra 线路，确认后只发送模型请求的视频信息、指定片段的画面和音频。原视频保留在本机，取消会停止本次发送。</p></section>

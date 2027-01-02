@@ -39,6 +39,14 @@ nav{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}.get{display:in
 // objects also require the SHA-256 verified by R2 on write.
 // HTTP resume validators use the whole-file SHA-256, independent of chunking.
 const releases = new Map([
+  ['/windows/0.3.8/SHA256SUMS.txt', {
+    type: 'text/plain; charset=utf-8', size: 210,
+    sha: '524b8bfe2c0ff21e75a52b3eb80fc0cedda54bbf9e76ff0d71eeb6ffb541035e',
+  }],
+  ['/windows/Prism-Dock-0.3.8-windows-x64-unsigned.exe', {
+    type: 'application/octet-stream', size: 450517227,
+    sha: '36d41ee219c3a225718a434270987c31fa08114ad13d278520db595b460e13e0',
+  }],
   ['/windows/0.3.7/SHA256SUMS.txt', {
     type: 'text/plain; charset=utf-8', size: 210,
     sha: '3f6d320433a5aa9811afaa49aa67dd721d8c83c726d106f18a77b66ebd2134e2',
@@ -151,6 +159,36 @@ const updates = new Map([
   ['/updates/v1/android-arm64.json', "{\"payload\":\"eyJidWlsZCI6MjcsIm5vdGVzIjoi5paw5aKe5Y-v6YCJ5Yy_5ZCN5a6J6KOF57uf6K6h77yM6buY6K6k5YWz6Zet77yM5byA5ZCv5ZCO5LuF5LiK5oql6ZqP5py65a6J6KOF5qCH6K-G44CB5bmz5Y-w5LiO54mI5pys77yM5LiN5YWz6IGU6LSm5Y-344CC5rK_55SoIDAuNy4xMCDnrb7lkI3vvJvnoa7orqTlkI7miY3kuIvovb3lubbmoKHpqozlronoo4XljIXvvIznlLHns7vnu5_noa7orqTlronoo4XjgIJBbmRyb2lkIOS4jeWPguS4jiBXaW5kb3dzIOS4k-Wxnuenr-WIhuOAgiIsInBsYXRmb3JtIjoiYW5kcm9pZC1hcm02NCIsInNjaGVtYSI6MSwic2hhMjU2IjoiZjBmNWQ4YTc5MjdhZjdmNzQ2ZDRhOTBkZDc4NWQ1NTRhMTJlNmJlMDliNDBiOTM4ODU1ZWEwMjBjZWIxZDE4NyIsInNpemUiOjMwNDE5OTIzNCwidXJsIjoiaHR0cHM6Ly9kb3dubG9hZC5zaGVucWl2aXAuY29tL2FuZHJvaWQvUHJpc20tRG9jay0wLjcuMTEtYXJtNjQuYXBrIiwidmVyc2lvbiI6IjAuNy4xMSJ9\",\"signature\":\"a8GQmjWyMMTvYmgvM2m8rydG4LE8HabRcwjQWltPT8Iyon4NPcotqi1ocEEDTwpCXdzWCyz-0u01phR5eEYzDQ\"}\n"],
 ]);
 
+// Temporary: only the two pinned Windows assets, only on a missing object.
+const releaseSources = new Map([
+  ['/windows/0.3.8/SHA256SUMS.txt', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.8-windows/SHA256SUMS.txt'],
+  ['/windows/Prism-Dock-0.3.8-windows-x64-unsigned.exe', 'https://github.com/FRAILM-ctrl/prism-dock-clients/releases/download/v0.3.8-windows/Prism-Dock-0.3.8-windows-x64-unsigned.exe'],
+]);
+async function populate(bucket, key, release) {
+  const name = key.split('/').pop();
+  const response = await fetch(releaseSources.get("/" + key), {
+    headers: { 'User-Agent': 'Prism-Dock-Release/33', 'Accept-Encoding': 'identity' },
+    redirect: 'manual',
+  });
+  const url = response.headers.get('Location');
+  await response.body?.cancel();
+  if (response.status !== 302 || !url || new URL(url).origin !== 'https://release-assets.githubusercontent.com') {
+    return 'source-' + response.status;
+  }
+  const asset = await fetch(url, { headers: { 'Accept-Encoding': 'identity' }, redirect: 'manual' });
+  if (asset.status !== 200 || !asset.body || asset.headers.get('Content-Length') !== String(release.size)) {
+    await asset.body?.cancel();
+    return 'asset-' + asset.status;
+  }
+  await bucket.put(key, asset.body, {
+    onlyIf: new Headers({ 'If-None-Match': '*' }),
+    httpMetadata: { contentType: release.type, contentDisposition: 'attachment; filename="' + name + '"' },
+    customMetadata: { 'source-sha256': release.sha },
+    sha256: release.sha,
+  });
+  return 'ready';
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -203,6 +241,11 @@ export default {
     }
     const key = url.pathname.slice(1);
     try {
+      if (!head && range && !url.search && wanted === 'bytes=0-127' && releaseSources.has(url.pathname) &&
+          !await env.DOWNLOADS.head(key)) {
+        const state = await populate(env.DOWNLOADS, key, release);
+        if (state !== 'ready') return reject(503, { 'X-Release-Cache': state });
+      }
       const file = head ? await env.DOWNLOADS.head(key) : await env.DOWNLOADS.get(key, range ? { range } : {});
       if (!file) return reject(404);
       if (file.size !== release.size || !matchesDigest(file, release) ||
